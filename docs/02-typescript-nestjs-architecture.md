@@ -1,0 +1,298 @@
+# TypeScript and NestJS architecture
+
+Status: target architecture for a TypeScript/NestJS implementation; this repository currently contains documentation and root setup/legal files only. No application package manifest, source, migrations, or executable service is present.
+Scope: R01, R02, R13, R19–R22, R26–R27, R29, R32–R34, R36–R53.
+
+## Dependency direction
+
+```text
+HTTP / gRPC / event handlers -> application use cases -> domain
+database / cache / OIDC / broker adapters -> application ports
+```
+
+NestJS is the composition and inbound-adapter framework, not the domain model. Controllers, guards, pipes, interceptors, gRPC handlers, and event handlers translate transport concerns into application inputs. Use cases depend on application ports. The domain imports neither NestJS nor persistence, transport, cache, OIDC, or broker packages.
+
+Use TypeScript `strict` mode. Runtime data is untrusted even when a TypeScript interface says otherwise. Validate at each inbound boundary with Zod v4, then pass parsed, domain-specific values to the application layer. Do not use type assertions as substitutes for parsing.
+
+## Proposed repository structure
+
+```text
+LICENSE.md
+mise.toml
+package.json
+pnpm-lock.yaml
+pnpm-workspace.yaml
+apps/iam/
+  package.json
+  tsconfig.json
+  vite.config.ts
+  vitest.config.ts
+  src/
+    main.ts                       # NestJS bootstrap and process lifecycle
+    app.module.ts                 # composition root
+    domain/                       # identifiers, invariants, pure policies
+    application/
+      ports/                      # persistence, transactions, OIDC, config, messaging
+      use-cases/                  # commands and queries
+    adapters/
+      inbound/{http,grpc,events,cli}/
+      outbound/{sqlite,memory,oidc,nats,crypto,config,organization}/
+    contracts/                    # Zod schemas, boundary types, error mapping
+  tests/{unit,integration,e2e,conformance}/
+contracts/
+  proto/iam/v1/
+  events/organization/v1/
+  events/audit/v1/
+  fixtures/{identifiers,organization,durations}/
+migrations/sqlite/
+examples/typescript-client/
+tools/provisioning/
+deploy/compose/
+docs/
+```
+
+Use the pnpm workspace for package management and workspace-level scripts. Start with one IAM application package; do not create a package or Nest module per entity. Split independently versioned contract packages or deployable services only when a real ownership or release boundary requires it.
+
+- `domain`: branded identifiers, entities/value objects, state transitions, pure authorization rules, and domain errors.
+- `application`: use cases, ports, transaction orchestration, credential/session policy, and audit construction.
+- `contracts`: Zod v4 runtime schemas and inferred boundary types; generated Protobuf types remain transport types, not domain entities.
+- `adapters`: NestJS inbound handlers and outbound technology implementations.
+- `main.ts` / root module: configuration, dependency composition, lifecycle, health, and supervised workers.
+
+V1 runs HTTP, gRPC, the integrated fake Organization adapter, and the outbox relay in one process. No separate Customer/Tenant service is required. The organization event consumer/snapshot simulator remains a contract/integration-test harness; the fake profile is ready without a real Organization connection. Enabled background workers must be supervised, bounded, cancellable, and covered by graceful shutdown. A failed critical worker must affect readiness and be observable, not silently disappear as an unobserved background task.
+
+## NestJS and Zod v4 boundary rules
+
+- Use NestJS modules/providers for composition and controllers/handlers for transport. Keep use cases callable without a Nest application context so domain and application tests stay fast and deterministic.
+- Define one Zod v4 schema for each untrusted HTTP body, query, parameter, configuration payload, provider response, and event envelope. Parse before invoking a use case; never treat generated TypeScript declarations as runtime validation.
+- Derive TypeScript boundary types from those schemas rather than maintaining parallel handwritten DTO interfaces. Convert boundary values to branded domain types through validated constructors/factories.
+- Reject unknown fields for security-sensitive command/event contracts unless a specific forward-compatibility policy says otherwise. Normalize errors into safe, stable public responses; do not return raw Zod input values, tokens, or provider details.
+- Keep NestJS exceptions and transport status codes at the inbound adapter. Application/domain errors use explicit discriminated error types; database, provider, and broker errors are mapped at their adapters and never translated into an authorization allow.
+- Use injection tokens for application ports where needed. Avoid injecting database clients or Nest request objects into domain objects/use cases.
+- Generate HTTP OpenAPI from the same schemas used at runtime. Select and qualify a Zod v4-compatible NestJS/OpenAPI integration before implementation; do not maintain a second handwritten schema model.
+- For JSON events, keep a single versioned schema source and publish generated/derived JSON Schema or fixtures from it. Protobuf remains the source of truth for gRPC wire shape; validate semantic constraints after decoding.
+
+## Shared TypeScript definitions
+
+The following are proposed shared definitions for the implementation, not source files delivered by this repository; no TypeScript application source is present yet. Their headers match the canonical source header. The repository-root `LICENSE.md` is copied from `../ffs2/LICENSE.md`; keep the two files synchronized if the canonical license changes.
+
+### Catalogue slug
+
+Use this schema for lowercase kebab-case identifiers in catalogue contracts. It does not replace the separately approved `TenantId` grammar or establish the still-open general Config namespace grammar/length.
+
+```ts
+/*
+ * Copyright (c) 2026 FFS2 IP SAS. All rights reserved.
+ * Proprietary and confidential.
+ * Licensed under the FFS2 Commercial License.
+ *
+ * Use, reproduction, modification, distribution, or disclosure of this
+ * source code, in whole or in part, is prohibited except under a valid
+ * written commercial agreement with FFS2 IP SAS.
+ *
+ * See LICENSE.md for the full license terms.
+ */
+
+import { z } from 'zod';
+
+/** A lowercase kebab-case identifier shared by catalogue contracts. */
+export const SlugSchema = z.string().regex(/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*(?![\s\S])/);
+
+/** String type inferred from {@link SlugSchema}. */
+export type Slug = z.infer<typeof SlugSchema>;
+```
+
+`SlugSchema` requires a leading lowercase letter and has no length bound in this definition. In contrast, the approved `TenantId` grammar may start with a digit and has a 1–63-character bound; do not substitute one for the other.
+
+### Dependency-injection tokens
+
+Use canonical colon-separated keys for stable, framework-independent DI token identity. The optional module path is an ordered list of validated segments.
+
+```ts
+/*
+ * Copyright (c) 2026 FFS2 IP SAS. All rights reserved.
+ * Proprietary and confidential.
+ * Licensed under the FFS2 Commercial License.
+ *
+ * Use, reproduction, modification, distribution, or disclosure of this
+ * source code, in whole or in part, is prohibited except under a valid
+ * written commercial agreement with FFS2 IP SAS.
+ *
+ * See LICENSE.md for the full license terms.
+ */
+
+import { z } from 'zod';
+
+/** A canonical segment of a dependency-injection token key. */
+const tokenSegmentSchema = z.string().regex(/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*(?![\s\S])/);
+
+/** Validated components of a framework-independent DI token key. */
+export const DiTokenPartsSchema = z.strictObject({
+    bc: tokenSegmentSchema,
+    modules: z.array(tokenSegmentSchema).readonly().optional(),
+    binding: tokenSegmentSchema,
+});
+
+/** Components used to construct one stable DI token identity. */
+export type DiTokenParts = z.infer<typeof DiTokenPartsSchema>;
+
+declare const diTokenType: unique symbol;
+
+/** A compile-time association between a symbol and its dependency contract. */
+export type DiToken<T> = symbol & {
+    readonly [diTokenType]: T;
+};
+
+/** Validates token components and returns their canonical colon-separated key. */
+export const createDiTokenKey = (parts: DiTokenParts): string => {
+    const validated = DiTokenPartsSchema.parse(parts);
+    return [validated.bc, ...(validated.modules ?? []), validated.binding].join(':');
+};
+
+/** Creates the globally registered symbol for a validated canonical token key. */
+export const createDiToken = <T>(parts: DiTokenParts): DiToken<T> => Symbol.for(createDiTokenKey(parts)) as DiToken<T>;
+```
+
+The generic association on `DiToken<T>` is compile-time only: `Symbol.for` identifies a token by its string key and does not validate the provider value at runtime. Keep each canonical key bound to one dependency contract and validate untrusted provider/configuration values at their runtime boundary.
+
+The root `mise.toml` provides initial Node.js `26` and pnpm `12` pins; verify that these versions are supported and compatible before implementation. Exact Vite, Vitest, NestJS, Zod, compiler, adapter, and generator versions are not selected here. Verify NestJS/Zod v4 integration, dependency maintenance, security advisories, generated-schema fidelity, and gRPC/mTLS compatibility before committing the workspace lockfile.
+
+## Workspace, build, and test toolchain
+
+- Manage the repository with pnpm workspaces. Keep the IAM service as one application package initially; use workspace filters/scripts for package-specific tasks rather than splitting the domain into packages.
+- Use Vite to produce the NestJS application build. Qualify its Node/server output, runtime dependency handling, and TypeScript transform for NestJS legacy decorators and `emitDecoratorMetadata` before relying on the build.
+- Use Vitest for unit, integration, and end-to-end test execution. Qualify its TypeScript transform against the same NestJS decorator/metadata requirements; tests must exercise the emitted/runtime behavior, not only pass through a transform that drops required metadata.
+- Run TypeScript type checking separately (for example, `tsc --noEmit`) in CI: Vite's transform/build is not a substitute for static type checking.
+- Use and verify the Node.js/pnpm pins in the root `mise.toml`, commit the workspace lockfile, and run build, type-check, and test commands in the reproducible Linux-container workflow. Exact compatible Vite/Vitest/NestJS/Zod and related versions remain to be selected during implementation.
+
+## Candidate components and constraints
+
+| Concern | Target / constraint |
+| --- | --- |
+| Runtime and language | Node.js `26` initial pin in `mise.toml`; verify supported LTS status/compatibility; TypeScript `strict` mode |
+| Package manager | pnpm `12` initial pin in `mise.toml`; pnpm workspaces, one IAM application package initially, committed lockfile |
+| Application framework | NestJS; use its DI and transport adapters without placing framework dependencies in the domain |
+| Runtime schemas | Zod v4; schemas validate untrusted data and are the source for inferred boundary types |
+| Build and type checking | Vite builds the Node/NestJS application after decorator/metadata and runtime-dependency qualification; run a separate TypeScript type check in CI |
+| Test runner | Vitest for unit, integration, and end-to-end tests; qualify NestJS decorator/metadata transforms |
+| HTTP / OpenAPI | NestJS HTTP adapter; public OpenAPI and Swagger UI generated from the same Zod-backed contract |
+| gRPC | NestJS microservices with versioned Protobuf and a generated TypeScript client/server integration; qualify per-BC mTLS, certificates, deadlines, cancellation, and method allowlists in an early spike |
+| SQLite / PostgreSQL | Explicit SQL and mappings, versioned engine-specific migrations, no ORM or automatic schema synchronization |
+| In-process cache | Bounded memory cache with explicit TTL, capacity, and version fencing; library selection follows qualification |
+| NATS JetStream | Maintained Node.js client with durable acknowledgements and bounded relay workers |
+| OIDC | Maintained OIDC/JOSE libraries; test Rauthy's actual signing algorithms, issuer/audience checks, PKCE, and key rotation |
+| Application JWT | Maintained JOSE library with an explicit algorithm allowlist, strict validation, and key rotation |
+| Future storage | PostgreSQL, Redis/Valkey, and SurrealDB only after the same invariant/transaction conformance proof; no placeholder adapters advertised as supported |
+| Test helpers | Nest testing utilities, deterministic clock/randomness, HTTP/provider fakes, and container-backed dependencies where required |
+
+The approved V1 provider remains Rauthy only. The architecture must preserve multiple approved connection records per customer. Entra/Google adapters and real sandbox qualification remain future work and are not V1 release gates.
+
+No ORM is approved. Keep queries and persistence mappings in outbound adapters; migrations, not domain entities, define the database schema. See [schema creation and versioned migrations](04-storage-consistency.md#schema-creation-and-versioned-migrations).
+
+## Application ports and adapters
+
+Use cohesive application ports instead of one oversized repository abstraction, but do not create an interface for every method.
+
+- User/external identity lookup and administration.
+- Membership and role persistence.
+- Versioned permission-manifest import and explicit per-customer catalog/scope approvals.
+- Session/refresh lifecycle persistence.
+- Organization projection persistence and Customer/Tenant directory/snapshot source, with an integrated fake in V1.
+- Transaction/unit-of-work boundary shared by business state, required audit, and outbox writes.
+- Session/authorization cache.
+- OIDC authentication/token validation and bounded Rauthy human-account status reads/verified supported notifications.
+- Customer-scoped configuration lookup.
+- Application-token signing, clock, and secure randomness.
+- Message publication.
+
+Ports expose application/domain values and typed errors, not database-driver types, NestJS contexts, or open transactions. For transaction-scoped operations, pass an explicit unit-of-work context/facade so business, audit, and outbox repositories provably use the same underlying transaction. Do not rely on three independently injected pools to provide atomicity.
+
+Catalog imports validate business-BC namespaces and allowed scopes without overwriting IAM administrative definitions or granting operator capabilities. Operator approval enables a catalog/scope perimeter per customer, not User access. Reference validation and import commit share one transaction; reject the whole import when a removed permission remains referenced. The technical effect mapping requires recent verified proof and required mutation audit. Last-active-platform-operator checks share mutation concurrency control; no exception or bootstrap reopening is approved.
+
+### Integrated Customer/Tenant fake adapter
+
+Define an application source port such as `OrganizationDirectoryPort`, with typed Customer/Tenant lookups, numbered-page lists, and the snapshot data required by the projection. The domain sees canonical references, labels, and statuses, not fixture JSON or HTTP clients.
+
+V1 injects `FakeOrganizationAdapter` with the approved Alpha/Beta dataset described in [storage and projections](04-storage-consistency.md#v1-integrated-fake-organization-source). It makes no network call and creates no separate process or live Organization BC. Source lists honor `page`/`page_size`; application results apply IAM eligibility and scope filtering before pagination.
+
+Keep this adapter separate from `DefaultConfigAdapter`: one supplies fixture Customer/Tenant references, the other returns caller-supplied configuration defaults. Neither creates an artificial customer, membership, connection approval, or grant. Do not add Customer/Tenant management CRUD to IAM. A future real source adapter replaces the fake behind the same application port.
+
+Initialize Alpha/Beta's verified phishing-resistant passkey requirement through a separate controlled IAM policy-seeding path. Directory data must not approve connections or memberships, and restart seeding must not restore revoked grants. Fake projection initialization is idempotent and cannot overwrite newer revisions or tombstones. Operational status must identify fake-source mode honestly; static fixtures do not prove live synchronization or propagation latency.
+
+### HTTP documentation and pagination
+
+Generate OpenAPI from the same Zod v4 schemas used to validate HTTP inputs and responses, and serve the OpenAPI document and Swagger UI publicly in V1. Proposed routes such as `/openapi.json` and `/swagger-ui` remain to be frozen. Qualify the selected generator's handling of Zod v4 refinements, branded identifiers, errors, and NestJS routes before relying on it. Native gRPC remains documented by Protobuf; no HTTP gateway is added merely for Swagger.
+
+Every resource-collection list, including fake source-port methods, self queries, memberships, roles, directories, and selection, follows [the approved list contract](05-contracts.md#numbered-page-list-contract). Filter by authorized scope before counting/slicing; use stable ordering with canonical-ID tie-breakers and checked offsets. Items and totals must be coherent in one current-state response, with no cross-page snapshot. A single-customer decision counts the entire eligible set, not one page.
+
+Public documentation is not a public management API. Keep authentication, RBAC, CSRF, trusted scopes, and sensitive-operation freshness checks on interactive requests. Use synthetic examples only; never publish live directories, credentials, or tokens, and do not persist Swagger authorization credentials in browser storage.
+
+### Customer configuration port and defaults-only adapter
+
+The approved logical contract is specified in the [configuration/duration contract](13-configuration-duration-contract.md). A TypeScript port can represent the configuration scope as a discriminated union (`Customer` with a canonical `CustomerId`, or `Common` mapped to the literal `"*"` at the Config BC boundary). This marker never widens the domain `CustomerId` and is never a customer, membership, tenant, session, or RBAC scope.
+
+The two namespaces and five keys are closed local contracts: `bc-iam` for IAM/customer session durations and `bc-audit` for global infrastructure audit retention. Preserve exact `UPPER_SNAKE_CASE` keys without trimming or lowercasing. The Config BC owns requested-customer → common `"*"` → supplied-default fallback on absence; IAM makes one call and never duplicates that algorithm. An explicit common-scope lookup reads the common value or supplied default.
+
+V1 `DefaultConfigAdapter` always returns the supplied string unchanged for both concrete and common scopes. It has no network, common-value store, or override. Validate returned duration values in the application layer before entering a write transaction. The future Config BC and remote adapter are outside V1; remote errors, caching, and update semantics must be decided before enabling them.
+
+| Namespace | Key | Default | Maximum | Scope |
+| --- | --- | --- | --- | --- |
+| `bc-iam` | `JWT_LIFETIME` | `PT1H` | `PT1H` | Customer-bound application JWT |
+| `bc-iam` | `REFRESH_LIFETIME` | `PT1H` | `P7D` | Customer-bound refresh credential |
+| `bc-iam` | `SESSION_IDLE_TIMEOUT` | `PT1H` | `PT24H` | Customer-bound session inactivity |
+| `bc-iam` | `SESSION_ABSOLUTE_TIMEOUT` | `PT1H` | `P7D` | Customer-bound maximum session age |
+| `bc-audit` | `AUDIT_RETENTION` | `P30D` | `P1Y`; minimum `P1D` | One global infrastructure value, common scope only |
+
+The four global operator durations use the same defaults/caps without customer lookup. Selection ticket lifetime is global `PT5M`, bounded by `PT1S` and `PT5M`. Resolve customer settings before database transactions. Persist absolute expiry at session creation; refresh, activity, and restart cannot extend it. Credential validity is capped by session validity and is not an authorization-cache TTL.
+
+All IAM audit scopes use exactly one `getConfig("*", "bc-audit", "AUDIT_RETENTION", "P30D")` lookup. This is infrastructure maintenance input, not an IAM management endpoint or customer option. NATS deployment retention `P7D` is independent. Cleanup preserves unpublished outbox rows and linked evidence until required publication succeeds.
+
+The separate less-than-`PT5M` qualifying-proof check applies only to the approved most-sensitive operation classes. Do not substitute JWT issuance or refresh time. Persist every authorized protected call's activity in a short local transaction without coalescing; on write failure, the prior durable idle deadline remains authoritative and cannot be extended in RAM.
+
+### Provisioning and first-operator tools
+
+The semi-automatic provisioning tool is a controlled Node.js/TypeScript API client, not another identity server or a production UI. An operator creates the account in Rauthy; the tool reads authoritative identity and calls existing scoped IAM management APIs. Prove the provider directory-ID-to-OIDC-sub mapping. Use distinct least-privilege credentials, safe output, bounded batches, and a frozen idempotency/partial-failure policy. The tool never handles passwords or OTPs.
+
+The first operator is initialized by a separate local command, not a public API or startup configuration grant. It persists the verified identity/operator binding, durable one-time completion marker, and required audit/outbox atomically. Concurrent retry is safe; completion does not reopen after revocation. No shared bootstrap secret or existing-operator prerequisite is introduced.
+
+## Transaction design: mandatory early spike
+
+Before implementing the remaining use cases, prove a transaction-scoped unit-of-work with the chosen Node.js SQLite driver:
+
+```text
+begin unit of work
+  validate current versions and persisted state
+  write business state
+  append required audit entry
+  append outbox entry
+commit
+only then return success / expose a new credential
+```
+
+Test that all repositories use the same connection/transaction, and define rollback, cancellation, commit-acknowledgement uncertainty, and error semantics. Keep transactions short; no IdP, NATS, or other network call may run while holding SQLite write locks. For a rejected command whose business transaction is rolled back, persist the denial audit in a separate transaction.
+
+Required audit covers create/deny and the broader [security-mutation scope](06-audit-outbox.md#audit-boundary). Ordinary successful refresh and activity updates have no separate audit event, but their required durable state writes must commit.
+
+## Composition, configuration, and runtime lifecycle
+
+The deployment routes SPA/IAM through one HTTPS origin behind a reverse proxy; Rauthy need not share it. Preserve Origin/CSRF checks, Secure/HttpOnly cookies, in-memory JWT storage, and protected Swagger API calls. Ops/Infra supplies production proxy certificates.
+
+The root NestJS module selects exactly one authoritative IAM storage adapter and one cache adapter. Unsupported or invalid combinations fail startup; do not fall back silently to RAM or another database. V1 profile: SQLite, in-process bounded cache, and NATS JetStream.
+
+Validate configuration at startup, including URLs, credentials, TLS, trusted issuers/audiences, signing keys, SQLite location/durability, cache capacity, NATS streams/subjects, Organization source mode, and degraded-audit policy. Production must not accept test identities or demo-provider bypasses. Global audit retention uses the one common `bc-audit` lookup for all event scopes; global NATS retention remains `P7D`.
+
+During Rauthy outage, existing valid reliably verifiable local sessions and normal durable refresh remain usable within current RBAC, epochs, and deadlines. New login/reauthentication and stale-proof sensitive operations do not. Verified supported notifications and bounded authoritative human-account status reads target nominal five-minute blocking while healthy; network I/O stays outside local transactions. Confirmed disabled identities stay blocked through later outage.
+
+Use bounded admission, worker concurrency, request sizes, provider timeouts, tenant batches, and queues. Under overload, reject quickly with a temporary technical failure before authorization evaluation; never fabricate a decision or silently drop required healthy audit. Supervise workers and implement graceful shutdown so accepted transactions finish or roll back predictably.
+
+Backup implementation belongs to Ops/Infra. Do not add IAM backup scripts, schedulers, exports, destination/storage configuration, APIs, or tools. RPO one hour, RTO four hours, and backups every thirty minutes are unmeasured Ops targets. IAM still documents persistent SQLite durability, graceful shutdown, and recovery safety; Compose/NATS configuration and audit-retention cleanup remain in scope.
+
+## Engineering rules
+
+- Pure domain tests require no NestJS application, database, or container.
+- Keep transport/schema-to-domain conversion at the boundary and validate every untrusted runtime value with Zod v4.
+- Use explicit typed application errors; never leak raw driver/provider errors or map infrastructure failures to authorization results.
+- Do not hold database transactions across network calls; bound asynchronous work and supervise background workers.
+- Redact credentials from logs, errors, traces, metrics labels, and serialized diagnostics.
+- Keep CQRS lightweight: separate commands and queries where useful, without event sourcing or a duplicated write model.
+- Treat performance, revocation latency, capacity, and durability as unmeasured until qualified with the complete security/audit path.

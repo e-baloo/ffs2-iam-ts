@@ -52,17 +52,17 @@ Future repository path: `docs/08-verification-operations.md`.
 
 ## Test layers
 
-Compilation and tests use the approved **Linux-container workflow**, not local Windows Rust installation. Pin compatible build image/toolchain during implementation after qualification; no image/version/digest is chosen and no application tests/build have run. An accessible Docker Linux engine is an execution prerequisite, not a permanent application requirement.
+Build, type checking, and tests use the planned reproducible **Linux-container workflow**: pnpm workspace scripts, Vite for the application build, a separate TypeScript type check, and Vitest for tests. Verify the initial Node.js `26`/pnpm `12` pins in `mise.toml`; qualify Vite/Vitest handling of NestJS decorators and emitted metadata, and pin compatible remaining versions during implementation. This repository has no application build or tests to run yet.
 
-Read-only environment preflight on 2026-12-04 found Docker client 29.9.3, no `rustc`/`cargo` on the checked shell PATH or standard Windows user Cargo bin path, and an unreachable Docker Linux engine (`docker info` pipe failure). This is a transient execution snapshot, not proof that container builds are impossible. No software installation or daemon launch was authorized/performed by this documentation task.
+The current checkout has no `package.json`, source code, or build scripts; no application verification result is claimed. Tool availability and container-engine state must be checked again when implementation starts.
 
-1. Pure domain unit/property tests, without I/O.
+1. Pure domain unit/property tests in Vitest, without I/O.
 2. Application use-case tests with deterministic clock/randomness and controlled ports.
 3. SQLite migrations, foreign-key, transaction, race, and durability/restart tests.
 4. NATS integration tests with acknowledgement/retry/crash injection.
 5. Mock OIDC negative tests plus real Rauthy integration tests, including both initial customers' verified phishing-resistant passkey policies, operator/admin floor and weaker-proof/SSO/recovery rejection. Pin the tested release and record actual evidence/enforcement, not just flags. Email OTP capability exercises may be separately labeled, but successful weaker login is not a default V1 gate.
 6. Future Entra/Google sandbox qualification only when those adapters are delivered; not a V1 gate. Reference/mock-only fixtures must not be advertised as real integration.
-7. End-to-end Rust HTTP/gRPC and actual TypeScript client tests.
+7. End-to-end NestJS HTTP/gRPC and actual TypeScript client tests.
 8. Reusable storage/cache conformance suites for every future adapter.
 9. Ops/Infra-owned end-to-end backup/restore qualification using actual operational backups, with IAM recovery-state checks and measured RPO/RTO. This is not an IAM backup implementation test suite or automation deliverable.
 
@@ -116,7 +116,7 @@ These targets are not measured capacity results or automatically enforced provis
 - Broker disconnect/recovery and accumulated-outbox catch-up.
 - RSS/CPU, p50/p95/p99 latency, error rates, database contention, and sustained event throughput.
 
-Do not infer a Rust-versus-TypeScript speedup from framework microbenchmarks. If a comparison is needed, use the same crypto, database, audit guarantees, resources, and workload.
+Do not infer production capacity from framework microbenchmarks. If comparing implementations, use the same cryptography, database, audit guarantees, resources, and workload.
 
 ## Compose deployment layout
 

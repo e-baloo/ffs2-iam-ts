@@ -18,7 +18,7 @@ A local account means an account hosted by Rauthy, not password storage in IAM. 
 
 ## Core types
 
-- `UserId`, `SessionId`, `RoleId`, `PermissionId`, `ServicePrincipalId`: distinct newtypes, even when their wire format is the same.
+- `UserId`, `SessionId`, `RoleId`, `PermissionId`, `ServicePrincipalId`: distinct branded TypeScript types, even when their wire format is the same. Construct them only from validated values; avoid unchecked casts between brands.
 - `CustomerId`: canonical UUID string or exactly ten-digit numeric string. Preserve leading zeroes and never use a JSON number or implicit padding.
 - A numeric CustomerId starting with `0` identifies a system customer. This classification does not apply to UUIDs; it neither grants permissions nor creates a global operator context. Normal fake defaults must not use the reserved numeric prefix.
 - `TenantSlug` (wire name `TenantId`): normalized ASCII slug of 1–63 characters, matching `^[a-z0-9]+(?:-[a-z0-9]+)*$`. Single hyphens separate nonempty alphanumeric groups; accents, underscores, leading/trailing hyphens and consecutive hyphens are invalid.
@@ -143,7 +143,7 @@ The organization BC and IAM must publish the same canonicalization contract:
 5. Enforce uniqueness on canonical values, including the composite `(CustomerId, TenantId)` tenant key. Reject or explicitly reconcile source records that collide within that key's scope after normalization.
 6. Emit canonical values in APIs, events, database keys, and cache keys.
 
-Use shared valid/invalid fixtures for Rust and TypeScript: each approved trim character, internal whitespace, rejected Unicode whitespace, ASCII uppercase, accented slugs, leading zeros, raw 128/129-byte boundaries before trim, canonical 63/64-character boundaries and collisions. Raw limits, exact trim/lowercase rules, numeric length, slug grammar/length and customer-scoped uniqueness are approved, not open questions.
+Use shared valid/invalid JSON fixtures for the TypeScript implementation: each approved trim character, internal whitespace, rejected Unicode whitespace, ASCII uppercase, accented slugs, leading zeros, raw 128/129-byte boundaries before trim, canonical 63/64-character boundaries, and collisions. Parse wire strings with Zod v4 at transport boundaries, then construct branded domain identifiers. Raw limits, exact trim/lowercase rules, numeric length, slug grammar/length, and customer-scoped uniqueness are approved, not open questions.
 
 ## Error categories
 

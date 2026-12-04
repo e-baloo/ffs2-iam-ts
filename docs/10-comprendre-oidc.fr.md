@@ -21,7 +21,7 @@ Les noms d'endpoints et de permissions des exemples sont illustratifs : ils ne f
 | **IdP** — Identity Provider | Un fournisseur d'identité. | Entra ID, Google ou Rauthy. |
 | **OIDC** — OpenID Connect | Un protocole permettant à une application d'obtenir une preuve d'authentification d'un IdP. | Le BC IAM l'utilise pour connecter les utilisateurs. |
 | **OAuth 2.0** | Un cadre d'autorisation permettant d'obtenir des jetons d'accès à des API. OIDC s'appuie dessus pour l'authentification. | Utilisé sous OIDC et pour les intégrations machine. |
-| **BC IAM** | Notre service Rust de gestion des accès applicatifs. | Identités internes, appartenances, rôles, sessions, vérification gRPC, audit. |
+| **BC IAM** | Notre service TypeScript/NestJS de gestion des accès applicatifs. | Identités internes, appartenances, rôles, sessions, vérification gRPC, audit. |
 | **BC Core** | Un service métier, par exemple en TypeScript. | Reçoit les requêtes et fait appliquer les décisions d'accès à ses données. |
 | **SPA** | L'application JavaScript exécutée dans le navigateur. | Affiche l'interface et appelle les API. |
 
@@ -30,7 +30,7 @@ Les noms d'endpoints et de permissions des exemples sont illustratifs : ils ne f
 ```mermaid
 flowchart LR
     B["Navigateur / SPA"]
-    subgraph V1["Processus BC IAM — Rust, V1"]
+    subgraph V1["Processus BC IAM — TypeScript / NestJS, V1"]
         I["Application IAM"]
         F["Adaptateur fake Customer / Tenant intégré"]
         I -->|"Port applicatif d'annuaire — appel interne"| F

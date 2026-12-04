@@ -6,9 +6,9 @@ Future repository path: `docs/07-roadmap.md`.
 
 Deliver vertical slices with acceptance tests. Do not implement all storage adapters before proving one complete SQLite flow.
 
-No reliable calendar estimate exists yet: team allocation, Rust experience, operational targets, and provider sandbox access are unknown. Size tasks after the early transaction/OIDC spikes rather than copying the PDF's performance estimates into a schedule.
+No reliable calendar estimate exists yet: team allocation, NestJS experience, operational targets, and provider sandbox access are unknown. Size tasks after the early transaction/OIDC spikes rather than copying the PDF's performance estimates into a schedule.
 
-Implementation has started under the user's subsequent implementation request. See [implementation status](12-implementation-status.md) for the limited initial slice and remaining gates. The backlog below remains the delivery baseline; the initial workspace/transaction spike does not establish that Phase 0 or Phase 1 is complete.
+Implementation has not started in this repository; it currently contains documentation and root setup/legal files only. See [implementation status](12-implementation-status.md). The backlog below is the delivery baseline; no application slice, pnpm workspace, or transaction spike is delivered.
 
 ## Phase 0 — Contracts and risk reduction
 
@@ -39,11 +39,11 @@ Exit: no unresolved critical identity/transaction/rotation contract, shared ID f
 
 The approved V1 sizing targets are up to 1,000 provisioned IAM Users across all customers, 50 simultaneously active human users, 10 customers and 50 tenants per customer. User concurrency is not concurrent request count or request throughput. Request rates, activity distribution and deployment CPU/RAM/storage remain unspecified; these targets do not establish measured performance or validate SQLite capacity. They are qualification targets, not automatically enforced provisioning quotas.
 
-## Phase 1 — Rust skeleton, domain, and SQLite
+## Phase 1 — TypeScript/NestJS foundation, domain, and SQLite
 
 Depends on phase 0.
 
-- P1.1: initialize the Cargo workspace/configuration/composition root and approved Linux-container compilation/test workflow. Qualify then pin a compatible build image/Rust toolchain, no invented version/digest or local Windows Rust installation. Accessible Docker Linux engine is a prerequisite for execution, not a permanent application constraint; no daemon startup/install is authorized by this documentation task.
+- P1.1: initialize the pnpm workspace and TypeScript/NestJS application with strict compiler configuration; use Vite for the application build, Vitest for tests, and a separate TypeScript type-check in CI. Qualify Node/server output, runtime dependencies, and NestJS decorator/`emitDecoratorMetadata` handling in both build and test transforms. Verify the initial Node.js `26`/pnpm `12` pins in `mise.toml` for support and compatibility; change them if qualification requires it. Establish the reproducible Linux-container workflow, then select and pin compatible NestJS, Vite, Vitest, Zod v4, and build-image versions.
 - P1.2: implement approved composite tenant identity/ASCII grammar/length and organization states, membership rules, independent scoped RBAC and multi-tenant all-or-nothing rules. Preserve immutable tenant identity/parent attachment.
 - P1.3: implement initial SQLite schema creation and versioned upgrades, migration history/checksum validation, and transaction-scoped persistence using explicit SQL and mappings without an ORM.
 - P1.4: implement minimal account/membership/session use cases with test-only identity fixtures.
@@ -123,11 +123,11 @@ Depends on phases 4–5 and the machine rotation spike.
 - P6.1: implement customer-bound service principals and approved machine issuer/client bindings.
 - P6.2: validate Rauthy client_credentials tokens without pretending client IDs are end-user subjects; other real provider adapters remain future work.
 - P6.3: support exactly two active rotation bindings and safe retirement, with recent qualifying proof for registration/rotation/retirement and required binding mutation audit/outbox in the local transaction.
-- P6.4: generate Rust/TypeScript clients, OpenAPI artifacts, event validators, and shared ID tests.
+- P6.4: generate TypeScript gRPC clients, OpenAPI artifacts from Zod v4 schemas, event validators, and shared ID tests.
 - P6.5: build a small TypeScript business client with mandatory per-BC mTLS, local bounded BC authorization cache and IAM calls on every protected request including hits, method/action allowlist tests, trusted scope derivation and resource filtering. Receipt/TTL/RPC implementation follows the frozen technical contract, not an invented protocol.
 - P6.6: add contract regeneration and breaking-change checks in CI.
 
-Exit: both rotation credentials work during overlap, the retired binding stops working, no machine changes customer through request data, and the actual TypeScript client interoperates with Tonic.
+Exit: both rotation credentials work during overlap, the retired binding stops working, no machine changes customer through request data, and the TypeScript client interoperates with the selected NestJS gRPC transport.
 
 ## Phase 7 — V1 release qualification
 
@@ -160,9 +160,9 @@ Exit: every advertised engine meets the same domain and audit invariants. Config
 
 After contract/package boundaries have stabilized:
 
-- Move schemas, generation, fixtures, and compatibility CI to a dedicated repository.
+- Move Protobuf, Zod v4 schemas, generated artifacts, fixtures, and compatibility CI to a dedicated repository.
 - Publish immutable contract/client versions.
-- Update Rust/TypeScript consumers to pin released versions.
+- Update TypeScript consumers to pin released versions.
 - Verify the extraction does not introduce a transport breaking change or shared domain dependency.
 
 ## Definition of done for each slice

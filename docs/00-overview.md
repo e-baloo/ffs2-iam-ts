@@ -1,12 +1,12 @@
-# Rust IAM implementation plan
+# TypeScript IAM implementation plan
 
-Status: requirements/design baseline; implementation has started with a limited foundation slice. See [implementation status](12-implementation-status.md) for delivered code and verification.
+Status: requirements/design baseline; no application implementation is present in this repository. See [implementation status](12-implementation-status.md).
 Date: 2026-12-04.
 Future repository path: `docs/00-overview.md`.
 
 ## Purpose and sources
 
-Build a Rust IAM bounded context for an application whose business bounded contexts use TypeScript. Preserve the agreed customer/session/tenant rules without implementing a new general-purpose OAuth2/OIDC authorization server.
+Build an IAM bounded context in TypeScript with NestJS and Zod v4 for an application whose other business bounded contexts also use TypeScript. Preserve the agreed customer/session/tenant rules without implementing a new general-purpose OAuth2/OIDC authorization server.
 
 Source: the 19-page PDF currently located at:
 
@@ -14,7 +14,7 @@ Source: the 19-page PDF currently located at:
 
 The decisions below incorporate the subsequent clarification answers. They take precedence over suggestions in the PDF. In particular, the PDF's performance estimates are not verified benchmarks, and changing a database requires data migration as well as configuration changes.
 
-Historical planning context: this baseline was originally written outside a PDF-only project in Plan mode. It is now checked into the repository. A first Rust foundation slice exists, but the capabilities below remain requirements, not a claim of delivered V1 behavior. Historical “future repository path” annotations describe the intended structure.
+Historical planning context: this baseline was originally written outside a PDF-only project in Plan mode. It is now checked into the repository. The repository currently contains documentation and root setup/legal files only; the requirements below are not claims of delivered V1 behavior. The implementation target is TypeScript, NestJS, and Zod v4, managed in a pnpm workspace, built with Vite, and tested with Vitest.
 
 ## Confirmed requirements
 
@@ -22,7 +22,7 @@ This register includes functional requirements and technical/infrastructure cons
 
 | ID | Requirement |
 | --- | --- |
-| R01 | Rust, pragmatic SOLID, hexagonal architecture and light DDD. Development compilation/tests run in a Linux container, not a local Windows Rust installation; pin a compatible build image/toolchain during implementation, none chosen or executed now. |
+| R01 | TypeScript with NestJS and Zod v4, pragmatic SOLID, hexagonal architecture and light DDD. Use a pnpm workspace, Vite for builds, and Vitest for tests. Run a separate TypeScript type check and qualify NestJS decorator/metadata handling in the Vite/Vitest transforms. Use a reproducible Linux-container workflow; verify the initial Node.js/pnpm pins in `mise.toml` and select/pin compatible remaining tooling during implementation. |
 | R02 | HTTP management API and authenticated gRPC verification/authorization for other BCs. |
 | R03 | A User can belong to several customers; each user session has exactly one immutable customer and may access several tenants of that customer. |
 | R04 | Switching customer revokes all sessions of the affected internal User, not only the current browser session. |
@@ -79,7 +79,7 @@ This register includes functional requirements and technical/infrastructure cons
 ## Document map
 
 1. [Domain and invariants](01-domain.md)
-2. [Rust architecture and technical choices](02-rust-architecture.md)
+2. [TypeScript/NestJS architecture and technical choices](02-typescript-nestjs-architecture.md)
 3. [Authentication, sessions, and security](03-authentication-security.md)
 4. [Storage, projections, and cache](04-storage-consistency.md)
 5. [HTTP, gRPC, event, and TypeScript contracts](05-contracts.md)
@@ -121,4 +121,4 @@ The integrated fake is the approved V1 runtime substitute for Customer/Tenant da
 
 Rauthy v0.38.0 source inspection on 2026-12-04 exposes a critical proof gate: native `amr` derives `Mfa` from account WebAuthn enablement, and code-grant `auth_time` reads mutable User last-login state at token exchange. They cannot directly prove a fresh qualifying ceremony aged less than `PT5M`; see [the evidence and spike](03-authentication-security.md#known-rauthy-source-evidence-and-release-gate). v0.38.0 is a research candidate, not a pin/runtime qualification. Only if live standard-configuration qualification fails is a minimal targeted signed ceremony-proof correction conditionally accepted under R53; no provider change is delivered now. No weaker/static/JWT-time proof fallback is approved; the blocker remains until actual qualification.
 
-Release V1 only after critical isolation, local-bootstrap idempotency/non-regrant, real Rauthy passkey/default-policy evidence, authorized delegation, effect-based recent-proof checks, switch, refresh-replay, creation/security-mutation audit atomicity, outbox-retry, simulated event-ordering and TypeScript interoperability tests pass, and after failure-mode policies have been reviewed. Real Entra/Google integration does not gate V1. See the roadmap and verification documents.
+Release V1 only after critical isolation, local-bootstrap idempotency/non-regrant, real Rauthy passkey/default-policy evidence, authorized delegation, effect-based recent-proof checks, switch, refresh-replay, creation/security-mutation audit atomicity, outbox-retry, simulated event-ordering, and TypeScript interoperability tests pass, and after failure-mode policies have been reviewed. Real Entra/Google integration does not gate V1. See the roadmap and verification documents.

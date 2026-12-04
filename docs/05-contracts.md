@@ -7,14 +7,14 @@ Scope: R02, R05, R06, R09, R12, R14, R17, R18, R20, R23–R34, R36–R53.
 
 | Channel | Contract source | Consumers |
 | --- | --- | --- |
-| gRPC | Versioned Protobuf in `contracts/proto/iam/v1/` | Rust Prost/Tonic and generated TypeScript client. |
-| HTTP APIs | Boundary DTOs plus generated OpenAPI, served with public Swagger UI | Rust handlers, generated TypeScript types/client and human readers. |
-| Organization and audit events | Versioned JSON Schema and example fixtures | Rust consumers/publishers and TypeScript validators/types. |
-| Business IDs | Explicit canonicalization specification and shared fixtures | Rust newtypes and TypeScript parsers/branded types. |
+| gRPC | Versioned Protobuf in `contracts/proto/iam/v1/` | NestJS gRPC handlers and generated TypeScript clients. |
+| HTTP APIs | Zod v4 boundary schemas and OpenAPI generated from those schemas, served with public Swagger UI | NestJS handlers, inferred TypeScript types/client, and human readers. |
+| Organization and audit events | Versioned Zod v4 schemas, generated/derived JSON Schema, and example fixtures | TypeScript consumers/publishers and runtime validators. |
+| Business IDs | Explicit canonicalization specification and shared fixtures | Zod v4 parsers and distinct branded TypeScript types. |
 
-Never share Rust domain entities or database models with TypeScript. Generated TypeScript interfaces do not validate untrusted JSON at runtime; use runtime schema validation at the consumer boundary.
+Keep domain types separate from NestJS transport DTOs and database models. TypeScript interfaces and generated Protobuf declarations do not validate arbitrary untrusted JSON at runtime; use Zod v4 parsing at every untrusted boundary.
 
-OpenAPI generated from Rust must be exported and reviewed in CI. Event schemas need one declared source of truth; do not independently edit Rust structs, TypeScript interfaces, and JSON schemas and hope they agree.
+Generate OpenAPI and event JSON Schema from the canonical Zod v4 schemas, export the artifacts, and review them in CI. Protobuf remains canonical for gRPC wire shape. Do not independently edit Zod schemas, TypeScript interfaces, and JSON schemas and hope they agree; qualify the selected Zod v4/OpenAPI toolchain before implementation.
 
 ## Proposed HTTP surface
 
@@ -120,13 +120,13 @@ V1 uses an integrated `FakeOrganizationAdapter`, not an extra Customer/Tenant HT
 
 Include the trusted status/revision metadata required by projection/authorization separately from display fields. IAM does not assign another numeric identity to a tenant slug or use labels as authorization keys. The same canonical TenantId may be called `tenant_id` in established IAM context DTOs and `slug` in directory DTOs; freeze this explicit mapping, never model two independent tenant identities.
 
-Customer/Tenant labels preserve display case and contain **1–255 Unicode code points**, not UTF-8 bytes, UTF-16 code units or grapheme clusters. Reject blank/whitespace-only labels and controls. Freeze the exact Unicode whitespace/control sets in Rust/TypeScript fixtures; no broad normalization or identifier trim/lowercase rule applies to labels.
+Customer/Tenant labels preserve display case and contain **1–255 Unicode code points**, not UTF-8 bytes, UTF-16 code units or grapheme clusters. Reject blank/whitespace-only labels and controls. Freeze the exact Unicode whitespace/control sets in shared fixtures and Zod/domain tests; no broad normalization or identifier trim/lowercase rule applies to labels.
 
 Use the approved defaults in [the fake source dataset](04-storage-consistency.md#v1-integrated-fake-organization-source). Both source list methods and exposed resource collections use numbered paging. Retrieval endpoints return only records authorized by the current operator/customer/session/selection context; public Swagger does not make those directories public. Customer/Tenant creation, label editing and lifecycle management in a real Organization BC are not new IAM HTTP endpoints.
 
 ### Public OpenAPI and Swagger UI
 
-Expose the generated OpenAPI document and Swagger UI publicly without login in V1. Proposed paths are `/openapi.json` and `/swagger-ui`; freeze exact paths, operation IDs, supported OpenAPI version and proxy base paths with the HTTP contract. Document HTTP operations, schemas, paging parameters, errors, authentication schemes and sensitive-operation reauthentication behavior from the same boundary source used by implementation.
+Expose the generated OpenAPI document and Swagger UI publicly without login in V1. Proposed paths are `/openapi.json` and `/swagger-ui`; freeze exact paths, operation IDs, supported OpenAPI version and proxy base paths with the HTTP contract. Document HTTP operations, schemas, paging parameters, errors, authentication schemes and sensitive-operation reauthentication behavior from the same Zod v4 schemas used by implementation.
 
 API calls, including Swagger's interactive requests, retain authentication/RBAC, session/epoch, Origin/CSRF and recent phishing-resistant authentication requirements. Public documentation contains only schemas and synthetic examples, never real User/customer directory snapshots, secrets or usable tokens. Do not persist authorization credentials in browser storage or send them to external validators. Swagger is API documentation, not a production management UI or a new OIDC/password-login flow.
 
@@ -156,7 +156,7 @@ Business and management endpoints must reject the selection ticket even when it 
 
 Implementation update: [the local configuration/duration contract](13-configuration-duration-contract.md) freezes the approved exact keys `JWT_LIFETIME`, `REFRESH_LIFETIME`, `SESSION_IDLE_TIMEOUT`, `SESSION_ABSOLUTE_TIMEOUT`, `AUDIT_RETENTION` and the duration grammar/evaluation. Historical references below to illustrative keys or open duration grammar are superseded by that contract. General Config BC namespace/transport and session timing contracts remain open; the local port uses only the two known namespaces.
 
-The logical application port is `getConfig(customerId, namespace, key, defaultValue: string)` with a string result and typed errors. IAM-specific settings, including customer-bound session durations, use default namespace `bc-iam`. Audit retention is a shared global infrastructure parameter using `bc-audit` with explicit `customerId="*"`, not a customer functional setting. Production customer-bound duration defaults are independently `PT1H` for JWT, refresh, idle and absolute session timeout. Key names in [the architecture](02-rust-architecture.md#customer-configuration-port-and-v1-default-adapter) remain illustrative until frozen; the namespaces are approved. This port is neither a public IAM management endpoint nor a domain dependency on another BC's generated DTOs.
+The logical application port is `getConfig(customerId, namespace, key, defaultValue: string)` with a string result and typed errors. IAM-specific settings, including customer-bound session durations, use default namespace `bc-iam`. Audit retention is a shared global infrastructure parameter using `bc-audit` with explicit `customerId="*"`, not a customer functional setting. Production customer-bound duration defaults are independently `PT1H` for JWT, refresh, idle and absolute session timeout. Key names and the TypeScript port are specified in [the architecture](02-typescript-nestjs-architecture.md#customer-configuration-port-and-defaults-only-adapter) and [the configuration/duration contract](13-configuration-duration-contract.md). This port is neither a public IAM management endpoint nor a domain dependency on another BC's generated DTOs.
 
 The configuration BC's naming conventions are approved: namespaces are **slugs**, including `bc-iam` and shared infrastructure `bc-audit`, and key values are **`UPPER_SNAKE_CASE`**, such as `DEF_MAX_TOTO`. DTO field names and the logical port signature remain unchanged. Callers use the defined key name without business-ID lowercasing. Exact key names, general namespace slug grammar/length and any key-prefix convention still need to be frozen against the Config BC contract; the examples do not make `DEF_` mandatory or inherit `TenantId` bounds. The configuration namespace decision does not rename business permission catalogs.
 
@@ -225,9 +225,9 @@ Audit payloads carry actor/subject/resource references and standardized create/d
 
 Transport customer and tenant identifiers as strings in JSON and Protobuf.
 
-TypeScript uses distinct branded types plus parsers; Rust uses distinct newtypes plus fallible constructors. A template literal TypeScript type does not enforce runtime format or automatically become a Rust type.
+TypeScript uses distinct branded types and Zod v4 parsers. A template-literal or branded TypeScript type alone does not enforce a runtime format; callers must parse before constructing domain values.
 
-Both implementations run the same checked-in fixtures. Canonicalization is a published contract, not a hidden repository convenience. Emit canonical values, preserve numeric leading zeros, and detect collisions.
+The IAM service and its TypeScript business-BC clients run the same checked-in fixtures. Canonicalization is a published contract, not a hidden repository convenience. Emit canonical values, preserve numeric leading zeros, and detect collisions.
 
 Raw CustomerId/TenantId strings must be at most **128 UTF-8 bytes before trim**. Trim only SPACE `U+0020`, TAB `U+0009`, LF `U+000A`, VT `U+000B`, FF `U+000C`, CR `U+000D` at both ends, then lowercase ASCII `A`–`Z` only; unexpected Unicode whitespace fails the valid grammar. CustomerId is a canonical UUID or exactly ten digits as a string without padding, preserving zeros. Canonical TenantId retains 1–63 ASCII characters and `^[a-z0-9]+(?:-[a-z0-9]+)*$`. Identity remains `(CustomerId, TenantId)` in transport/storage/cache, never global slug lookup. These rules are approved and must be encoded in shared fixtures, not left open.
 
@@ -235,7 +235,7 @@ For numeric IDs only, a leading `0` marks a system customer. Normal V1 fake defa
 
 ## TypeScript client choice
 
-Start with a generated Node gRPC client compatible with Tonic, for example ts-proto with `@grpc/grpc-js`, subject to a compatibility spike. A browser is not a direct native gRPC client in this topology.
+Use a generated Node gRPC client compatible with the selected NestJS gRPC transport, for example a Protobuf-to-TypeScript generator with `@grpc/grpc-js`, subject to a compatibility spike. Qualify mTLS and method/action allowlists end to end. A browser is not a direct native gRPC client in this topology.
 
 The example Node/TypeScript business client must demonstrate:
 
@@ -252,6 +252,6 @@ Do not assume native gRPC, Connect, and gRPC-Web are interchangeable without com
 
 Initially keep contracts in this repository and publish generated TypeScript artifacts from a stable package boundary.
 
-CI checks regeneration, Protobuf/OpenAPI/event-schema compatibility, representative payload validation, and Rust/TypeScript fixtures. Explicitly label breaking changes and version them.
+CI checks Protobuf and generated OpenAPI/JSON Schema compatibility, Zod v4 runtime validation of representative payloads, and shared TypeScript fixtures. Explicitly label breaking changes and version them.
 
 Later extract the same contract tree and generation pipelines into a separate repository. Consumers pin released contract versions; do not rely on relative paths into the IAM source tree.

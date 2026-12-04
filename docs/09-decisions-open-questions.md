@@ -10,7 +10,7 @@ These summaries should become repository ADRs when implementation starts. They a
 
 | ADR | Decision | Consequence |
 | --- | --- | --- |
-| ADR-001 | One Rust IAM BC with hexagonal boundaries/light DDD; Linux-container compilation/tests. | Separate contracts/domain and qualify then pin compatible build image/toolchain, none selected/executed now. No Windows Rust installation deliverable; accessible Docker Linux engine is an execution prerequisite, not a permanent application constraint. |
+| ADR-001 | One TypeScript IAM BC using NestJS and Zod v4, with hexagonal boundaries/light DDD and reproducible Linux-container builds/tests. | Separate domain/application/adapters and qualify compatible Node.js, NestJS, Zod v4, OpenAPI and gRPC tooling before pinning versions. |
 | ADR-002 | SQLite + bounded RAM cache for single-instance V1. | Persist sessions/revocation/audit; qualify write contention and durability. Ops/Infra owns backup implementation and operational restore qualification. |
 | ADR-003 | Multiple approved direct OIDC connections per customer; only Rauthy integrated and actually tested for V1. | Entra/Google remain future adapters/reference architecture, not V1 real-integration gates. No mandatory federation broker, custom OIDC server or implicit identity linking. |
 | ADR-004 | Exact issuer/sub identities remain distinct Users. | No email-based linking; cross-issuer login is not same-User customer switch. |
@@ -80,7 +80,7 @@ Approved and closed: raw CustomerId/TenantId input is limited to 128 UTF-8 bytes
 
 The reserved leading `0` denotes a system customer only for numeric IDs; UUIDs are unaffected. V1 uses the integrated fake with Customer/Tenant labels and the exact Alpha/Beta defaults in [the fake source dataset](04-storage-consistency.md#v1-integrated-fake-organization-source), not a separate live Organization service. Label values are display data, not identity/authority.
 
-1. Which exact Unicode whitespace/control sets enforce label blank/control rejection in shared Rust/TypeScript fixtures? Identifier raw limits/ASCII trim/lowercase and label code-point bounds are already approved.
+1. Which exact Unicode whitespace/control sets enforce label blank/control rejection in shared TypeScript fixtures? Identifier raw limits/ASCII trim/lowercase and label code-point bounds are already approved.
 2. How are intentional deletion/recreation and identifier reuse modeled without stale events or old memberships granting access to a newly created entity?
 3. What fake fixture version/import contract preserves projection state across restarts? Before a future real source is enabled, what exact source revision/epoch, snapshot coverage and replay-watermark contract will the Organization BC publish?
 
@@ -109,7 +109,7 @@ Technical effect-based classification: catalog imports and per-customer availabi
 
 Additional local-account contracts: wire the approved verified phishing-resistant passkey defaults for both Alpha/Beta through separate controlled IAM configuration/seeding, with explicit connection approvals/memberships and no automatic restart regrant. Validate trusted actual-factor/time evidence, including `acr`/`amr`/`auth_time` where available, freshness across selection/switch/refresh, weaker remembered-device/SSO behavior and secure password/email/factor recovery. Email OTP remains a weaker capability, not default eligibility; enrollment/enforcement/SMTP limits for any future approved OTP profile must be validated before enabling it. General standalone email-only login and TOTP support are not approved V1 profiles.
 
-Additional configuration/provisioning contracts: approved and closed under ADR-019/034 are slug namespaces, IAM's default `bc-iam` for IAM-specific settings/customer session durations, `bc-audit` for the single global audit-retention infrastructure parameter shared by all BCs/all customers without customer overrides, and `UPPER_SNAKE_CASE` keys (`DEF_MAX_TOTO` illustrates the convention, no mandatory prefix; `RETENTION` is not an approved exact audit key). Configuration-only `customerId="*"` denotes a common value, never a business customer/session/RBAC scope. Generic Config BC-owned requested-customer → `*` → supplied `defaultValue` fallback applies on absence; explicit `*` directly reads common or supplied default. IAM makes one call without duplicating resolution, and all its SQLite audit retention explicitly requests `*`/`bc-audit`. Global operator duration/ticket startup settings remain unchanged; the former separate no-customer audit startup policy is superseded. DTO fields/business-ID rules and permission-catalog namespaces are unchanged. Freeze exact key names, general namespace grammar/length and Rust configuration-scope/port types; do not reopen the approved namespaces, global audit scope/no-overrides or fallback, or silently inherit TenantId bounds.
+Additional configuration/provisioning contracts: approved and closed under ADR-019/034 are slug namespaces, IAM's default `bc-iam` for IAM-specific settings/customer session durations, `bc-audit` for the single global audit-retention infrastructure parameter shared by all BCs/all customers without customer overrides, and `UPPER_SNAKE_CASE` keys (`DEF_MAX_TOTO` illustrates the convention, no mandatory prefix; `RETENTION` is not an approved exact audit key). Configuration-only `customerId="*"` denotes a common value, never a business customer/session/RBAC scope. Generic Config BC-owned requested-customer → `*` → supplied `defaultValue` fallback applies on absence; explicit `*` directly reads common or supplied default. IAM makes one call without duplicating resolution, and all its SQLite audit retention explicitly requests `*`/`bc-audit`. Global operator duration/ticket startup settings remain unchanged; the former separate no-customer audit startup policy is superseded. DTO fields/business-ID rules and permission-catalog namespaces are unchanged. Freeze exact key names, general namespace grammar/length and TypeScript configuration-scope/port types; do not reopen the approved namespaces, global audit scope/no-overrides or fallback, or silently inherit TenantId bounds.
 
 V1's `DefaultConfigAdapter` always returns the supplied default, including for `*`, without common-value store or remote calls. Before a future remote adapter is implemented, decide unavailable/invalid-value behavior separately from the approved missing-value resolution, configuration cache/update propagation and changed-setting effects on existing sessions and already-existing audit events; the existing organization outage exception and five-second guarantee do not automatically apply. Audit retention remains infrastructure configuration consumed by existing IAM technical maintenance, not an IAM management API, permission, role or customer UI; no transfer of cleanup ownership to Ops is implied. For the approved provisioning tool, freeze least-privilege credential scopes, authoritative identity mapping, import idempotency and safe output/retry semantics. No configuration BC, remote adapter, full Rauthy account-creation automation or production management UI is added to V1.
 
@@ -132,7 +132,7 @@ These remaining implementation/privacy/operational review details must stay visi
 
 ### Delivery organization
 
-17. Who will implement this, with what Rust experience and available time? Use early spikes to size the roadmap.
+17. Who will implement this, with what NestJS/TypeScript experience and available time? Use early spikes to size the roadmap.
 18. Which CI/package registry and contract repository hosting should be used? Decide before automated contract publication.
 
 ## Risks and planned mitigations
@@ -170,7 +170,7 @@ These remaining implementation/privacy/operational review details must stay visi
 | Async transaction port cannot provide atomicity | Prove unit-of-work design before freezing repositories. |
 | Event replay/snapshot loses organization changes | Source revisions, consistent watermarks, inbox transaction, reconciliation. |
 | Future engines weaken security invariants | Mandatory shared conformance tests, engine-specific constraints/transactions. |
-| Too much abstraction delays V1 | Five-crate starting workspace; one authoritative backend; vertical slices. |
+| Too much abstraction delays V1 | One NestJS application with clear domain/application/adapter boundaries; one authoritative backend; vertical slices. |
 
 ## Verified external references
 
@@ -186,4 +186,4 @@ Consulted on 2026-12-04:
 - [Rauthy v0.37.0 release notes — OTP](https://github.com/sebadob/rauthy/releases/tag/v0.37.0#otp): confirms opt-in email OTP, disabled by default, passkey preference and remembered-device behavior; TOTP-related settings were preparation only in that release. This is capability evidence, not a recommendation to deploy v0.37.0.
 - [NIST SP 800-63B-4, section 3.1.3.1](https://pages.nist.gov/800-63-4/sp800-63b.html#ooba): excludes email from conformant out-of-band authentication; address verification and issued recovery codes are distinct uses.
 
-This plan does not claim that two concurrent client secrets are supported by every provider, that SurrealDB already satisfies the transaction conformance suite, or that the PDF's Rust performance numbers have been verified.
+This plan does not claim that two concurrent client secrets are supported by every provider, that SurrealDB already satisfies the transaction conformance suite, or that the PDF's performance estimates have been verified.

@@ -25,7 +25,7 @@ Database schema creation and evolution are explicit requirements, not manual dep
 - Define an explicit migration execution step before the application becomes ready. Failed migrations or incompatible schema versions must block readiness, not trigger silent schema repair or fallback storage.
 - Test initial creation, upgrades with representative existing data, rerunning already applied migrations, and migration failure/recovery. Use transactional execution where the engine and operations support it; document recovery for non-transactional changes.
 
-SQLx's migration tooling is a candidate for SQLite/PostgreSQL; the requirement is versioned, traceable schema management without an ORM, not a mandatory migration library.
+Select and qualify a Node.js migration tool for SQLite/PostgreSQL; the requirement is versioned, traceable schema management without an ORM, not a mandatory migration library.
 
 ## Proposed logical tables
 
@@ -158,7 +158,7 @@ Use message versions/revisions for ordering, not `occurred_at` timestamps. Detec
 
 ## RAM cache
 
-Use bounded Moka caches as accelerators for persisted session/authorization material. All entries have explicit TTL, dependency versions, and a maximum accepted age.
+Use a bounded in-process TypeScript cache as an accelerator for persisted session/authorization material. The specific library remains to be selected. All entries have explicit TTL, dependency versions, and a maximum accepted age.
 
 Cache keys include customer, tenant key, principal/session identity, action, and relevant version. Do not cache cross-customer answers using only UserId or a raw token key.
 
