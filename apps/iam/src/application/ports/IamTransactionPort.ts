@@ -12,10 +12,25 @@
 
 import type { AuditOutboxPort } from './AuditOutboxPort';
 import type { UnitOfWorkPort } from './UnitOfWorkPort';
+import type { CustomerId } from '../../domain/identifiers';
+import type { CustomerMembership, TenantMembership } from '../../domain/memberships';
+import type { TenantKey } from '../../domain/organization';
+
+/** Minimal write/read repository available only inside a local IAM transaction. */
+export interface MembershipRepositoryPort {
+    findCustomerMembership(
+        userId: string,
+        customerId: CustomerId
+    ): CustomerMembership<string> | undefined;
+    findTenantMembership(userId: string, key: TenantKey): TenantMembership<string> | undefined;
+    createCustomerMembership(membership: CustomerMembership<string>, createdAtMs: number): void;
+    createTenantMembership(membership: TenantMembership<string>, createdAtMs: number): void;
+}
 
 /** Transaction-scoped application services available to write use cases. */
 export interface IamTransactionPort {
     readonly auditOutbox: AuditOutboxPort;
+    readonly memberships: MembershipRepositoryPort;
 }
 
 export interface IamUnitOfWorkPort extends UnitOfWorkPort<IamTransactionPort> {}

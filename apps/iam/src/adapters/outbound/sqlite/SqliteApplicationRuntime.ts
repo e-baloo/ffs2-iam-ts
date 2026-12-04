@@ -16,6 +16,7 @@ import { SqliteUnitOfWorkAdapter } from './SqliteUnitOfWorkAdapter';
 import { SqliteAuditOutboxAdapter } from './SqliteAuditOutboxAdapter';
 import type { IamTransactionPort, IamUnitOfWorkPort } from '../../../application/ports/IamTransactionPort';
 import type { SynchronousTransactionResult } from '../../../application/ports/UnitOfWorkPort';
+import { SqliteMembershipRepository } from './SqliteMembershipRepository';
 
 /** Owns the process SQLite connection and refuses startup unless bundled migrations succeed. */
 export class SqliteApplicationRuntime implements IamUnitOfWorkPort {
@@ -23,7 +24,10 @@ export class SqliteApplicationRuntime implements IamUnitOfWorkPort {
 
     constructor(filename: string) {
         const unitOfWork = new SqliteUnitOfWorkAdapter(filename, connection =>
-            Object.freeze({ auditOutbox: new SqliteAuditOutboxAdapter(connection) })
+            Object.freeze({
+                auditOutbox: new SqliteAuditOutboxAdapter(connection),
+                memberships: new SqliteMembershipRepository(connection),
+            })
         );
 
         try {
