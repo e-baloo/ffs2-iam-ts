@@ -1,0 +1,257 @@
+# Boundary contracts and TypeScript integration
+
+Future repository path: `docs/05-contracts.md`.
+Scope: R02, R05, R06, R09, R12, R14, R17, R18, R20, R23–R34, R36–R53.
+
+## Sources of truth
+
+| Channel | Contract source | Consumers |
+| --- | --- | --- |
+| gRPC | Versioned Protobuf in `contracts/proto/iam/v1/` | Rust Prost/Tonic and generated TypeScript client. |
+| HTTP APIs | Boundary DTOs plus generated OpenAPI, served with public Swagger UI | Rust handlers, generated TypeScript types/client and human readers. |
+| Organization and audit events | Versioned JSON Schema and example fixtures | Rust consumers/publishers and TypeScript validators/types. |
+| Business IDs | Explicit canonicalization specification and shared fixtures | Rust newtypes and TypeScript parsers/branded types. |
+
+Never share Rust domain entities or database models with TypeScript. Generated TypeScript interfaces do not validate untrusted JSON at runtime; use runtime schema validation at the consumer boundary.
+
+OpenAPI generated from Rust must be exported and reviewed in CI. Event schemas need one declared source of truth; do not independently edit Rust structs, TypeScript interfaces, and JSON schemas and hope they agree.
+
+## Proposed HTTP surface
+
+These are endpoint responsibilities, not a frozen routing specification. Freeze exact paths, resource DTOs, errors and idempotency in phase 0; pagination follows the approved contract below.
+
+| Group | Responsibilities |
+| --- | --- |
+| Authentication | Controlled provider/connection choice, including approved local Rauthy accounts, and OIDC start/callback returning an opaque selection cookie, not a business JWT. |
+| Customer selection | List eligible customers, confirm one and cancel the temporary context; automatically confirm a single eligible customer through the same protected mutation. Only the dedicated opaque ticket is accepted here. |
+| Sessions | Refresh, current session, logout, global customer switch. |
+| Self queries | Current identity and paginated authorized customer/tenant contexts including identifiers and labels; never unrestricted global directories. |
+| Operator administration | Approved customer connections, first customer admin, controlled last-admin override, machine authority configuration. |
+| Customer users | Provision known identities, manage customer memberships/status, manage tenant memberships. |
+| RBAC | Define permitted scoped roles, assign/revoke scoped roles, query effective scoped permissions. |
+| Machines | Create/deactivate customer-bound principals, register/retire verified OAuth client bindings. |
+| Operations | Health/readiness, metrics, controlled projection synchronization status. |
+| API documentation | Public generated OpenAPI document and Swagger UI for HTTP routes; documentation access grants no API permission. |
+
+There is **no publicly reachable first-operator bootstrap API**. An explicit local command establishes the first operator after Rauthy account/passkey creation and authoritative issuer/sub mapping verification. This controlled one-time offline operation needs no existing operator and uses no shared/default secret; idempotent retry or startup configuration cannot regrant revoked authority. Exact CLI/local control contracts remain separate from HTTP/gRPC routes.
+
+Only Rauthy is integrated and actually tested for V1, while the connection model still accepts multiple approved records per customer. Entra/Google routing and provider-specific adapters are future reference architecture, not V1 implementation or real-integration gates.
+
+SPA/IAM routes share one approved HTTPS origin behind a reverse proxy; Rauthy issuer origin need not match. Exact hostname/routes remain technical and examples synthetic; production proxy certificates belong to Ops/Infra. Preserve Origin/CSRF, Secure/HttpOnly refresh, JWT memory and public Swagger with protected API calls.
+
+Rauthy outage leaves existing valid reliably verifiable IAM human sessions and normal local refresh available subject to current RBAC/epoch/storage/required committed writes/deadlines, without absolute/proof extension. New login/reauthentication is unavailable; stale proof blocks sensitive operations. Do not introduce a mandatory live provider availability probe per protected call. Active Rauthy human-account disablement detection uses verified supported notifications plus periodic authoritative account-status reads, with unmeasured nominal end-to-end maximum five-minute blocking objective while IAM/provider are healthy. Confirmed disabled identity remains blocked through outage; durable session/epoch revocation and status-mutation audit/outbox share a local transaction, reenablement never revives old sessions. Freeze notification verification/support, limited administrative-read credentials/scopes, bounded registered/active identity scans, exact issuer/sub mapping, cadence/revisions/fencing; no global exposed directory or machine-disablement protocol. Provider calls occur outside transactions.
+
+The [Rauthy proof gate](03-authentication-security.md#known-rauthy-source-evidence-and-release-gate) remains unresolved. Only after live standard-configuration qualification proves insufficient is a minimal targeted signed ceremony-bound actual factor/UV/time correction conditionally accepted, with targeted tests/maintenance proposal. No provider correction/pin/fork or runtime qualification is delivered now; factors remain provider-owned, no IAM password/passkey/OTP endpoint or weaker proof fallback.
+
+Each administrative operation explicitly declares customer/tenant scope and required permission. Customer admins cannot assign platform roles or manage another customer's IdP connections.
+
+Operator/customer-admin operations also require trusted proof of phishing-resistant authentication; a role assignment, valid JWT signature or generic MFA indicator alone is insufficient. The semi-automatic local-account provisioning tool is a consumer of existing authorized management endpoints, not a new password/OTP API. Use authoritative provider identity evidence, scoped permissions and a defined idempotency protocol for retrying imports.
+
+Require actual verified phishing-resistant authentication aged less than `PT5M` only for role/role-permission/assignment changes, admin removal including effective suspension/demotion, approved authentication connection/policy configuration and machine credential/client-binding registration/rotation/retirement. Classify actual effects across endpoints, including indirect changes; a User/membership/status endpoint cannot bypass an effective admin-removal check. Other ordinary management mutations need a valid strong session and RBAC without this extra check; reads also do not require it. Recent JWT issuance/refresh is insufficient. Freeze safe stale/insufficient-proof errors and bound reauthentication/proof-update contracts; never accept browser-declared factor/time. Reauthentication does not remove permission, session/epoch or last-admin checks.
+
+Each BC retains its own permission semantics/scopes; IAM owns administrative definitions/role management. V1 business catalogs use [operator-imported versioned JSON manifests](#business-permission-manifest-import-and-customer-approval), not automatic remote publication/API integration. Platform operator explicitly approves available catalogs/scopes per customer; Customer IAM Admin autonomously delegates within that own-customer perimeter, including business permissions not personally held, never platform/other-customer rights. V1 predefines only platform-operator/per-customer IAM Admin roles, no business templates/implicit business grants. Approval/delegation is not User access; explicit self-assignment uses normal authorized/audited flow. Exact names/DTO/version/hash/retry/scope-change contracts remain technical.
+
+Creation and required security-mutation success require business state, audit and outbox in one local transaction. Audit scope includes role/membership changes/deletes, status changes, revocations/logout/switch, machine bindings, authentication policy/connections and operator interventions; it is broader than the recent-proof classes. Required audit failure blocks success. Ordinary successful refresh has no separate audit event but cannot succeed when its rotation writes fail; session creation and refresh replay denials remain audited. Neither allowed reads/requests nor activity updates require separate audit events.
+
+Every resource-collection list API uses bounded numbered-page pagination and deterministic ordering. This covers Users, self-query collections, memberships, roles, permission catalogs, machine principals, directories and selection, including fake source-port lists; a small fake dataset is not an unrestricted-list exception. Freeze safe creation/import idempotency and switch version/concurrency semantics; do not infer a retry protocol for refresh or lost confirmation/switch responses from ordinary management idempotency.
+
+Public errors should not expose account existence, secrets, or another customer's membership. Keep precise internal audit reason codes separate from safe public messages.
+
+Use correct technical versus business status: validation error, unauthenticated, forbidden, conflict, and unavailable must not collapse into one generic permission result.
+
+### Business permission manifest import and customer approval
+
+V1 accepts versioned JSON manifests through an **authorized platform-operator import use case**, not automatic BC publication or a remote catalog integration API. Validate BC namespace and allowed scopes; an imported manifest cannot overwrite IAM's namespace/predefined administrative-role permissions or grant operator capabilities. Imports create no automatic roles, assignments or User grants. Exact route/manifest DTO/schema version/hash/import-retry behavior remains technical, not a guessed payload in this plan.
+
+The operator explicitly approves available catalogs and scopes for each customer. Customer IAM Admin acts autonomously only inside that approved own-customer perimeter, including delegation of business permissions not personally held. Approval alone never grants access to a User; cross-customer/platform delegation remains forbidden. Freeze approval DTOs/names and scope-change policy without inventing automatic disable/cascade behavior.
+
+If a new version removes a permission still referenced by any role, **reject the entire import transaction**; leave the previous catalog/role state intact, no partial apply, silent disable or cascade. The operator first removes affected references through existing authorized/audited flows. Reference validation and import commit must be concurrency-safe in one local transaction.
+
+Technical effect-based classification: catalog import and availability/scope approval changes require verified phishing-resistant proof aged less than `PT5M` and required security-mutation audit/outbox with local state. This is sensitive-permission-effect mapping, not a blanket extra recent-proof rule for all writes. Denials preserve normal audit/outage behavior.
+
+### Last active platform operator
+
+API removal, suspension or demotion of the last active platform operator is rejected, including indirect User/binding/role effects. Validate/update transactionally under concurrency, with **no approved exception**. Active IAM binding is not evidence that a Rauthy account/factor works; provider disablement can still lock out. Bootstrap completion never reopens for recovery; no local break-glass/recovery endpoint or command is approved. The existing authorized-platform-operator last-customer-admin override is unchanged.
+
+### Numbered-page list contract
+
+The approved strategy is `page` and `page_size`; cursor pagination is not the V1 choice. These logical parameters and response fields apply to every resource-collection list, including the fake directory port.
+
+| Parameter | Approved behavior |
+| --- | --- |
+| `page` | Positive integer, first page `1`; omission defaults to `1`. Reject `0`, negative and non-integer values. |
+| `page_size` | Integer, default `25`; accept `10` through `100` inclusive. Reject non-integers and values outside these bounds; never silently clamp/truncate a requested size. |
+
+`page_size` bounds the requested page size, not the minimum number of returned records. A short collection or the last page may contain fewer than `10` items, including one or zero; do not pad results or reject a valid request because the collection is small.
+
+The exact logical response envelope is `{items, pagination: {page, page_size, total_items, total_pages}}`. `total_items` counts the whole authorized filtered set before paging. `total_pages` is `ceil(total_items / page_size)` for a nonempty set and `0` for an empty set. Echo the requested/defaulted `page` and `page_size`, including when the requested page is beyond the end. A valid positive page beyond the last page returns HTTP `200` with `items: []` and the actual totals; an empty collection has `total_items: 0` and `total_pages: 0`.
+
+Apply current membership/authorization and scope filters before computing totals and selecting the ordered page. Pagination metadata must not reveal inaccessible-record counts. Use stable ordering with a canonical ID tie-breaker (the composite customer/tenant identity where needed); labels are not identity. Check `(page - 1) * page_size` and related arithmetic before converting to database offsets: no integer overflow, wraparound or unchecked narrowing. Do not permit unbounded lists or expensive arbitrary sorting.
+
+Each request reads the current state and returns mutually coherent items and totals from that request's authorized filtered view. There is no cross-page snapshot: creation/deletion can move records between pages, and permission changes can alter the visible set. Recheck the caller/context and permissions on every list call and during confirmation; never trust an earlier page as a lasting grant.
+
+Approved response example using the default fake dataset, assuming the caller is authorized for both customers; omitting both parameters produces this first page:
+
+```json
+{
+  "items": [
+    { "id": "1000000001", "label": "Customer Alpha" },
+    { "id": "1000000002", "label": "Customer Beta" }
+  ],
+  "pagination": {
+    "page": 1,
+    "page_size": 25,
+    "total_items": 2,
+    "total_pages": 1
+  }
+}
+```
+
+This example contains both eligible customers on one page and requires a choice. More generally, a one-item last page does not establish that only one customer is eligible overall: use `total_items` for presentation, determine zero/one/multiple eligibility over the entire authorized filtered set on the server, and recheck it during protected completion. Use injected extra fixtures for multi-page tests, never an invalid `page_size: 1` or changes to the default Alpha/Beta dataset. Pagination applies to collection retrieval, not a bounded `CheckPermissions` input batch or a fixed schema's technical arrays.
+
+### Customer/Tenant source and display contracts
+
+V1 uses an integrated `FakeOrganizationAdapter`, not an extra Customer/Tenant HTTP service. Its logical directory boundary supplies:
+
+| Record | Required display/context information |
+| --- | --- |
+| Customer | `id` (CustomerId), `label` |
+| Tenant | `customer_id`, `slug` (TenantId), `label` |
+
+Include the trusted status/revision metadata required by projection/authorization separately from display fields. IAM does not assign another numeric identity to a tenant slug or use labels as authorization keys. The same canonical TenantId may be called `tenant_id` in established IAM context DTOs and `slug` in directory DTOs; freeze this explicit mapping, never model two independent tenant identities.
+
+Customer/Tenant labels preserve display case and contain **1–255 Unicode code points**, not UTF-8 bytes, UTF-16 code units or grapheme clusters. Reject blank/whitespace-only labels and controls. Freeze the exact Unicode whitespace/control sets in Rust/TypeScript fixtures; no broad normalization or identifier trim/lowercase rule applies to labels.
+
+Use the approved defaults in [the fake source dataset](04-storage-consistency.md#v1-integrated-fake-organization-source). Both source list methods and exposed resource collections use numbered paging. Retrieval endpoints return only records authorized by the current operator/customer/session/selection context; public Swagger does not make those directories public. Customer/Tenant creation, label editing and lifecycle management in a real Organization BC are not new IAM HTTP endpoints.
+
+### Public OpenAPI and Swagger UI
+
+Expose the generated OpenAPI document and Swagger UI publicly without login in V1. Proposed paths are `/openapi.json` and `/swagger-ui`; freeze exact paths, operation IDs, supported OpenAPI version and proxy base paths with the HTTP contract. Document HTTP operations, schemas, paging parameters, errors, authentication schemes and sensitive-operation reauthentication behavior from the same boundary source used by implementation.
+
+API calls, including Swagger's interactive requests, retain authentication/RBAC, session/epoch, Origin/CSRF and recent phishing-resistant authentication requirements. Public documentation contains only schemas and synthetic examples, never real User/customer directory snapshots, secrets or usable tokens. Do not persist authorization credentials in browser storage or send them to external validators. Swagger is API documentation, not a production management UI or a new OIDC/password-login flow.
+
+Native gRPC remains described by Protobuf and generated clients. No gRPC-to-HTTP gateway is added just to expose gRPC methods in Swagger. OpenAPI's schema arrays and the documentation resource itself are not paginated directory endpoints.
+
+### Customer-selection contract
+
+The provider chooser exposes only approved safe connection metadata, not a global customer/user directory or secrets. V1 exposes integrated Rauthy connections only; future Entra directory routing is defined separately from working-customer selection.
+
+The local-account choice routes to Rauthy's hosted login. Password entry, email OTP, enrollment and recovery are not IAM HTTP/gRPC contracts. The browser cannot declare that MFA succeeded; IAM evaluates trusted provider evidence and the approved connection policy. Define the assurance/freshness mapping in phase 0, including insufficient-evidence behavior and reauthentication without weakening the existing issuer/sub or session invariants.
+
+Alpha `1000000001` and Beta `1000000002` both require verified phishing-resistant passkeys for ordinary humans by default, initialized by separate controlled IAM authentication-policy configuration/seeding. `ConfigFakeOrganization`/fake directory records and duration defaults do not approve connections or memberships. Password/email OTP alone is not default eligibility; other future customer policies remain conceptual capabilities.
+
+The post-OIDC selection cookie permits a paginated list of the current User's eligible customers and a CSRF-protected confirmation/cancellation. Exact routes and resource DTOs remain to be frozen; the list envelope and paging behavior above are approved. No business credential is returned merely by listing customers.
+
+This list is paginated with `page`/`page_size` and carries safe Customer `id`/`label` data. A single item on one page does not prove there is only one eligible customer overall. Automatic confirmation must use the whole eligible set and the same protected rechecks as manual selection.
+
+For exactly one eligible customer, the SPA invokes the same protected confirmation/completion mutation automatically, without an extra user confirmation screen. The server rechecks eligibility/versions and consumes the ticket transactionally; a stale list of one is not a grant. If several customers are now eligible, return to explicit selection; zero means no session. List/GET remains read-only. The ticket uses global default `PT5M`, minimum `PT1S`, maximum `PT5M`, not customer-dependent configuration.
+
+Confirmation revalidates membership, authentication policy, current User epoch and ticket expiry/consumption, then atomically creates one customer-bound session and consumes the ticket. Return JWT/refresh only after commit. After a lost confirmation/switch response, normal refresh is allowed only with a usable new refresh cookie if received; otherwise start a new OIDC login. Never reconsume the old ticket, reuse an old revoked epoch or revive an old session; no new recovery credential/retry-idempotency protocol is approved.
+
+Browser tabs must coordinate one refresh rotation in flight. Server single-consumption is authoritative; replay revokes only the affected family/session, not all User sessions. A lost refresh response may require new OIDC login; no refresh retry idempotency or grace window is approved. Customer switch still globally revokes all prior contexts of the affected User.
+
+Business and management endpoints must reject the selection ticket even when it identifies a valid User. It is not accepted by gRPC `IntrospectSession` or permission checks. Never expose it in URLs or generated diagnostic examples.
+
+### Configuration BC boundary
+
+Implementation update: [the local configuration/duration contract](13-configuration-duration-contract.md) freezes the approved exact keys `JWT_LIFETIME`, `REFRESH_LIFETIME`, `SESSION_IDLE_TIMEOUT`, `SESSION_ABSOLUTE_TIMEOUT`, `AUDIT_RETENTION` and the duration grammar/evaluation. Historical references below to illustrative keys or open duration grammar are superseded by that contract. General Config BC namespace/transport and session timing contracts remain open; the local port uses only the two known namespaces.
+
+The logical application port is `getConfig(customerId, namespace, key, defaultValue: string)` with a string result and typed errors. IAM-specific settings, including customer-bound session durations, use default namespace `bc-iam`. Audit retention is a shared global infrastructure parameter using `bc-audit` with explicit `customerId="*"`, not a customer functional setting. Production customer-bound duration defaults are independently `PT1H` for JWT, refresh, idle and absolute session timeout. Key names in [the architecture](02-rust-architecture.md#customer-configuration-port-and-v1-default-adapter) remain illustrative until frozen; the namespaces are approved. This port is neither a public IAM management endpoint nor a domain dependency on another BC's generated DTOs.
+
+The configuration BC's naming conventions are approved: namespaces are **slugs**, including `bc-iam` and shared infrastructure `bc-audit`, and key values are **`UPPER_SNAKE_CASE`**, such as `DEF_MAX_TOTO`. DTO field names and the logical port signature remain unchanged. Callers use the defined key name without business-ID lowercasing. Exact key names, general namespace slug grammar/length and any key-prefix convention still need to be frozen against the Config BC contract; the examples do not make `DEF_` mandatory or inherit `TenantId` bounds. The configuration namespace decision does not rename business permission catalogs.
+
+At this configuration boundary, `customerId` accepts either a concrete IAM CustomerId or the literal `"*"` representing common default configuration. This is a configuration-specific scope, not an extension of business CustomerId syntax or a customer usable in sessions, memberships or RBAC. The **Config BC owns** missing-value resolution: requested customer first, then the same namespace/key under `"*"`, then the supplied `defaultValue` when both are absent. IAM makes one call with the requested scope and default; its adapter must not perform a second wildcard lookup or reproduce the fallback. An explicit `"*"` request reads the common value or, if absent, returns the supplied default. Malformed values and infrastructure errors are not automatically classified as missing.
+
+V1 supplies `DefaultConfigAdapter`, always returning the supplied default for concrete or `"*"` configuration scopes; no remote configuration transport/API, common-value store or override implementation is delivered. Apply [approved integer ISO 8601 units, UTC calendar arithmetic and caps](03-authentication-security.md#duration-units-calendar-arithmetic-and-bounds): JWT/refresh/idle/absolute maxima `PT1H`/`P7D`/`PT24H`/`P7D`, positive whole-second precision, no fractions/subseconds. Global operator contexts use the same four `PT1H` defaults/caps without customer lookup; accepting `*` at the configuration boundary does not change this. Exact mixed grammar, lexical bounds and reference comparison remain technical. Freeze future external transport/authentication/error/cache/update contracts before integration; the missing-value fallback order and its owner are already approved. No setting weakens the administrative floor or session/epoch invariants.
+
+Global infrastructure audit retention uses `getConfig("*", "bc-audit", key, "P30D")`, minimum `P1D`, maximum `P1Y` with UTC calendar arithmetic, never fixed 365-day years. This single value is shared by all BCs/customers, with no customer override, and covers all IAM audit events including platform/unauthenticated/no-customer events. It supersedes customer-specific retention and a separate no-customer startup setting. The `RETENTION` key name remains illustrative; V1 always returns the supplied default without real BC/network. With a future real adapter, the Config BC reads `*` directly and returns the supplied default if absent; IAM makes one call, with no business-customer lookup or duplicate fallback. This parameter is not exposed as an IAM business management endpoint, permission, role or customer option. Event customer metadata and authorization filters remain unchanged. Future effects of global policy changes on existing events must be defined before integration, not as a V1 blocker. NATS `P7D` is independent global broker deployment configuration, not this configuration-port contract. Backups remain Ops/Infra scope, without IAM APIs/exports/tools/configuration.
+
+## gRPC service responsibilities
+
+Minimal V1 methods:
+
+- `IntrospectSession`: validate an application credential and return its safe identity/customer/session context.
+- `CheckPermission`: evaluate one action against an explicit platform/customer/tenant scope.
+- `CheckPermissions`: bounded all-or-nothing evaluation of an action against a tenant batch from one customer.
+
+An introspection response is not permission to access any arbitrary tenant. Business BCs must call/check the relevant authorization scope and enforce it in their resource queries.
+
+`IntrospectSession` does not advance activity. Every allowed permission check tied to an actual protected application call records activity durably in a short local transaction, without coalescing; deny, failed all-or-nothing batch, unrelated probes, refresh and health do not count. IAM allow counts even if the business BC later rejects its operation. Validate current unexpired session/epoch before activity; updates are monotonic and preserve absolute expiry. During write failure, reliably verifiable valid access may continue under the accepted exception, but no RAM-only idle extension is allowed: the old durable deadline remains authoritative. Freeze authenticated caller/request binding, timing/linearization and transaction/version fencing; never trust a browser flag to manufacture activity.
+
+### Bounded BC authorization cache with per-request IAM validation
+
+V1 business BCs cache authorization material locally with bounded size/age, but call IAM for **every protected request**, including a hit. IAM must validate current context/session/credential expiry/revocation/epoch before durably recording every allow's activity; a separate introspection-only call is not activity. Cache saves permission recalculation, not IAM roundtrips/dependency, and cannot authorize offline or extend idle state in RAM. Deny, unknown scope or current permission-version mismatch invalidates a hit; cached negatives must recheck/report through IAM so processed denials retain required healthy audit without sampling.
+
+Never accept a BC's `allowed=true` declaration as permission authority. **Technical proposal to freeze**, not an approved protocol: an IAM-issued decision receipt or correlated trusted state bound to the authenticated BC, principal credential/session, customer, action, exact target set and relevant versions, revalidated by IAM before allow/activity. Exact TTL, receipt/schema/trust binding and any optional new RPC remain open; do not invent a delivered endpoint. One end-to-end five-second revocation budget covers projection/IAM RAM/BC cache age together, not five seconds per layer.
+
+For a user request, the caller forwards the application credential and supplies action plus trusted target scope. IAM verifies the caller's own service identity separately.
+
+V1 inter-BC gRPC service authentication is mandatory mTLS: verify per-BC certificate identity and enforce an explicit method/action allowlist. This is separate from forwarded User credentials and customer business-machine OAuth2 `client_credentials`. Ops/Infra supplies production certificates/trust material; no IAM CA automation. Freeze certificate-to-BC trust binding/allowlist representation and test missing/untrusted/wrong-BC certificates and unauthorized methods/actions with the TypeScript client.
+
+For machine requests, IAM validates the external OAuth access token against approved issuer/audience/client bindings and resolves a customer-bound service principal. The request's `customer_id` cannot override the principal's customer.
+
+Response design:
+
+- Explicit allow/deny decision for successfully processed authorization checks.
+- Stable reason enum, safe principal/customer/target context, request/decision correlation ID.
+- A denial audit event ID only after durable audit commit; it may be absent during the explicitly accepted audit outage.
+- No full unrestricted user/tenant/role directory in a verification response.
+- Technical failure uses gRPC failure status, not a fabricated `allowed=false` success or `allowed=true` fallback.
+- Overload is fast explicit temporary technical rejection at bounded admission before authorization evaluation, with HTTP/gRPC failure status to freeze, not a fabricated authorization deny. No V1 waiting queue is required; numeric limits need qualification and required healthy audit is never silently dropped/sampled.
+
+Version reason enums safely, including unknown future values. Reserve removed Protobuf tags and never reuse them. Use strings for identifiers and explicitly specified timestamps; avoid unsafe JSON numeric transport of 64-bit values.
+
+The customer/tenant attached to a resource must come from the owning business BC's trusted data. Client-provided headers alone do not establish resource ownership.
+
+## Event envelope
+
+Use a small versioned JSON envelope with:
+
+- `event_id`, `event_type`, `schema_version`, `source`.
+- `occurred_at` and correlation/causation metadata.
+- Canonical customer/tenant context when applicable.
+- Organization entity revision/source epoch where applicable.
+- Typed payload.
+
+Do not use occurrence timestamps as a substitute for source revision. An audit event and an organization event can share an envelope convention without sharing domain aggregates.
+
+Organization event fixtures must cover creation, lifecycle/label changes, deletion/tombstones, duplicates, older revisions, missing parent and resync watermark behavior. Real-source integration is future work; V1 obtains its directory data from the integrated fake and qualifies these scenarios with controlled fixtures.
+
+Customer/Tenant status values are `active`, `suspended`, `deleted`; only active projections can authorize, and a blocked customer blocks its tenants. V1 has no tenant rename/transfer contract: identifiers and parent attachment are immutable. Snapshot/replay fixtures must include matching slugs in different customers and rejected/quarantined identity mutations. Deletion/recreation and identifier reuse need explicit source identity/revision semantics; statuses alone do not settle that contract.
+
+Audit payloads carry actor/subject/resource references and standardized create/deny/security-mutation action/reason, without raw JWTs, passwords, client secrets, or refresh credentials. Freeze mutation action names and safe change metadata without requiring every allowed request, activity update or ordinary successful refresh to emit an event.
+
+## Canonical ID sharing
+
+Transport customer and tenant identifiers as strings in JSON and Protobuf.
+
+TypeScript uses distinct branded types plus parsers; Rust uses distinct newtypes plus fallible constructors. A template literal TypeScript type does not enforce runtime format or automatically become a Rust type.
+
+Both implementations run the same checked-in fixtures. Canonicalization is a published contract, not a hidden repository convenience. Emit canonical values, preserve numeric leading zeros, and detect collisions.
+
+Raw CustomerId/TenantId strings must be at most **128 UTF-8 bytes before trim**. Trim only SPACE `U+0020`, TAB `U+0009`, LF `U+000A`, VT `U+000B`, FF `U+000C`, CR `U+000D` at both ends, then lowercase ASCII `A`–`Z` only; unexpected Unicode whitespace fails the valid grammar. CustomerId is a canonical UUID or exactly ten digits as a string without padding, preserving zeros. Canonical TenantId retains 1–63 ASCII characters and `^[a-z0-9]+(?:-[a-z0-9]+)*$`. Identity remains `(CustomerId, TenantId)` in transport/storage/cache, never global slug lookup. These rules are approved and must be encoded in shared fixtures, not left open.
+
+For numeric IDs only, a leading `0` marks a system customer. Normal V1 fake defaults use `1000000001` and `1000000002`; UUIDs beginning with `0` are not classified as system customers by this rule. Prefix classification is not an authority grant or a reason to rewrite leading zeros.
+
+## TypeScript client choice
+
+Start with a generated Node gRPC client compatible with Tonic, for example ts-proto with `@grpc/grpc-js`, subject to a compatibility spike. A browser is not a direct native gRPC client in this topology.
+
+The example Node/TypeScript business client must demonstrate:
+
+1. Mandatory per-BC mTLS service authentication, method/action allowlists and deadline/trace propagation.
+2. Receiving a user JWT or external machine token over HTTP.
+3. Deriving trusted target scope and calling IAM.
+4. Enforcing deny/unavailable safely.
+5. Enforcing customer/tenant query filters.
+6. Local bounded BC authorization-cache hit/miss handling that still calls IAM for every protected request over mandatory mTLS, with current-context validation/activity and no BC-declared-allow or offline bypass. Receipt/TTL/RPC mechanics follow the frozen technical contract.
+
+Do not assume native gRPC, Connect, and gRPC-Web are interchangeable without compatible server/proxy support.
+
+## Contract lifecycle
+
+Initially keep contracts in this repository and publish generated TypeScript artifacts from a stable package boundary.
+
+CI checks regeneration, Protobuf/OpenAPI/event-schema compatibility, representative payload validation, and Rust/TypeScript fixtures. Explicitly label breaking changes and version them.
+
+Later extract the same contract tree and generation pipelines into a separate repository. Consumers pin released contract versions; do not rely on relative paths into the IAM source tree.

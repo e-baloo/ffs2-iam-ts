@@ -1,0 +1,251 @@
+# Authentication, sessions, and security
+
+Future repository path: `docs/03-authentication-security.md`.
+Scope: R03, R04, R08–R12, R16, R17, R23–R34, R36–R44, R48–R53.
+
+## Identity provider topology
+
+Each customer has one or more approved OIDC connections and an authentication policy. V1 integrates and actually tests only direct Rauthy connections; a customer may accept multiple approved connection records. Entra ID and Google are future provider adapters/reference architecture, not V1 integration or release gates. Do not require a Rauthy federation hub. Multiple approved connections do not merge distinct issuer/sub identities or grant memberships automatically.
+
+Rauthy supplies the local/reference identity provider and can be the production IdP for customers without their own provider. Its database and account lifecycle are separate from IAM's SQLite database and memberships.
+
+Keep human login authority and machine OAuth authority separately configurable. In future reference architecture, a customer using Google for humans does not automatically have a suitable OAuth2 client_credentials authority for its machines; Rauthy can provide that authority where appropriate. V1 qualifies both paths against Rauthy only.
+
+Provider connection configuration includes issuer, discovery/JWKS endpoints, client/audience information, approved redirect URIs, secret references, and provider-specific restrictions.
+
+Only operators can approve issuer configuration in V1. Protect discovery and JWKS fetching from SSRF: approved destinations, HTTPS outside controlled local tests, bounded requests, and no arbitrary URL obtained from an untrusted JWT.
+
+## Local email/password accounts hosted by Rauthy
+
+Offer an approved connection such as **Local account — Rauthy** in the provider chooser. Rauthy hosts accounts, passwords, passkeys and, when enabled and required by a future approved profile, email OTP. Both initial customers require a verified phishing-resistant passkey for ordinary humans; password/email OTP alone is insufficient. IAM still uses Authorization Code with PKCE; it never receives, stores or verifies the password or OTP. Do not add an IAM password-login endpoint or use the OAuth resource owner password grant for this flow.
+
+The sequence is: choose Rauthy connection → authenticate on Rauthy with the required verified passkey proof → validated OIDC callback → opaque selection ticket → select an eligible customer → committed customer-bound session and application JWT/refresh. This does not introduce a separate session model or bypass customer selection. Other future policies do not change the initial defaults.
+
+### Administrative provisioning and account lifecycle
+
+- V1 remains administratively provisioned, without public self-registration or an IAM invitation workflow. Disable public Rauthy registration for this deployment.
+- Create the account through Rauthy's controlled administration UI/API, obtain authoritative issuer/subject evidence, then provision the IAM User and memberships through existing scoped administration. Do not guess `sub` from an email address.
+- Password setup/reset, email changes, OTP/passkey enrollment and recovery stay in Rauthy. Any IdP initialization email is part of its account lifecycle, not an automatic invitation or membership grant in IAM.
+- Rauthy and IAM have independent databases; account creation is not a distributed transaction with membership creation. A Rauthy account without a provisioned IAM identity/membership must not obtain application access.
+- Rauthy human-account disablement follows [the approved active detection policy](#provider-outage-and-human-account-disablement), not a uniform five-second IdP guarantee. IAM refresh alone is not detection; verified supported notifications plus periodic authoritative status checks must qualify the nominal five-minute objective. This does not establish password-reset/lost-factor or machine-client-disablement detection promises for every provider operation.
+
+The approved V1 process is semi-automatic: an already-bootstrapped operator creates the account in Rauthy's administration, then a controlled tool reads authoritative identity through Rauthy's administrative API and calls existing IAM management endpoints for User/membership creation. Validate that the directory identifier really maps to the OIDC subject for the approved client; Entra/Google provisioning evidence belongs to future integration. The tool does not create accounts in Rauthy or process passwords/OTP. Rauthy password setup/activation and passkey enrollment must be tested on the selected release, without inventing a public IAM invitation workflow. The first IAM operator instead uses the separate controlled local bootstrap below.
+
+Use separate least-privilege Rauthy identity-read and IAM management credentials, never administrative secrets in the browser. IAM management calls use the approved operator context established with phishing-resistant authentication; a static universal administrator secret in the tool must not bypass that floor. Define import idempotency and safe resumption after a partial failure; do not create duplicate Users/memberships or repeat a completed creation as a new operation. The Rauthy account may exist while IAM provisioning has failed, but must not grant business access. IAM's committed creations retain their normal audit/outbox requirements.
+
+### Email OTP capability and security policy
+
+The [Rauthy v0.37.0 release notes](https://github.com/sebadob/rauthy/releases/tag/v0.37.0#otp) confirm email OTP as a second factor, opt-in and disabled by default. SMTP configuration and OTP enablement are required. Enabling the feature alone does not prove enrollment, enforcement or use of a second factor for a particular login; validate those behaviors on the pinned maintained release before advertising the profile. This reference establishes a capability, not a requirement to deploy that specific release. The same release describes TOTP-related settings as preparation only; do not advertise TOTP support from those settings.
+
+Keep these uses distinct:
+
+| Use | Meaning |
+| --- | --- |
+| Password followed by email OTP | An additional login check, weaker than a phishing-resistant passkey. Do not label it NIST-conformant MFA/AAL2. |
+| Email code without a password | A passwordless flow, not automatically MFA. General standalone email-only login is not an agreed V1 profile. |
+| Email activation/verification code | Address verification, not proof of a second factor on subsequent logins. |
+
+[NIST SP 800-63B-4, section 3.1.3.1](https://pages.nist.gov/800-63-4/sp800-63b.html#ooba) prohibits email for out-of-band authentication under its requirements; that does not prohibit its distinct address-verification/recovery uses. Email codes are vulnerable to phishing and mailbox compromise. If the mailbox can both reset the password and receive OTPs, the recovery path can undermine factor independence. Phishing-resistant authentication, such as a passkey/FIDO2, is mandatory for platform operators and customer administrators; email OTP cannot satisfy that floor or the two initial customers' ordinary-human passkey requirement.
+
+Customer Alpha `1000000001` and Customer Beta `1000000002` both default to **verified phishing-resistant passkey required** for ordinary humans. Initialize these authentication policies through separate controlled IAM administration/configuration seeding, not `ConfigFakeOrganization`/directory existence or duration defaults; connections and memberships remain separately approved/provisioned. Password-only and password/email OTP cannot establish default eligibility. Rauthy's email OTP capability is retained, and other future approved customer-policy profiles remain conceptual possibilities, not default V1 profiles or mandatory successful OTP-login release gates.
+
+In such future profiles, OTP requirements are imposed by each customer's approved policy, not offered as a user-controlled per-login bypass. The chosen connection/profile must provide the required proof before that customer can be confirmed. Since the working customer is chosen after OIDC, verify proof against each candidate policy; insufficient evidence rejects eligibility or requires bound authentication. Only explicitly approved connections and verified assurance qualify. Future Entra-only or stronger-factor customers remain unavailable through a weaker local profile even with active membership or matching email. No policy disables the mandatory operator/admin floor.
+
+Phase 0 must validate provider-specific authentication evidence, including `acr`, `amr` and `auth_time` where supported, and its mapping to approved policy. Do not assume those claims are present or that a generic MFA indicator distinguishes email OTP from a passkey. Missing or ambiguous evidence must not satisfy a stronger policy. Define remembered-device/SSO behavior, reauthentication freshness and how selection, switch and application refresh preserve those limits; refresh is not a new MFA event.
+
+### Known Rauthy source evidence and release gate
+
+Source inspection on **2026-12-04** found that Rauthy **v0.38.0** cannot directly establish fresh qualifying ceremony proof from native `amr` plus `auth_time`:
+
+- [`token_set.rs`, ID-token construction](https://github.com/sebadob/rauthy/blob/v0.38.0/src/service/src/token_set.rs#L326-L390) derives `amr: Mfa` from the account's WebAuthn-enabled state, not the actual factor used in this ceremony.
+- [Authorization-code grant](https://github.com/sebadob/rauthy/blob/v0.38.0/src/service/src/oidc/grant_types/authorization_code.rs#L183-L199) supplies `AuthTime` from mutable `user.last_login`, falling back to current time, read at token exchange rather than immutable proof bound to this authorization ceremony.
+
+This is a **critical V1 release gate**, not a relaxation of verified phishing resistance or the less-than-`PT5M` threshold. Email OTP, generic MFA, JWT `iat`, callback time and static account attributes are not substitutes. A strict passkey-only profile with user verification and renewed ceremony is a **spike candidate**, not a guarantee. First qualify standard Rauthy configuration live. **Only if that proves insufficient**, a **minimal targeted Rauthy correction** is conditionally accepted to emit **signed ceremony-bound proof of actual factor, user verification and authentication time**. After necessity is established, propose the targeted correction with qualification tests and maintenance plan; no Rauthy edit/pin/fork or correction is delivered now. Passwords/passkeys/OTP stay in Rauthy, never IAM. The blocker remains until actual proof/context binding is qualified; no downgrade, broad provider rewrite or invented proof fallback is authorized. Clock-skew/proof-update/recovery remain technical contracts.
+
+The [latest-release endpoint](https://api.github.com/repos/sebadob/rauthy/releases/latest) identified v0.38.0 as latest stable on that date; it is a research candidate, not an approved version pin. No runtime issuer/passkey qualification is claimed. Rauthy administrative User IDs are normally opaque 24-character random strings, not UUIDs: preserve exact opaque `(issuer, sub)` and verify client mapping, never impose a UUID parser on human subjects.
+
+For a future profile requiring password plus OTP on every new login, account for remembered-device behavior: v0.37.0 documents an OTP cookie that can allow later logins without a new password. Its `otp.renew_exp` setting can disable that feature with zero; test any such configuration before enabling it. For V1 passkey defaults, remembered-device/SSO and recovery paths must not manufacture qualifying passkey evidence from a weaker ceremony.
+
+## External identity rules
+
+- Key Users by validated `(iss, sub)`, never by email.
+- Same email at different issuers produces separate Users.
+- A known identity can have memberships in multiple customers only when it satisfies each customer's configured authentication policy.
+- An Entra directory tenant identifier is not an application `TenantId`. Never conflate these namespaces.
+- A Google issuer may serve identities for many organizations. Domain hints, email domains, and UI customer selection are not authorization proofs.
+- Provisioning identities/memberships is administrative. An unknown external identity does not obtain access just because OIDC authentication succeeded.
+- Administrative provisioning must use authoritative issuer/subject evidence. Define how operators obtain this evidence without relying on a guessed email mapping.
+
+## Browser login sequence
+
+1. SPA lets the user choose an approved Rauthy connection in V1; multiple connection records remain supported. Future Entra/Google adapters can extend the chooser. A provider brand alone may not identify a future Entra directory/client configuration; use controlled routing, never unrestricted discovery.
+2. IAM starts Authorization Code with PKCE S256, state, and nonce. This chooses an authentication connection, not yet the working customer.
+3. Store short-lived, single-use login transaction state with approved connection, expected issuer, redirect target, nonce, PKCE context and browser binding.
+4. On callback, validate the exact expected issuer, signature algorithm, audience/authorized party, state, nonce, time claims, and provider-specific rules.
+5. Resolve an existing active User and transactionally create a short-lived customer-selection context with its creation audit/outbox. Set its high-entropy opaque ticket in a Secure/HttpOnly cookie only after commit, then return to the selection screen. Do not issue a business JWT or application refresh credential yet.
+6. With this ticket, determine active customer memberships compatible with the verified identity and authentication policy. If exactly one customer is eligible, automatically confirm it through the same protected completion use case; if several are eligible, display the list for user selection; if none is eligible, create no session.
+7. At confirmation, recheck ticket, User security version, membership, customer/tenant state and authentication policy. Atomically consume the selection context and persist session, refresh family, creation audit and outbox; apply global switch rules when replacing a working customer.
+8. Only after commit, return the application JWT in an HTTPS response, install the application refresh cookie and clear the selection cookie. No credential belongs in a redirect URL.
+9. SPA holds the short-lived application JWT only in memory. The refresh credential is a Secure/HttpOnly cookie issued by IAM.
+
+Never use an OIDC ID token as a general business API access token. External OIDC authenticates a person; the application JWT identifies the IAM session/context.
+
+## Opaque customer-selection ticket
+
+This internal IAM credential is not a standard OIDC token or a customer-less business session. Store only its digest in a durable temporary context with User, verified connection/proof metadata, security version, browser binding, expiry and consumed/cancelled state. Do not store raw credentials or unnecessary external tokens in that context.
+
+The ticket permits only listing eligible customers, confirming selection and cancelling the flow. It is rejected by business gRPC methods, management endpoints and application refresh. Use strict credential separation; never accept any valid IAM cookie/token as equivalent to a business JWT.
+
+Listing may be repeated within the short validity window; successful confirmation consumes the ticket once, transactionally with session creation. Concurrent submissions cannot create multiple sessions. After a lost confirmation response, use normal refresh if a usable new refresh cookie was received; otherwise start a new OIDC login. Never retry by reconsuming the old ticket, reusing a revoked epoch or reviving an old session. No new recovery credential, confirmation retry-idempotency or grace protocol is approved.
+
+Every eligible-customer list follows [the approved numbered-page contract](05-contracts.md#numbered-page-list-contract): first/default `page: 1`, default `page_size: 25`, accepted integer sizes `10`–`100` inclusive; reject invalid values, never clamp. Safe `id`/`label` information and totals describe only the current User's compatible memberships, filtered before paging/counting. A short or last page can return fewer than `10` items. Determine single-customer eligibility from the whole authorized set, never the number of items in one page: a one-item last page with other eligible customers on earlier pages still requires explicit selection. Recheck permissions for each current-state request and return coherent items/totals; there is no cross-page snapshot or permanently trusted list. Labels never establish membership, provider compatibility or an authorization scope.
+
+Protect confirmation/cancellation with Origin/CSRF checks. Expiry, User suspension and changed security version invalidate the context. It has no refresh capability and does not contain a permanently trusted customer list.
+
+The selection list requires the authentication proof to satisfy each customer's approved connection/issuer/client/assurance policy; the same issuer alone is insufficient. If another connection is needed, restart a bound OIDC transaction; if issuer/sub changes, resolve a distinct User rather than merging identities.
+
+A preferred eligible customer may be proposed when several are eligible, but must still pass confirmation checks. When exactly one is eligible, automatically confirm it with the same rechecks and atomic transaction. List/GET operations never create a business session; use the CSRF/Origin-protected confirmation/completion mutation even if the UI does not ask for a click. Do not create a synthetic fallback/global customer to avoid selection or query its configuration. The approved V1 fake supplies normal fixture references, not a shortcut around these checks. Numeric IDs starting with `0` are system-customer IDs and are not used by the fake defaults; neither that prefix nor a label grants authority. The ticket's global startup lifetime defaults to `PT5M`, with explicit minimum `PT1S` and maximum `PT5M`, independently of customer-bound durations. Precise provider/directory chooser UX remains a phase-0 contract.
+
+## Application credentials
+
+JWT claims should remain minimal: `iss`, `aud`, `sub`, `sid`, customer context, session/user epoch, `iat`, `nbf`, `exp`, and a token-kind/version discriminator where appropriate.
+
+Do not place the full role/permission catalog or an unbounded tenant list in each JWT. IAM resolves effective access from current state. The customer claim is validated against the persisted session, not trusted by itself.
+
+JWT validation must enforce:
+
+- Algorithm allowlist; no `none` or algorithm selected solely from token content.
+- Trusted issuer, intended audience, bounded clock skew and token length.
+- Known signing key and safe JWKS refresh behavior.
+- Current session status, membership, customer/tenant status, and epoch.
+
+### Customer-bound duration configuration
+
+Resolve each duration through the application configuration port `getConfig(customerId, namespace, key, defaultValue: string)`, using `bc-iam` and independent `PT1H` defaults for JWT, refresh, idle and absolute timeout. See the approved exact keys and default-only adapter in [the configuration/duration contract](13-configuration-duration-contract.md). A real Config BC adapter is a future integration, not a V1 dependency.
+
+Configuration namespaces are slugs and keys are `UPPER_SNAKE_CASE`. The future Config BC owns requested-customer → common `"*"` → supplied `defaultValue` resolution on absence; IAM makes one call without duplicating fallback. The configuration-only `*` marker is never a business CustomerId or session/RBAC context. Global operator-duration/ticket startup settings and mandatory security floors remain unchanged. Global infrastructure audit retention instead uses explicit `getConfig("*", "bc-audit", key, "P30D")` for all events, without customer overrides or a separate no-customer startup policy.
+
+Validate and resolve ISO 8601 strings before using them; invalid or excessive durations must not silently become a permissive security policy. Resolve customer settings only after a real customer is known, and before database transactions. The selection ticket uses its separate global setting. The global operator context uses the same four independent `PT1H` defaults and the same caps as customer-bound sessions, without the customer port or a fictitious customer. Provider-side email OTP expiry/SSO settings remain separate.
+
+JWT and refresh expiration must be capped by session validity. Persist the absolute deadline at session/operator-context creation; refresh rotation, activity and restart cannot extend it. With all four defaults at one hour, refreshing does not buy another hour past the original absolute expiry. Session/epoch and idle-expiry checks still apply to every protected operation, so a one-hour JWT never implies one hour of stale authorization or changes the nominal five-second revocation objective.
+
+Every authorized protected application call persists activity in a short local transaction, without coalescing. Automatic refresh, denies, introspection, unrelated probes and health/readiness do not count. IAM records allow, not the business BC's eventual result. Revalidate current unexpired session/epoch before activity; enforce monotonic concurrent updates and unchanged absolute expiry. If activity persistence fails, reliably verifiable valid access may continue under the existing exception, but no RAM-only/non-durable idle extension is allowed: the previous durable deadline remains authoritative. With all four defaults at `PT1H`, the absolute one-hour limit can expire a session regardless of activity.
+
+Activity timing/linearization, transaction/version-fencing mechanics and the effect of future configuration changes on existing sessions remain technical contracts. Distinguish configuration absence from remote failure; future outage fallback/cache/update semantics need a separate explicit decision. The new configuration BC is not covered automatically by the existing IAM/organization five-second synchronization guarantee.
+
+### Duration units, calendar arithmetic and bounds
+
+Support **integer ISO 8601 years, months, weeks, days, hours, minutes and seconds**. Fractions and subseconds are never supported, even when a fractional expression would evaluate to whole seconds. `P1M` means one month; `PT1M` means one minute. Positive durations have whole-second precision; a one-second minimum for session settings is a technical consequence of positivity/precision, not an additional explicit user-selected minimum.
+
+Years and months use **UTC calendar arithmetic from a reference instant**, clamping invalid target days to month end. Never substitute thirty-day months or 365-day years. The user-approved ordered/combinable-week grammar, sequential year/month stages and checked same-reference comparisons are now specified in [the configuration/duration contract](13-configuration-duration-contract.md). Session activity timing/version fencing remains separate unresolved work.
+
+| Setting | Default | Approved minimum | Approved maximum |
+| --- | --- | --- | --- |
+| Application JWT lifetime, customer or global operator | `PT1H` | Positive, whole-second precision | `PT1H` |
+| Refresh lifetime, customer or global operator | `PT1H` | Positive, whole-second precision | `P7D` |
+| Idle timeout, customer or global operator | `PT1H` | Positive, whole-second precision | `PT24H` |
+| Absolute timeout, customer or global operator | `PT1H` | Positive, whole-second precision | `P7D` |
+| Global customer-selection ticket | `PT5M` | `PT1S` | `PT5M` |
+| Global infrastructure audit retention, all BCs/customers | `P30D` | `P1D` | `P1Y` |
+
+Audit's `P1Y` cap uses the same UTC calendar rules, not a fixed 365-day substitution. Audit retention is infrastructure configuration, not a functional customer setting: one global `bc-audit` value covers customer, platform, unauthenticated and no-customer events. Its `P30D` default and `P1D`–`P1Y` bounds are technical validation rules; there is no customer override or separate no-customer policy. NATS retention remains independent global deployment `P7D`, never a customer lookup.
+
+## Refresh rotation
+
+- Generate high-entropy opaque refresh credentials; store only their cryptographic digest.
+- Associate each credential with a session, refresh family, generation, expiry, and consumed/revoked status.
+- Consume the old credential and create the successor atomically; at most one refresh can win for the same generation.
+- Treat reuse of a consumed credential as replay; revoke **only the affected refresh family and session**, not all sessions of the User. Customer switch remains the separate global revocation operation.
+- Coordinate SPA refresh strictly across browser tabs: **one rotation in flight**. The exact browser mechanism remains to implement; server single-consumption/replay enforcement is mandatory even with coordination.
+- A lost refresh response may require a new OIDC login. No retry idempotency, grace window or recovery credential is approved; do not replay the consumed refresh credential.
+- Apply Origin/CSRF protections to refresh, logout, and cookie-authenticated mutations. SPA/IAM routes **must share one HTTPS origin behind a reverse proxy in V1**, as approved; Rauthy need not share that origin. Keep Secure/HttpOnly cookies, JWT memory storage and public Swagger security unchanged. No actual hostname is supplied; production proxy certificates belong to Ops/Infra.
+- Never store JWTs or refresh credentials in localStorage/sessionStorage or logs.
+- A refresh cannot revive a globally revoked User epoch or a removed customer membership.
+- An automatic refresh does not update application activity or the timestamp of the last verified phishing-resistant authentication. It cannot revive an idle-expired session or extend the existing absolute deadline.
+- Ordinary successful refresh has no separate required audit event. Rotation still changes durable state and must fail if its required writes cannot commit; replay denials and resulting revocation, as well as session creation, remain audited.
+
+## Global customer switch
+
+1. Authenticate the current session and verify the target customer's identity policy and membership.
+2. Check an expected epoch/version to reject competing stale switch operations.
+3. In one transaction increment the User epoch, invalidate all prior user sessions/refresh families, and create the replacement session bound to the target customer.
+4. Commit required switch/revocation and session-creation audit/outbox with business changes in the same local transaction; do not claim success before commit.
+5. Invalidate relevant RAM entries and ensure stale cache fills cannot restore the old epoch.
+6. Issue/return credentials for the committed new epoch.
+
+This affects all devices of the same internal User. Older JWT signatures can remain valid, but session/epoch checks must reject them within the nominal revocation objective.
+
+If the switch response is lost, use normal refresh only with the usable new refresh cookie if received; otherwise start a new OIDC login. Do not reuse the previous revoked context, reconsume a selection ticket or introduce a new recovery-credential protocol.
+
+If the target requires a different issuer/sub, use a separate login instead of an identity-changing switch. The user experience for signing out the old identity before that login remains to be specified; there is no automatic global account linkage.
+
+## Machine principals and two-credential rotation
+
+Machine principals are customer-bound, with explicit customer/tenant permissions. They do not use browser refresh cookies or end-user sessions.
+
+Validate external access tokens against an approved machine issuer/audience and map the verified client identity to a registered principal. Do not infer machine identity from an arbitrary `sub`; providers differ on client_credentials subject semantics.
+
+Support a rotation overlap of two active credential bindings:
+
+- If the IdP supports two simultaneous secrets/keys for one OAuth client, use that capability.
+- Otherwise register two OAuth clients and bind both verified client identities to the same IAM service principal/customer.
+- Never copy the machine client's private secret into IAM solely to validate its signed access tokens.
+- Track binding state and validity windows; bound the active overlap to two and prohibit customer reassignment.
+- Rotate: create new credential/client, register binding, test it, migrate callers, retire old credential/client and remove the old IAM binding.
+- Existing tokens from a retired secret may remain cryptographically valid. Removing the IAM binding makes the application stop accepting that client identity; key rotation alone is not token revocation.
+
+Validate this approach with Rauthy before promising dual-secret support. The fallback is dual clients, not a homemade OAuth2 authorization server.
+
+## Transport and operator security
+
+OpenAPI and Swagger UI are publicly readable in V1, as explicitly approved. This exposes API descriptions, not live User/Customer/Tenant directories or credentials. Swagger-initiated calls still obey normal authentication, RBAC, Origin/CSRF and recent phishing-resistant authentication requirements; public documentation never disables them. Use synthetic examples only and do not persist authorization tokens in browser storage or send credentials to external documentation/validation services.
+
+- HTTPS for public HTTP; **mTLS is mandatory in V1 for inter-BC gRPC service callers**, independently of any forwarded User credential or external machine OAuth token. Verify per-BC certificate identity and enforce an explicit method/action allowlist; an internal network is not an authentication boundary. Test the actual TypeScript client.
+- Ops/Infra supplies production certificates and trust material. No IAM CA or certificate-issuance automation is implied. Exact certificate-to-BC trust binding and allowlist representation remain technical contracts; customer business machines keep external OAuth2 `client_credentials` unchanged.
+- NATS credentials and subject permissions separate organization publication, IAM consumption, and audit publication.
+- Operator login has its own trusted connection and explicit administrative permissions. It does not bypass tenant business checks.
+- APIs cannot remove/suspend/demote the last active platform operator, including indirect User/binding/role effects; enforce transactionally under concurrency, with no approved exception. Active IAM state does not prove Rauthy factor usability: external disablement can still lock out. One-time bootstrap completion never reopens for recovery; no local break-glass/recovery feature is approved. Last-customer-admin authorized-operator override remains unchanged.
+- V1 business catalogs are versioned JSON manifests imported by an authorized platform operator, with validated BC namespace/scopes and explicit available-catalog/scope approval per customer. No auto-grants/remote publication or IAM administrative-namespace overwrite/operator-capability grant; reject entire import if removed permissions remain role-referenced. Operator first removes references through authorized/audited flow.
+- An explicit local command initializes the first IAM operator once after Rauthy account/passkey creation and authoritative issuer/sub mapping verification. This controlled offline trust step requires no already-existing operator; it is not an ordinary API operation. Persist one-time completion and operator binding with required audit/outbox atomically. Concurrent retries are idempotent and cannot regrant a revoked/demoted operator. No publicly reachable bootstrap API, shared/default secret or startup-config automatic regrant is allowed; subsequent operator authentication retains its mandatory floor. Exact local access controls, evidence and recovery procedure remain technical contracts.
+- Require phishing-resistant authentication, such as passkeys/FIDO2, for operators and customer administrators; the IdP enforces the ceremony and IAM validates suitable trusted proof. Generic MFA/email OTP is insufficient. Customer configuration cannot downgrade the requirement; provider claim mappings, bootstrap enrollment and recovery must be validated before release.
+
+### Recent authentication for sensitive administration
+
+Only the **most sensitive API operations** require qualifying phishing-resistant authentication aged **less than `PT5M`**:
+
+- Role, role-permission and role-assignment changes, including creation/deletion, grants/revocations and explicit self-assignment.
+- Administrator removal, including effective suspension/demotion through User, membership or role changes.
+- Approved authentication connection and authentication-policy configuration.
+- Machine credential/client-binding registration, rotation and retirement.
+
+Classify the operation's actual effects, not its HTTP verb or endpoint name: another endpoint affecting these roles, administrator status, connections or bindings cannot bypass the check. Other ordinary management mutations require a valid strong session and RBAC but **not** this extra five-minute check; reads also do not require it. The controlled offline first-operator bootstrap is a separate initial trust step, not an ordinary API operation needing an already-existing operator.
+
+Technical effect-based classification maps catalog imports and per-customer catalog/scope availability approval changes to sensitive permission-configuration effects requiring the same less-than-`PT5M` verified proof and transactional security-mutation audit. This is implementation mapping of effects, not a new blanket user-selected recent-proof rule for all management writes. Freeze exact manifest/version/hash/retry/scope-change contracts separately; catalog ownership remains with the business BC.
+
+This threshold is independent of the global selection-ticket `PT5M` lifetime and the four customer-bound `PT1H` defaults. It is an additional check, not permission to bypass RBAC, last-admin protection, current session validity or User epochs. Required security-mutation audit is broader than this freshness classification.
+
+Record the time of the actual verified qualifying authentication event, not JWT `iat`, application refresh time or a generic MFA/SSO response timestamp. Validate trusted provider-specific factor/freshness evidence; `auth_time` alone does not prove which factor was used or when a qualifying ceremony occurred. Missing, ambiguous or stale proof cannot authorize the sensitive operation. Require a bound OIDC reauthentication/step-up and recheck authorization before performing it; IAM/tool never collect passwords or factors.
+
+Bind the new proof to the same expected User/issuer/sub, approved connection, browser/operator context and current security version; an identity change is a separate login, not an assurance upgrade. Reauthentication must not silently revive an expired/revoked context or extend an existing session's absolute deadline. Freeze provider mappings, clock-skew handling and the proof-update/retry protocol in phase 0; operation classes are approved above. The provisioning tool's calls require the extra check only when their actual effects enter these classes, and cannot bypass it with a static universal administrator secret.
+
+## Revocation policy boundaries
+
+The five-second objective applies end-to-end to IAM and organization changes in nominal operation. V1 business BCs use a **local bounded authorization cache**, but still call IAM for **every protected request**, including cache hits. IAM revalidates current session/context/expiry/revocation/epoch before durably recording authorized-call activity. The cache can save permission recalculation, not the IAM roundtrip or dependency; no autonomous/offline allow or RAM-only idle extension.
+
+Organization/projection delay, IAM RAM age and BC cache age share **one five-second budget**, not five-second TTLs per layer. A hit cannot be trusted from BC-declared `allowed=true`; deny, unknown scope or current permission-version mismatch invalidates it. Cached negatives must be rechecked/reported to IAM so processed denials retain required healthy audit. Exact TTL, trusted decision receipt/state binding and RPC shape remain technical proposals; no new method/protocol is approved. Measure commit-to-last-allowed-request latency under a defined load, not an unverified cache guarantee.
+
+Overload uses fast explicit technical rejection at bounded admission before authorization evaluation, with temporary HTTP/gRPC failure status. Never fabricate allow or ordinary `allowed=false` success, and never silently drop/sample required creation/security-mutation/processed-denial audit while healthy. Pre-evaluation capacity rejection is not an authorization deny. Numeric limits/status mapping need qualification; no V1 waiting-queue policy is required.
+
+The V1 Organization source is an integrated default-value fake, not a deployed remote BC. Qualify IAM revocation and simulated Organization changes, but label that coverage as simulated; a static fake does not prove real source outbox, network, snapshot or end-to-end Organization propagation. The nominal integration objective remains applicable when a real source is introduced.
+
+During organization synchronization outages, continue with the last known projection by the accepted availability policy, clearly mark degraded state, and do not claim the nominal objective still holds.
+
+### Provider outage and human-account disablement
+
+During Rauthy outage, **existing valid, reliably verifiable IAM human sessions and normal IAM refresh continue**, subject to current RBAC, memberships, epochs, reliable state, required committed rotation writes and existing idle/absolute/credential deadlines. No absolute extension or new qualifying proof is created by outage/refresh. New OIDC login and reauthentication are unavailable; stale/missing qualifying proof blocks sensitive operations. Do not require a live Rauthy availability probe on every business call solely to keep valid local sessions available. The storage-write failure exception remains separate: no successful refresh without durable rotation and no RAM-only activity extension.
+
+For **Rauthy human-account disablement**, use verified notifications **where actually supported** plus **periodic authoritative provider account-status checks**. The approved **nominal end-to-end maximum is five minutes** from provider disablement to blocked IAM human sessions while IAM/provider are healthy; this is an unmeasured objective, not a guaranteed bound during provider outage or status-synchronization failure. It is distinct from the IAM/Organization five-second budget, global selection-ticket `PT5M` and strictly less-than-`PT5M` proof age. Check frequency must fit the complete detection/revocation/cache budget, not silently allocate five minutes to each component.
+
+Once disablement is authoritatively confirmed, keep that identity blocked even during a later provider outage. Persist its session/epoch revocation with the required status-mutation audit/outbox in one local transaction; do not falsely report a committed revocation on write failure. Provider reenablement never revives old revoked sessions. Last-operator API protection does not turn an externally disabled identity into a usable operator.
+
+Bound periodic scans to registered/active IAM human identities, using least-privilege administrative status-read credentials and trusted exact issuer/sub mapping, never an exposed unrestricted provider directory or full account-creation automation. Network calls occur **outside** database transactions. Exact notification support/authentication, administrative API/scopes, scan cadence, status/revision/cache freshness and stale-result fencing must be proposed and qualified technically. Do not assume every Rauthy administrative disable operation sends back-channel logout. This human-account policy does not approve a machine OAuth-client-disablement protocol, future-provider implementation or uniform five-second IdP bound.
