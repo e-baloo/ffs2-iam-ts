@@ -57,8 +57,8 @@ Exit: domain tests need no infrastructure; versioned migrations create an empty 
 
 Depends on phase 1.
 
-- P2.1: implement create/deny/security-mutation event types and redaction: role/membership changes/deletes, status changes, revocations/logout/switch, machine bindings, authentication configuration and operator interventions.
-- P2.2: persist creation and every required security-mutation audit/outbox in the same local business transaction; failures block success. Do not add separate audit for every allow/activity update/ordinary successful refresh; refresh rotation still requires durable writes.
+- P2.1: implement create/deny/security-mutation event types and redaction: role/membership changes/deletes, status changes, revocations/logout/switch, machine bindings, authentication configuration and operator interventions. **Initial persistence slice delivered:** fixed-shape audit records and outbox rows reject empty/invalid fields and deliberately omit arbitrary metadata; complete event catalog, action/reason registry, redaction policy, and privacy review remain outstanding.
+- P2.2: persist creation and every required security-mutation audit/outbox in the same local business transaction; failures block success. Do not add separate audit for every allow/activity update/ordinary successful refresh; refresh rotation still requires durable writes. **Infrastructure slice delivered:** `IamUnitOfWorkPort` exposes a transaction-scoped audit/outbox writer; SQLite inserts both records in the same transaction. No business use case yet routes required creates/denials/mutations through it.
 - P2.3: implement deny persistence after command rollback.
 - P2.4: implement leased batch relay, JetStream publication acknowledgement, retries, quarantine, and restart recovery.
 - P2.5: expose audit/export/degraded-state metrics and test the accepted audit-write outage behavior.

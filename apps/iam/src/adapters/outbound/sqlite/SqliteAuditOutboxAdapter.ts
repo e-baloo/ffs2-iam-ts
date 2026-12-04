@@ -1,0 +1,108 @@
+/*
+ * Copyright (c) 2026 FFS2 IP SAS. All rights reserved.
+ * Proprietary and confidential.
+ * Licensed under the FFS2 Commercial License.
+ *
+ * Use, reproduction, modification, distribution, or disclosure of this
+ * source code, in whole or in part, is prohibited except under a valid
+ * written commercial agreement with FFS2 IP SAS.
+ *
+ * See LICENSE.md for the full license terms.
+ */
+
+import type Database from 'better-sqlite3';
+import type { AuditEvent, AuditOutboxPort } from '../../../application/ports/AuditOutboxPort';
+
+/** Writes a minimal fixed-shape event pair; the caller must supply the active local transaction. */
+export class SqliteAuditOutboxAdapter implements AuditOutboxPort {
+    constructor(private readonly connection: Database.Database) {}
+
+    append(event: AuditEvent): void {
+        validateAuditEvent(event);
+
+        const snapshot = snapshotAuditEvent(event);
+        const insertAudit = this.connection.prepare(`
+            INSERT INTO audit_events (
+                event_id, schema_version, occurred_at_ms, action, reason_code, origin,
+                actor_kind, actor_id, subject_type, subject_id, customer_id, tenant_id, correlation_id
+            ) VALUES (
+                @eventId, @schemaVersion, @occurredAtMs, @action, @reasonCode, @origin,
+                @actorKind, @actorId, @subjectType, @subjectId, @customerId, @tenantId, @correlationId
+            )
+        `);
+        const insertOutbox = this.connection.prepare(`
+            INSERT INTO outbox_events (
+                event_id, schema_version, payload_json, next_attempt_at_ms, created_at_ms
+            ) VALUES (?, ?, ?, ?, ?)
+        `);
+
+        insertAudit.run({
+            eventId: snapshot.eventId,
+            schemaVersion: snapshot.schemaVersion,
+            occurredAtMs: snapshot.occurredAtMs,
+            action: snapshot.action,
+            reasonCode: snapshot.reasonCode,
+            origin: snapshot.origin,
+            actorKind: snapshot.actor?.kind ?? null,
+            actorId: snapshot.actor?.id ?? null,
+            subjectType: snapshot.subject?.type ?? null,
+            subjectId: snapshot.subject?.id ?? null,
+            customerId: snapshot.scope?.customerId ?? null,
+            tenantId: snapshot.scope?.tenantId ?? null,
+            correlationId: snapshot.correlationId ?? null,
+        });
+        insertOutbox.run(
+            snapshot.eventId,
+            snapshot.schemaVersion,
+            JSON.stringify(snapshot),
+            snapshot.occurredAtMs,
+            snapshot.occurredAtMs
+        );
+    }
+}
+
+const validateAuditEvent = (event: AuditEvent): void => {
+    if (
+        event.eventId.length === 0 ||
+        !Number.isSafeInteger(event.schemaVersion) ||
+        event.schemaVersion < 1 ||
+        !Number.isSafeInteger(event.occurredAtMs) ||
+        event.occurredAtMs < 0 ||
+        event.action.length === 0 ||
+        event.reasonCode.length === 0 ||
+        event.origin.length === 0 ||
+        (event.actor !== undefined && (event.actor.id.length === 0 || event.actor.kind.length === 0)) ||
+        (event.subject !== undefined && (event.subject.type.length === 0 || event.subject.id.length === 0)) ||
+        (event.scope !== undefined &&
+            (event.scope.customerId.length === 0 ||
+                (event.scope.tenantId !== undefined && event.scope.tenantId.length === 0))) ||
+        (event.correlationId !== undefined && event.correlationId.length === 0)
+    ) {
+        throw new TypeError('Audit event is invalid.');
+    }
+};
+
+const snapshotAuditEvent = (event: AuditEvent): AuditEvent =>
+    Object.freeze({
+        eventId: event.eventId,
+        schemaVersion: event.schemaVersion,
+        occurredAtMs: event.occurredAtMs,
+        action: event.action,
+        reasonCode: event.reasonCode,
+        origin: event.origin,
+        ...(event.actor === undefined
+            ? {}
+            : { actor: Object.freeze({ kind: event.actor.kind, id: event.actor.id }) }),
+        ...(event.subject === undefined
+            ? {}
+            : { subject: Object.freeze({ type: event.subject.type, id: event.subject.id }) }),
+        ...(event.scope === undefined
+            ? {}
+            : {
+                  scope: Object.freeze({
+                      customerId: event.scope.customerId,
+                      ...(event.scope.tenantId === undefined ? {} : { tenantId: event.scope.tenantId }),
+                  }),
+              }),
+        ...(event.correlationId === undefined ? {} : { correlationId: event.correlationId }),
+    });

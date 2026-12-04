@@ -10,7 +10,9 @@
  * See LICENSE.md for the full license terms.
  */
 
+export * from './AuditOutboxPort';
 export * from './ClockPort';
 export * from './CustomerConfigPort';
 export * from './DurationParserPort';
+export * from './IamTransactionPort';
 export * from './UnitOfWorkPort';

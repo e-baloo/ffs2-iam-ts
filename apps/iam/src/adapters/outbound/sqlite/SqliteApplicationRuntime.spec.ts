@@ -148,4 +148,98 @@ describe('SQLite application runtime and core schema', () => {
             rmSync(directory, { recursive: true, force: true });
         }
     });
+
+    it('commits audit and outbox together and rolls both back with a failed command', () => {
+        const directory = mkdtempSync(join(tmpdir(), 'ffs2-iam-audit-atomicity-'));
+        const filename = join(directory, 'iam.sqlite');
+        const runtime = new SqliteApplicationRuntime(filename);
+        const event = {
+            eventId: 'event-create-membership-1',
+            schemaVersion: 1,
+            occurredAtMs: 1_000,
+            action: 'membership.created',
+            reasonCode: 'provisioned',
+            origin: 'http',
+            actor: { kind: 'user' as const, id: 'operator-1' },
+            subject: { type: 'customer-membership', id: 'user-1:1000000001' },
+            scope: { customerId: '1000000001' },
+            correlationId: 'request-1',
+        };
+
+        try {
+            expect(() =>
+                runtime.runInTransaction(transaction => {
+                    transaction.auditOutbox.append(event);
+                    throw new Error('business write failed');
+                })
+            ).toThrow('business write failed');
+
+            runtime.runInTransaction(transaction => transaction.auditOutbox.append(event));
+
+            const reader = new SqliteUnitOfWorkAdapter(filename, () => undefined);
+
+            try {
+                const counts = reader.connectionForInfrastructure
+                    .prepare(`
+                        SELECT
+                            (SELECT count(*) FROM audit_events) AS audit_count,
+                            (SELECT count(*) FROM outbox_events) AS outbox_count
+                    `)
+                    .get() as { readonly audit_count: number; readonly outbox_count: number };
+                const payload = reader.connectionForInfrastructure
+                    .prepare('SELECT payload_json FROM outbox_events WHERE event_id = ?')
+                    .get(event.eventId) as { readonly payload_json: string };
+
+                expect(counts).toEqual({ audit_count: 1, outbox_count: 1 });
+                expect(JSON.parse(payload.payload_json)).toEqual(event);
+                expect(payload.payload_json).not.toContain('access_token');
+            } finally {
+                reader.close();
+            }
+        } finally {
+            runtime.onApplicationShutdown();
+            rmSync(directory, { recursive: true, force: true });
+        }
+    });
+
+    it('rejects malformed audit events before writing either record', () => {
+        const directory = mkdtempSync(join(tmpdir(), 'ffs2-iam-audit-validation-'));
+        const filename = join(directory, 'iam.sqlite');
+        const runtime = new SqliteApplicationRuntime(filename);
+
+        try {
+            expect(() =>
+                runtime.runInTransaction(transaction =>
+                    transaction.auditOutbox.append({
+                        eventId: '',
+                        schemaVersion: 1,
+                        occurredAtMs: 1,
+                        action: 'membership.created',
+                        reasonCode: 'provisioned',
+                        origin: 'http',
+                    })
+                )
+            ).toThrow('Audit event is invalid.');
+
+            const reader = new SqliteUnitOfWorkAdapter(filename, () => undefined);
+
+            try {
+                expect(
+                    reader.connectionForInfrastructure
+                        .prepare('SELECT count(*) AS count FROM audit_events')
+                        .get()
+                ).toEqual({ count: 0 });
+                expect(
+                    reader.connectionForInfrastructure
+                        .prepare('SELECT count(*) AS count FROM outbox_events')
+                        .get()
+                ).toEqual({ count: 0 });
+            } finally {
+                reader.close();
+            }
+        } finally {
+            runtime.onApplicationShutdown();
+            rmSync(directory, { recursive: true, force: true });
+        }
+    });
 });

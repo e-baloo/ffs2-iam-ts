@@ -11,13 +11,19 @@
  */
 
 import coreIdentityOrganizationSql from './migrations/001_core_identity_organization.sql?raw';
+import auditOutboxSql from './migrations/002_audit_outbox.sql?raw';
 import type { SqliteMigrationDefinition } from './SqliteMigrationRunner';
 
-/** Initial persisted IAM slice; sessions, RBAC, audit/outbox, and machines are added by later migrations. */
+/** Persisted IAM slices; sessions/RBAC/policies and machines remain to be added by later migrations. */
 export const IAM_SQLITE_MIGRATIONS: readonly SqliteMigrationDefinition[] = Object.freeze([
     Object.freeze({
         version: 1,
         name: 'core-identity-organization-membership',
         sql: coreIdentityOrganizationSql,
+    }),
+    Object.freeze({
+        version: 2,
+        name: 'transactional-audit-outbox',
+        sql: auditOutboxSql,
     }),
 ]);

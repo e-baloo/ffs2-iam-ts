@@ -13,13 +13,18 @@
 import { SqliteMigrationRunner } from './SqliteMigrationRunner';
 import { IAM_SQLITE_MIGRATIONS } from './SqliteMigrations';
 import { SqliteUnitOfWorkAdapter } from './SqliteUnitOfWorkAdapter';
+import { SqliteAuditOutboxAdapter } from './SqliteAuditOutboxAdapter';
+import type { IamTransactionPort, IamUnitOfWorkPort } from '../../../application/ports/IamTransactionPort';
+import type { SynchronousTransactionResult } from '../../../application/ports/UnitOfWorkPort';
 
 /** Owns the process SQLite connection and refuses startup unless bundled migrations succeed. */
-export class SqliteApplicationRuntime {
-    private readonly unitOfWork: SqliteUnitOfWorkAdapter<undefined>;
+export class SqliteApplicationRuntime implements IamUnitOfWorkPort {
+    private readonly unitOfWork: SqliteUnitOfWorkAdapter<IamTransactionPort>;
 
     constructor(filename: string) {
-        const unitOfWork = new SqliteUnitOfWorkAdapter(filename, () => undefined);
+        const unitOfWork = new SqliteUnitOfWorkAdapter(filename, connection =>
+            Object.freeze({ auditOutbox: new SqliteAuditOutboxAdapter(connection) })
+        );
 
         try {
             new SqliteMigrationRunner(
@@ -32,6 +37,12 @@ export class SqliteApplicationRuntime {
         }
 
         this.unitOfWork = unitOfWork;
+    }
+
+    runInTransaction<T>(
+        operation: (transaction: IamTransactionPort) => SynchronousTransactionResult<T>
+    ): T {
+        return this.unitOfWork.runInTransaction(operation);
     }
 
     /** NestJS invokes this after application shutdown; repeated calls are safe. */
