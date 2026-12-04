@@ -60,11 +60,11 @@ P[nY][nM][nW][nD][T[nH][nM][nS]]
 - `P1M` is a calendar month; `PT1M` is sixty seconds.
 - Unknown, repeated, reordered, trailing, or numerically overflowing components fail explicitly.
 
-The parser should be single-pass and avoid permissive JavaScript number coercion. Validate input length at untrusted boundaries as a separate contract; duration strings do not inherit business-ID normalization or its 128-byte limit. Shared fixtures encode out-of-range Unix-reference examples as decimal strings so JSON parsing cannot silently round them.
+ISO syntax extraction uses `iso8601-duration` behind the application `DurationParserPort`; its outbound adapter requires a full-string match, maps only the seven approved components, and enforces the integer, non-zero, and per-component limits above. The library does not own security policy or calendar evaluation. Validate input length at untrusted boundaries as a separate contract; duration strings do not inherit business-ID normalization or its 128-byte limit. Shared fixtures encode out-of-range Unix-reference examples as decimal strings so JSON parsing cannot silently round them.
 
 ## UTC reference and evaluation
 
-Represent an instant as a branded whole Unix-second value after checking it is a safe integer and falls within the supported JavaScript `Date` range. Keep `Date` and millisecond conversion inside the duration adapter; do not expose mutable `Date` instances as domain values. Reject invalid dates and sub-second references. No local timezone, daylight-saving interpretation, implicit system-clock read, or leap-second encoding is used.
+Represent an instant as a branded whole Unix-second value after checking it is a safe integer and falls within the supported JavaScript `Date` range. Keep `Date` and millisecond conversion inside the UTC duration evaluator; do not expose mutable `Date` instances as domain values. Reject invalid dates and sub-second references. No local timezone, daylight-saving interpretation, implicit system-clock read, or leap-second encoding is used.
 
 Evaluate from the supplied UTC reference in this order:
 
@@ -90,4 +90,4 @@ Audit-retention calculations only derive forward age deadlines from event occurr
 
 Tests must cover shared syntax fixtures, invalid and repeated components, integer overflow, UTC month-end/leap-year clamping, calendar-stage order, same-reference bounds, invalid/out-of-range dates, conversion precision, arithmetic overflow, safe error messages, independent configuration lookups, wildcard isolation, defaults-only adapter behavior, and credential/session deadline clipping.
 
-The TypeScript foundation now implements the local port/default adapter, strict integer parser, UTC deadline evaluator, bounded duration policies, and a pure initial `SessionDeadlinePlan`, with tests. No authentication, session lifecycle, audit cleanup, production timing, persistence, or durability guarantee follows from these calculations; see [implementation status](12-implementation-status.md).
+The TypeScript foundation now implements the local configuration port/default adapter, a library-backed `DurationParserPort`, strict subset validation, the UTC deadline evaluator, bounded duration policies, and a pure initial `SessionDeadlinePlan`, with tests. No authentication, session lifecycle, audit cleanup, production timing, persistence, or durability guarantee follows from these calculations; see [implementation status](12-implementation-status.md).

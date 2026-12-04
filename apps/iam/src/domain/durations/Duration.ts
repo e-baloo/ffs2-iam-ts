@@ -12,7 +12,7 @@
 
 import { z } from 'zod';
 
-const MAX_COMPONENT_VALUE = 0xffff_ffff;
+const MAX_DURATION_COMPONENT_VALUE = 0xffff_ffff;
 const MIN_SUPPORTED_UNIX_SECONDS = -8_640_000_000_000;
 const MAX_SUPPORTED_UNIX_SECONDS = 8_640_000_000_000;
 const SECONDS_PER_DAY = 86_400n;
@@ -76,109 +76,43 @@ export class DurationEvaluationError extends Error {
     }
 }
 
-/** Parses the approved ordered integer ISO-8601 subset in one pass. */
-export const parseDuration = (raw: string): Duration => {
-    if (raw.length < 2 || raw.charCodeAt(0) !== 0x50) {
+/** Creates the validated domain value from whole, non-negative component values. */
+export const createDuration = (components: DurationComponents): Duration => {
+    const values = [
+        components.years,
+        components.months,
+        components.weeks,
+        components.days,
+        components.hours,
+        components.minutes,
+        components.seconds,
+    ];
+
+    if (values.some(value => value < 0)) {
         throw new DurationParseError('syntax');
     }
 
-    const components: {
-        years: number;
-        months: number;
-        weeks: number;
-        days: number;
-        hours: number;
-        minutes: number;
-        seconds: number;
-    } = { years: 0, months: 0, weeks: 0, days: 0, hours: 0, minutes: 0, seconds: 0 };
-
-    let index = 1;
-    let inTime = false;
-    let sawTimeMarker = false;
-    let sawAnyComponent = false;
-    let sawTimeComponent = false;
-    let previousDateRank = 0;
-    let previousTimeRank = 0;
-
-    while (index < raw.length) {
-        if (raw.charCodeAt(index) === 0x54) {
-            if (sawTimeMarker) {
-                throw new DurationParseError('syntax');
-            }
-
-            sawTimeMarker = true;
-            inTime = true;
-            index += 1;
-            continue;
-        }
-
-        const numberStart = index;
-        let value = 0;
-
-        while (index < raw.length) {
-            const digit = raw.charCodeAt(index) - 0x30;
-
-            if (digit < 0 || digit > 9) {
-                break;
-            }
-
-            value = value * 10 + digit;
-
-            if (value > MAX_COMPONENT_VALUE) {
-                throw new DurationParseError('component-overflow');
-            }
-
-            index += 1;
-        }
-
-        if (index === numberStart || index >= raw.length) {
-            throw new DurationParseError('syntax');
-        }
-
-        const unit = raw[index];
-        index += 1;
-        sawAnyComponent = true;
-
-        if (inTime) {
-            const rank = unit === 'H' ? 1 : unit === 'M' ? 2 : unit === 'S' ? 3 : 0;
-
-            if (rank === 0 || rank <= previousTimeRank) {
-                throw new DurationParseError('syntax');
-            }
-
-            previousTimeRank = rank;
-            sawTimeComponent = true;
-
-            if (unit === 'H') components.hours = value;
-            else if (unit === 'M') components.minutes = value;
-            else components.seconds = value;
-
-            continue;
-        }
-
-        const rank = unit === 'Y' ? 1 : unit === 'M' ? 2 : unit === 'W' ? 3 : unit === 'D' ? 4 : 0;
-
-        if (rank === 0 || rank <= previousDateRank) {
-            throw new DurationParseError('syntax');
-        }
-
-        previousDateRank = rank;
-
-        if (unit === 'Y') components.years = value;
-        else if (unit === 'M') components.months = value;
-        else if (unit === 'W') components.weeks = value;
-        else components.days = value;
+    if (values.some(value => value > MAX_DURATION_COMPONENT_VALUE)) {
+        throw new DurationParseError('component-overflow');
     }
 
-    if (!sawAnyComponent || (sawTimeMarker && !sawTimeComponent)) {
+    if (values.some(value => !Number.isSafeInteger(value))) {
         throw new DurationParseError('syntax');
     }
 
-    if (Object.values(components).every(component => component === 0)) {
+    if (values.every(value => value === 0)) {
         throw new DurationParseError('zero-duration');
     }
 
-    return Object.freeze(components) as Duration;
+    return Object.freeze({
+        years: components.years,
+        months: components.months,
+        weeks: components.weeks,
+        days: components.days,
+        hours: components.hours,
+        minutes: components.minutes,
+        seconds: components.seconds,
+    }) as Duration;
 };
 
 /** Validates and returns a whole Unix second; no mutable Date escapes. */

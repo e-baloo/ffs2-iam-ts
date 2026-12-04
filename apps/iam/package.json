@@ -13,6 +13,7 @@
     "@nestjs/core": "12.6.3",
     "@nestjs/platform-fastify": "12.6.3",
     "better-sqlite3": "13.2.0",
+    "iso8601-duration": "2.2.0",
     "reflect-metadata": "0.2.2",
     "rxjs": "7.8.2",
     "zod": "4.3.6"

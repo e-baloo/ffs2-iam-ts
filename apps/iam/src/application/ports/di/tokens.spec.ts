@@ -17,5 +17,6 @@ describe('shared technical DI token declarations', () => {
     it('uses the single canonical owner and a frozen registry', () => {
         expect(Object.isFrozen(COMMON_DI_TOKENS)).toBe(true);
         expect(Symbol.keyFor(COMMON_DI_TOKENS.CLOCK)).toBe('common:clock');
+        expect(Symbol.keyFor(COMMON_DI_TOKENS.DURATION_PARSER)).toBe('common:duration-parser');
     });
 });

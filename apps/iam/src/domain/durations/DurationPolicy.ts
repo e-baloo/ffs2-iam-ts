@@ -12,20 +12,57 @@
 
 import {
     addDuration,
+    createDuration,
     DurationEvaluationError,
-    parseDuration,
     type Duration,
+    type DurationComponents,
     type UnixTimestampSeconds,
 } from './Duration';
 
+const makeDuration = (components: Partial<DurationComponents>): Duration =>
+    createDuration({
+        years: 0,
+        months: 0,
+        weeks: 0,
+        days: 0,
+        hours: 0,
+        minutes: 0,
+        seconds: 0,
+        ...components,
+    });
+
 /** Closed duration policy keys; operator settings are startup inputs, not customer lookups. */
 export const DURATION_POLICIES = Object.freeze({
-    JWT_LIFETIME: Object.freeze({ defaultValue: 'PT1H', minimum: 'PT1S', maximum: 'PT1H' }),
-    REFRESH_LIFETIME: Object.freeze({ defaultValue: 'PT1H', minimum: 'PT1S', maximum: 'P7D' }),
-    SESSION_IDLE_TIMEOUT: Object.freeze({ defaultValue: 'PT1H', minimum: 'PT1S', maximum: 'PT24H' }),
-    SESSION_ABSOLUTE_TIMEOUT: Object.freeze({ defaultValue: 'PT1H', minimum: 'PT1S', maximum: 'P7D' }),
-    AUDIT_RETENTION: Object.freeze({ defaultValue: 'P30D', minimum: 'P1D', maximum: 'P1Y' }),
-    SELECTION_TICKET_LIFETIME: Object.freeze({ defaultValue: 'PT5M', minimum: 'PT1S', maximum: 'PT5M' }),
+    JWT_LIFETIME: Object.freeze({
+        defaultValue: 'PT1H',
+        minimum: makeDuration({ seconds: 1 }),
+        maximum: makeDuration({ hours: 1 }),
+    }),
+    REFRESH_LIFETIME: Object.freeze({
+        defaultValue: 'PT1H',
+        minimum: makeDuration({ seconds: 1 }),
+        maximum: makeDuration({ days: 7 }),
+    }),
+    SESSION_IDLE_TIMEOUT: Object.freeze({
+        defaultValue: 'PT1H',
+        minimum: makeDuration({ seconds: 1 }),
+        maximum: makeDuration({ hours: 24 }),
+    }),
+    SESSION_ABSOLUTE_TIMEOUT: Object.freeze({
+        defaultValue: 'PT1H',
+        minimum: makeDuration({ seconds: 1 }),
+        maximum: makeDuration({ days: 7 }),
+    }),
+    AUDIT_RETENTION: Object.freeze({
+        defaultValue: 'P30D',
+        minimum: makeDuration({ days: 1 }),
+        maximum: makeDuration({ years: 1 }),
+    }),
+    SELECTION_TICKET_LIFETIME: Object.freeze({
+        defaultValue: 'PT5M',
+        minimum: makeDuration({ seconds: 1 }),
+        maximum: makeDuration({ minutes: 5 }),
+    }),
 });
 
 /** A setting whose value is validated independently before deadline clipping. */
@@ -63,30 +100,19 @@ export interface BoundedDuration {
 /** Validates value/minimum/maximum against deadlines from exactly the same reference. */
 export const validateDurationSetting = (
     setting: DurationSetting,
-    rawValue: string,
+    duration: Duration,
     reference: UnixTimestampSeconds
 ): BoundedDuration => {
     const policy = DURATION_POLICIES[setting];
-    let value: Duration;
-    let minimum: Duration;
-    let maximum: Duration;
-
-    try {
-        value = parseDuration(rawValue);
-        minimum = parseDuration(policy.minimum);
-        maximum = parseDuration(policy.maximum);
-    } catch {
-        throw new DurationSettingValidationError(setting, 'invalid-value');
-    }
 
     let valueDeadline: UnixTimestampSeconds;
     let minimumDeadline: UnixTimestampSeconds;
     let maximumDeadline: UnixTimestampSeconds;
 
     try {
-        valueDeadline = addDuration(reference, value);
-        minimumDeadline = addDuration(reference, minimum);
-        maximumDeadline = addDuration(reference, maximum);
+        valueDeadline = addDuration(reference, duration);
+        minimumDeadline = addDuration(reference, policy.minimum);
+        maximumDeadline = addDuration(reference, policy.maximum);
     } catch (error) {
         throw new DurationSettingValidationError(
             setting,
@@ -108,7 +134,7 @@ export const validateDurationSetting = (
         throw new DurationSettingValidationError(setting, 'above-maximum');
     }
 
-    return Object.freeze({ setting, duration: value, deadline: valueDeadline });
+    return Object.freeze({ setting, duration, deadline: valueDeadline });
 };
 
 /** Validated initial profile for one customer or global operator context. */

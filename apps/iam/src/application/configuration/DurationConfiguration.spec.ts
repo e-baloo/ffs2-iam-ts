@@ -23,6 +23,7 @@ import type {
 import { ConfigLookupSchema, ConfigScopeSchema } from '../ports/CustomerConfigPort';
 import { parseCustomerId } from '../../domain/identifiers';
 import { parseUnixTimestampSeconds } from '../../domain/durations';
+import { Iso8601DurationParserAdapter } from '../../adapters/outbound/durations/Iso8601DurationParserAdapter';
 import {
     resolveAuditRetention,
     resolveCustomerSessionDurationProfile,
@@ -32,6 +33,7 @@ import {
 import { DefaultConfigAdapter } from '../../adapters/outbound/config/DefaultConfigAdapter';
 
 const reference = parseUnixTimestampSeconds(Date.parse('2026-03-01T12:00:00Z') / 1_000);
+const durationParser = new Iso8601DurationParserAdapter();
 
 describe('configuration scope and lookup contracts', () => {
     it('keeps the common marker out of CustomerId and rejects padded or widened scope values', () => {
@@ -106,7 +108,7 @@ describe('defaults-only and configuration resolvers', () => {
             SESSION_ABSOLUTE_TIMEOUT: 'P3D',
         });
         const customerId = parseCustomerId('1000000001');
-        const profile = await resolveCustomerSessionDurationProfile(config, customerId, reference);
+        const profile = await resolveCustomerSessionDurationProfile(config, durationParser, customerId, reference);
 
         expect(profile.jwtLifetime.setting).toBe('JWT_LIFETIME');
         expect(config.calls.map(call => call.key)).toEqual([
@@ -123,7 +125,7 @@ describe('defaults-only and configuration resolvers', () => {
 
     it('makes exactly one common audit lookup and validates the global retention value', async () => {
         const config = new RecordingConfigPort({ AUDIT_RETENTION: 'P90D' });
-        const retention = await resolveAuditRetention(config, reference);
+        const retention = await resolveAuditRetention(config, durationParser, reference);
 
         expect(retention.setting).toBe('AUDIT_RETENTION');
         expect(config.calls).toEqual([
@@ -138,6 +140,7 @@ describe('defaults-only and configuration resolvers', () => {
 
     it('validates global operator and ticket inputs without customer lookups', () => {
         const profile = resolveGlobalOperatorDurationProfile(
+            durationParser,
             reference,
             {
                 jwtLifetime: 'PT1H',
@@ -148,10 +151,13 @@ describe('defaults-only and configuration resolvers', () => {
         );
 
         expect(profile.absoluteTimeout.setting).toBe('SESSION_ABSOLUTE_TIMEOUT');
-        expect(resolveGlobalOperatorDurationProfile(reference).jwtLifetime.duration.hours).toBe(1);
-        expect(resolveSelectionTicketLifetime(reference).setting).toBe('SELECTION_TICKET_LIFETIME');
-        expect(() => resolveSelectionTicketLifetime(reference, 'PT5M1S')).toThrow(
+        expect(resolveGlobalOperatorDurationProfile(durationParser, reference).jwtLifetime.duration.hours).toBe(1);
+        expect(resolveSelectionTicketLifetime(durationParser, reference).setting).toBe('SELECTION_TICKET_LIFETIME');
+        expect(() => resolveSelectionTicketLifetime(durationParser, reference, 'PT5M1S')).toThrow(
             expect.objectContaining({ setting: 'SELECTION_TICKET_LIFETIME', reason: 'above-maximum' })
+        );
+        expect(() => resolveSelectionTicketLifetime(durationParser, reference, 'PT1.5S')).toThrowError(
+            expect.objectContaining({ setting: 'SELECTION_TICKET_LIFETIME', reason: 'invalid-value' })
         );
     });
 });

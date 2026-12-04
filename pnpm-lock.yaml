@@ -180,6 +180,9 @@ importers:
       better-sqlite3:
         specifier: 13.2.0
         version: 13.2.0
+      iso8601-duration:
+        specifier: 2.2.0
+        version: 2.2.0
       reflect-metadata:
         specifier: 0.2.2
         version: 0.2.2
@@ -683,6 +686,9 @@ packages:
   ipaddr.js@2.5.0:
     resolution: {integrity: sha512-aq+t5NAc+cS6rZQQVWC2x98CPqGtKKTMDd4Gaodv0wShnItdKg/51djkGJ1hqH+Oy0ivDftCbSLCQob8zso01w==}
     engines: {node: '>= 10'}
+
+  iso8601-duration@2.2.0:
+    resolution: {integrity: sha512-gyr8oFS2Xb/zaZOISDq91hAJn+KNR90iGQoKhnwhEDwswmcLsOkkICWnu19dS1I6FLhkKYmkB0llQ/3HttnM/A==}
 
   iterare@1.2.1:
     resolution: {integrity: sha512-RKYVTCjAnRthyJes037NX/IiqeidgN1xc3j1RjFfECFp28A1GVwK9nA+i0rJPaHqSZwygLzRnFlzUuHFoWWy+Q==}
@@ -1438,6 +1444,8 @@ snapshots:
   ieee754@1.2.1: {}
 
   ipaddr.js@2.5.0: {}
+
+  iso8601-duration@2.2.0: {}
 
   iterare@1.2.1: {}
 

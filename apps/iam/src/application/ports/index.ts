@@ -12,4 +12,5 @@
 
 export * from './ClockPort';
 export * from './CustomerConfigPort';
+export * from './DurationParserPort';
 export * from './UnitOfWorkPort';

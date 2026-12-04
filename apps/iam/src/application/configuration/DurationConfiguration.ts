@@ -11,9 +11,11 @@
  */
 
 import type { CustomerConfigPort } from '../ports/CustomerConfigPort';
+import type { DurationParserPort } from '../ports/DurationParserPort';
 import type { CustomerId } from '../../domain/identifiers';
 import {
     DURATION_POLICIES,
+    DurationSettingValidationError,
     validateDurationSetting,
     type BoundedDuration,
     type SessionDurationProfile,
@@ -23,6 +25,7 @@ import {
 /** Resolves and validates the four independent customer values before a write transaction. */
 export const resolveCustomerSessionDurationProfile = async (
     config: CustomerConfigPort,
+    durationParser: DurationParserPort,
     customerId: CustomerId,
     reference: UnixTimestampSeconds
 ): Promise<SessionDurationProfile> => {
@@ -45,15 +48,21 @@ export const resolveCustomerSessionDurationProfile = async (
     ]);
 
     return Object.freeze({
-        jwtLifetime: validateDurationSetting('JWT_LIFETIME', jwtLifetime, reference),
-        refreshLifetime: validateDurationSetting('REFRESH_LIFETIME', refreshLifetime, reference),
-        idleTimeout: validateDurationSetting('SESSION_IDLE_TIMEOUT', idleTimeout, reference),
-        absoluteTimeout: validateDurationSetting('SESSION_ABSOLUTE_TIMEOUT', absoluteTimeout, reference),
+        jwtLifetime: validateRawDurationSetting(durationParser, 'JWT_LIFETIME', jwtLifetime, reference),
+        refreshLifetime: validateRawDurationSetting(durationParser, 'REFRESH_LIFETIME', refreshLifetime, reference),
+        idleTimeout: validateRawDurationSetting(durationParser, 'SESSION_IDLE_TIMEOUT', idleTimeout, reference),
+        absoluteTimeout: validateRawDurationSetting(
+            durationParser,
+            'SESSION_ABSOLUTE_TIMEOUT',
+            absoluteTimeout,
+            reference
+        ),
     });
 };
 
 /** Validates global operator startup settings without a fake customer/config lookup. */
 export const resolveGlobalOperatorDurationProfile = (
+    durationParser: DurationParserPort,
     reference: UnixTimestampSeconds,
     values: Readonly<{
         jwtLifetime?: string;
@@ -63,22 +72,26 @@ export const resolveGlobalOperatorDurationProfile = (
     }> = {}
 ): SessionDurationProfile =>
     Object.freeze({
-        jwtLifetime: validateDurationSetting(
+        jwtLifetime: validateRawDurationSetting(
+            durationParser,
             'JWT_LIFETIME',
             values.jwtLifetime ?? DURATION_POLICIES.JWT_LIFETIME.defaultValue,
             reference
         ),
-        refreshLifetime: validateDurationSetting(
+        refreshLifetime: validateRawDurationSetting(
+            durationParser,
             'REFRESH_LIFETIME',
             values.refreshLifetime ?? DURATION_POLICIES.REFRESH_LIFETIME.defaultValue,
             reference
         ),
-        idleTimeout: validateDurationSetting(
+        idleTimeout: validateRawDurationSetting(
+            durationParser,
             'SESSION_IDLE_TIMEOUT',
             values.idleTimeout ?? DURATION_POLICIES.SESSION_IDLE_TIMEOUT.defaultValue,
             reference
         ),
-        absoluteTimeout: validateDurationSetting(
+        absoluteTimeout: validateRawDurationSetting(
+            durationParser,
             'SESSION_ABSOLUTE_TIMEOUT',
             values.absoluteTimeout ?? DURATION_POLICIES.SESSION_ABSOLUTE_TIMEOUT.defaultValue,
             reference
@@ -88,6 +101,7 @@ export const resolveGlobalOperatorDurationProfile = (
 /** Resolves the one global audit policy lookup, independent of event customer scope. */
 export const resolveAuditRetention = async (
     config: CustomerConfigPort,
+    durationParser: DurationParserPort,
     reference: UnixTimestampSeconds
 ): Promise<BoundedDuration> => {
     const rawValue = await config.getConfig(
@@ -97,11 +111,30 @@ export const resolveAuditRetention = async (
         DURATION_POLICIES.AUDIT_RETENTION.defaultValue
     );
 
-    return validateDurationSetting('AUDIT_RETENTION', rawValue, reference);
+    return validateRawDurationSetting(durationParser, 'AUDIT_RETENTION', rawValue, reference);
 };
 
 /** Validates the global selection-ticket startup value without customer lookup. */
 export const resolveSelectionTicketLifetime = (
+    durationParser: DurationParserPort,
     reference: UnixTimestampSeconds,
     rawValue: string = DURATION_POLICIES.SELECTION_TICKET_LIFETIME.defaultValue
-): BoundedDuration => validateDurationSetting('SELECTION_TICKET_LIFETIME', rawValue, reference);
+): BoundedDuration =>
+    validateRawDurationSetting(durationParser, 'SELECTION_TICKET_LIFETIME', rawValue, reference);
+
+const validateRawDurationSetting = (
+    durationParser: DurationParserPort,
+    setting: keyof typeof DURATION_POLICIES,
+    rawValue: string,
+    reference: UnixTimestampSeconds
+): BoundedDuration => {
+    try {
+        return validateDurationSetting(setting, durationParser.parse(rawValue), reference);
+    } catch (error) {
+        if (error instanceof DurationSettingValidationError) {
+            throw error;
+        }
+
+        throw new DurationSettingValidationError(setting, 'invalid-value');
+    }
+};

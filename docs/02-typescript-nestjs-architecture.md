@@ -231,6 +231,8 @@ Public documentation is not a public management API. Keep authentication, RBAC, 
 
 ### Customer configuration port and defaults-only adapter
 
+The [duration parser port](13-configuration-duration-contract.md#integer-duration-grammar) isolates the ISO parsing dependency. Its outbound adapter maps the external library result into a validated domain `Duration`; the domain keeps calendar arithmetic and policy independent of that library.
+
 The approved logical contract is specified in the [configuration/duration contract](13-configuration-duration-contract.md). A TypeScript port can represent the configuration scope as a discriminated union (`Customer` with a canonical `CustomerId`, or `Common` mapped to the literal `"*"` at the Config BC boundary). This marker never widens the domain `CustomerId` and is never a customer, membership, tenant, session, or RBAC scope.
 
 The two namespaces and five keys are closed local contracts: `bc-iam` for IAM/customer session durations and `bc-audit` for global infrastructure audit retention. Preserve exact `UPPER_SNAKE_CASE` keys without trimming or lowercasing. The Config BC owns requested-customer → common `"*"` → supplied-default fallback on absence; IAM makes one call and never duplicates that algorithm. An explicit common-scope lookup reads the common value or supplied default.

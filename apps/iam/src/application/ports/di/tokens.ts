@@ -12,8 +12,10 @@
 
 import { createDiToken } from '../../../types/DiToken';
 import type { ClockPort } from '../ClockPort';
+import type { DurationParserPort } from '../DurationParserPort';
 
 /** Sole owner of shared technical token declarations in this application composition. */
 export const COMMON_DI_TOKENS = Object.freeze({
     CLOCK: createDiToken<ClockPort>({ bc: 'common', binding: 'clock' }),
+    DURATION_PARSER: createDiToken<DurationParserPort>({ bc: 'common', binding: 'duration-parser' }),
 });

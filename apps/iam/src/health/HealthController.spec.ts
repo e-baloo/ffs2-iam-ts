@@ -16,6 +16,7 @@ import { Test } from '@nestjs/testing';
 import { FastifyAdapter } from '@nestjs/platform-fastify';
 import { describe, expect, it } from 'vitest';
 import { AppModule } from '../app.module';
+import { COMMON_DI_TOKENS } from '../application/ports/di/tokens';
 
 @Injectable()
 class MetadataDependency {}
@@ -39,6 +40,19 @@ describe('IAM HTTP bootstrap', () => {
             expect(response.json()).toEqual({ status: 'ok' });
         } finally {
             await app.close();
+        }
+    });
+
+    it('binds the duration parser port to the ISO 8601 adapter', async () => {
+        const testingModule = await Test.createTestingModule({ imports: [AppModule] }).compile();
+
+        try {
+            expect(testingModule.get(COMMON_DI_TOKENS.DURATION_PARSER).parse('P1W2D')).toMatchObject({
+                weeks: 1,
+                days: 2,
+            });
+        } finally {
+            await testingModule.close();
         }
     });
 

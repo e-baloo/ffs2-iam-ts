@@ -11,9 +11,12 @@
  */
 
 import { Module } from '@nestjs/common';
+import { Iso8601DurationParserAdapter } from './adapters/outbound/durations/Iso8601DurationParserAdapter';
+import { COMMON_DI_TOKENS } from './application/ports/di/tokens';
 import { HealthController } from './health/HealthController';
 
 @Module({
     controllers: [HealthController],
+    providers: [{ provide: COMMON_DI_TOKENS.DURATION_PARSER, useClass: Iso8601DurationParserAdapter }],
 })
 export class AppModule {}
