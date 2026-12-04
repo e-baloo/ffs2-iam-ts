@@ -14,13 +14,21 @@ import type Database from 'better-sqlite3';
 import { createCustomerMembership, createTenantMembership } from '../../../domain/memberships';
 import { parseCustomerId, parseTenantId, type CustomerId } from '../../../domain/identifiers';
 import type { CustomerMembership, TenantMembership } from '../../../domain/memberships';
-import { createTenantKey, type TenantKey } from '../../../domain/organization';
+import { createTenantKey, type OrganizationStatus, type TenantKey } from '../../../domain/organization';
 import type { MembershipRepositoryPort } from '../../../application/ports/IamTransactionPort';
 
 interface CustomerMembershipRow {
     readonly user_id: string;
     readonly customer_id: string;
     readonly status: 'active' | 'suspended';
+}
+
+interface UserStatusRow {
+    readonly status: 'active' | 'suspended' | 'deleted';
+}
+
+interface CustomerStatusRow {
+    readonly status: 'active' | 'suspended' | 'deleted';
 }
 
 interface TenantMembershipRow {
@@ -32,6 +40,22 @@ interface TenantMembershipRow {
 /** Explicit SQLite mapping for membership data; instances are created per UoW transaction. */
 export class SqliteMembershipRepository implements MembershipRepositoryPort {
     constructor(private readonly connection: Database.Database) {}
+
+    findUserStatus(userId: string): 'active' | 'suspended' | 'deleted' | undefined {
+        const row = this.connection.prepare('SELECT status FROM users WHERE user_id = ?').get(userId) as
+            | UserStatusRow
+            | undefined;
+
+        return row?.status;
+    }
+
+    findCustomerStatus(customerId: CustomerId): OrganizationStatus | undefined {
+        const row = this.connection.prepare('SELECT status FROM customer_refs WHERE customer_id = ?').get(customerId) as
+            | CustomerStatusRow
+            | undefined;
+
+        return row?.status;
+    }
 
     findCustomerMembership(userId: string, customerId: CustomerId): CustomerMembership<string> | undefined {
         const row = this.connection

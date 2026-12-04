@@ -15,9 +15,12 @@ import type { UnitOfWorkPort } from './UnitOfWorkPort';
 import type { CustomerId } from '../../domain/identifiers';
 import type { CustomerMembership, TenantMembership } from '../../domain/memberships';
 import type { TenantKey } from '../../domain/organization';
+import type { OrganizationStatus } from '../../domain/organization';
 
 /** Minimal write/read repository available only inside a local IAM transaction. */
 export interface MembershipRepositoryPort {
+    findUserStatus(userId: string): 'active' | 'suspended' | 'deleted' | undefined;
+    findCustomerStatus(customerId: CustomerId): OrganizationStatus | undefined;
     findCustomerMembership(
         userId: string,
         customerId: CustomerId
