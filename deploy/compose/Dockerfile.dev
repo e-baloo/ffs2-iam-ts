@@ -1,0 +1,27 @@
+FROM node:26.12.1-bookworm-slim
+
+WORKDIR /workspace
+
+RUN npm install --global pnpm@12.15.0 \
+    && mkdir -p /var/lib/iam \
+    && chown node:node /var/lib/iam
+
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY apps/iam/package.json apps/iam/package.json
+
+RUN pnpm install --frozen-lockfile
+
+COPY apps/iam apps/iam
+
+RUN pnpm --filter @ffs2/iam typecheck \
+    && pnpm --filter @ffs2/iam test \
+    && pnpm --filter @ffs2/iam build
+
+ENV NODE_ENV=development
+ENV PORT=3000
+
+USER node
+
+EXPOSE 3000
+
+CMD ["node", "apps/iam/dist/main.js"]

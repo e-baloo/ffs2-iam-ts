@@ -1,0 +1,71 @@
+services:
+  iam:
+    build:
+      context: .
+      dockerfile: deploy/compose/Dockerfile.dev
+    environment:
+      NODE_ENV: development
+      PORT: "3000"
+    expose:
+      - "3000"
+    volumes:
+      - iam-data:/var/lib/iam
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/health/live').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 5s
+    networks:
+      - iam-dev
+
+  caddy:
+    image: caddy:2.10.2-alpine
+    depends_on:
+      iam:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${IAM_HTTPS_PORT:-8443}:443"
+    volumes:
+      - ./deploy/compose/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      - iam-dev
+
+  nats:
+    image: nats:2.12.3-alpine
+    command: ["--config", "/etc/nats/nats-server.conf"]
+    ports:
+      - "127.0.0.1:${NATS_PORT:-4222}:4222"
+    volumes:
+      - ./deploy/compose/nats-server.conf:/etc/nats/nats-server.conf:ro
+      - nats-data:/data
+    networks:
+      - iam-dev
+
+  rauthy:
+    image: ghcr.io/sebadob/rauthy:0.38.0
+    environment:
+      LOCAL_TEST: "true"
+    ports:
+      - "127.0.0.1:${RAUTHY_HTTPS_PORT:-8444}:8443"
+    volumes:
+      - rauthy-data:/app/data
+    networks:
+      - iam-dev
+
+networks:
+  iam-dev:
+    driver: bridge
+
+volumes:
+  iam-data:
+  nats-data:
+  rauthy-data:
+  caddy-data:
+  caddy-config:

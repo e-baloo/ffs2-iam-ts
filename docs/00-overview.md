@@ -14,7 +14,7 @@ Source: the 19-page PDF currently located at:
 
 The decisions below incorporate the subsequent clarification answers. They take precedence over suggestions in the PDF. In particular, the PDF's performance estimates are not verified benchmarks, and changing a database requires data migration as well as configuration changes.
 
-Historical planning context: this baseline was originally written outside a PDF-only project in Plan mode. It is now checked into the repository. The repository currently contains documentation and root setup/legal files only; the requirements below are not claims of delivered V1 behavior. The implementation target is TypeScript, NestJS, and Zod v4, managed in a pnpm workspace, built with Vite, and tested with Vitest.
+Historical planning context: this baseline was originally written outside a PDF-only project in Plan mode. It is now checked into the repository. An initial TypeScript/NestJS development foundation exists; the requirements below are not claims of delivered V1 behavior. The implementation target is TypeScript, NestJS, and Zod v4, managed in a pnpm workspace, built with Vite, and tested with Vitest. See [implementation status](12-implementation-status.md) for the delivered scope and remaining gaps.
 
 ## Confirmed requirements
 

@@ -9,6 +9,8 @@ SQLite is the source of truth for IAM state, sessions, refresh replay detection,
 
 Use a persistent local volume, not an ephemeral container filesystem or a shared network-mounted SQLite file used by multiple IAM instances.
 
+**Initial transaction-spike status:** `better-sqlite3` is used by a standalone SQLite unit-of-work adapter configured with foreign keys, WAL, `synchronous=FULL`, and a 5-second busy timeout. A test-only schema proves that business, audit, and outbox writes commit together, that a required-write failure rolls them all back, and that a deny can then be committed and read after closing/reopening the file. This is a P0.3 atomicity prototype, not the complete IAM schema/migrations or application persistence; the HTTP process does not use this adapter yet.
+
 Backups are owned and implemented by Ops/Infra, not by IAM. Persistent volumes, SQLite durability and graceful shutdown remain IAM/deployment requirements; no backup scripts, schedulers, exports, destination/storage configuration, APIs or tools are added. RPO one hour, RTO four hours and a thirty-minute backup interval are unmeasured Ops handoff targets. See [the recovery handoff](08-verification-operations.md#opsinfra-backup-and-recovery-handoff).
 
 Explicitly configure and test foreign keys on every connection, WAL, a bounded busy timeout, and durability appropriate to committed audit evidence. Evaluate `synchronous=FULL` for the accepted durability requirement; a successful API response must not rely on an unflushed in-memory audit queue.

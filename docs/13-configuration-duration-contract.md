@@ -90,4 +90,4 @@ Audit-retention calculations only derive forward age deadlines from event occurr
 
 Tests must cover shared syntax fixtures, invalid and repeated components, integer overflow, UTC month-end/leap-year clamping, calendar-stage order, same-reference bounds, invalid/out-of-range dates, conversion precision, arithmetic overflow, safe error messages, independent configuration lookups, wildcard isolation, defaults-only adapter behavior, and credential/session deadline clipping.
 
-No authentication, session lifecycle, audit cleanup, production timing, or durability guarantee follows from these calculations. The repository currently has no TypeScript implementation or test suite; see [implementation status](12-implementation-status.md).
+The TypeScript foundation now implements the local port/default adapter, strict integer parser, UTC deadline evaluator, bounded duration policies, and a pure initial `SessionDeadlinePlan`, with tests. No authentication, session lifecycle, audit cleanup, production timing, persistence, or durability guarantee follows from these calculations; see [implementation status](12-implementation-status.md).

@@ -1,6 +1,6 @@
 # TypeScript and NestJS architecture
 
-Status: target architecture for a TypeScript/NestJS implementation; this repository currently contains documentation and root setup/legal files only. No application package manifest, source, migrations, or executable service is present.
+Status: target architecture with an initial TypeScript/NestJS development foundation now present. SQLite migrations, authentication, business APIs, and other later roadmap slices are not implemented.
 Scope: R01, R02, R13, R19–R22, R26–R27, R29, R32–R34, R36–R53.
 
 ## Dependency direction
@@ -74,7 +74,7 @@ V1 runs HTTP, gRPC, the integrated fake Organization adapter, and the outbox rel
 
 ## Shared TypeScript definitions
 
-The following are proposed shared definitions for the implementation, not source files delivered by this repository; no TypeScript application source is present yet. Their headers match the canonical source header. The repository-root `LICENSE.md` is copied from `../ffs2/LICENSE.md`; keep the two files synchronized if the canonical license changes.
+The following shared definitions are implemented under `apps/iam/src/types/` and are kept here as architecture references. Their headers match the canonical source header. The repository-root `LICENSE.md` is copied from `../ffs2/LICENSE.md`; keep the two files synchronized if the canonical license changes.
 
 ### Catalogue slug
 
@@ -155,7 +155,7 @@ export const createDiToken = <T>(parts: DiTokenParts): DiToken<T> => Symbol.for(
 
 The generic association on `DiToken<T>` is compile-time only: `Symbol.for` identifies a token by its string key and does not validate the provider value at runtime. Keep each canonical key bound to one dependency contract and validate untrusted provider/configuration values at their runtime boundary.
 
-The root `mise.toml` provides initial Node.js `26` and pnpm `12` pins; verify that these versions are supported and compatible before implementation. Exact Vite, Vitest, NestJS, Zod, compiler, adapter, and generator versions are not selected here. Verify NestJS/Zod v4 integration, dependency maintenance, security advisories, generated-schema fidelity, and gRPC/mTLS compatibility before committing the workspace lockfile.
+The root `mise.toml` provides Node.js `26` and pnpm `12` pins. The workspace lockfile selects Node-compatible NestJS 12, Vite 8, Vitest 4, Zod v4, TypeScript, and SWC versions. The current Linux container build and decorated-controller test pass; continue to verify maintenance/security status, generated-schema fidelity, and gRPC/mTLS compatibility before those integrations are used.
 
 ## Workspace, build, and test toolchain
 
@@ -206,6 +206,8 @@ Use cohesive application ports instead of one oversized repository abstraction, 
 - Message publication.
 
 Ports expose application/domain values and typed errors, not database-driver types, NestJS contexts, or open transactions. For transaction-scoped operations, pass an explicit unit-of-work context/facade so business, audit, and outbox repositories provably use the same underlying transaction. Do not rely on three independently injected pools to provide atomicity.
+
+The initial SQLite spike implements a synchronous `UnitOfWorkPort<TTransaction>` over `better-sqlite3`; its transaction callback cannot return a Promise, and the adapter rejects/closes on a runtime async misuse. This proves the selected SQLite transaction boundary only; the complete IAM transaction facade, migration runner, and application persistence wiring remain later work.
 
 Catalog imports validate business-BC namespaces and allowed scopes without overwriting IAM administrative definitions or granting operator capabilities. Operator approval enables a catalog/scope perimeter per customer, not User access. Reference validation and import commit share one transaction; reject the whole import when a removed permission remains referenced. The technical effect mapping requires recent verified proof and required mutation audit. Last-active-platform-operator checks share mutation concurrency control; no exception or bootstrap reopening is approved.
 

@@ -52,7 +52,7 @@ Future repository path: `docs/08-verification-operations.md`.
 
 ## Test layers
 
-Build, type checking, and tests use the planned reproducible **Linux-container workflow**: pnpm workspace scripts, Vite for the application build, a separate TypeScript type check, and Vitest for tests. Verify the initial Node.js `26`/pnpm `12` pins in `mise.toml`; qualify Vite/Vitest handling of NestJS decorators and emitted metadata, and pin compatible remaining versions during implementation. This repository has no application build or tests to run yet.
+Build, type checking, and tests use the **Linux-container workflow**: pnpm workspace scripts, Vite for the application build, a separate TypeScript type check, and Vitest for tests. Node.js `26`/pnpm `12` are pinned in `mise.toml`; the current container build and decorated-controller test pass. Broader runtime, generated OpenAPI, and gRPC qualification remains future work; see [implementation status](12-implementation-status.md).
 
 The current checkout has no `package.json`, source code, or build scripts; no application verification result is claimed. Tool availability and container-engine state must be checked again when implementation starts.
 
