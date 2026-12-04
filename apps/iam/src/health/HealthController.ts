@@ -18,4 +18,9 @@ export class HealthController {
     live(): { status: 'ok' } {
         return { status: 'ok' };
     }
+
+    @Get('ready')
+    ready(): { status: 'ready' } {
+        return { status: 'ready' };
+    }
 }

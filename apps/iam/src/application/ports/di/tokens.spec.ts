@@ -11,12 +11,15 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { COMMON_DI_TOKENS } from './tokens';
+import { COMMON_DI_TOKENS, IAM_DI_TOKENS } from './tokens';
 
 describe('shared technical DI token declarations', () => {
     it('uses the single canonical owner and a frozen registry', () => {
         expect(Object.isFrozen(COMMON_DI_TOKENS)).toBe(true);
         expect(Symbol.keyFor(COMMON_DI_TOKENS.CLOCK)).toBe('common:clock');
         expect(Symbol.keyFor(COMMON_DI_TOKENS.DURATION_PARSER)).toBe('common:duration-parser');
+        expect(Object.isFrozen(IAM_DI_TOKENS)).toBe(true);
+        expect(Symbol.keyFor(IAM_DI_TOKENS.SQLITE_DATABASE_PATH)).toBe('iam:sqlite-database-path');
+        expect(Symbol.keyFor(IAM_DI_TOKENS.SQLITE_RUNTIME)).toBe('iam:sqlite-runtime');
     });
 });

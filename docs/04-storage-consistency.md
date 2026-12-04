@@ -11,7 +11,7 @@ Use a persistent local volume, not an ephemeral container filesystem or a shared
 
 **Initial transaction-spike status:** `better-sqlite3` is used by a standalone SQLite unit-of-work adapter configured with foreign keys, WAL, `synchronous=FULL`, and a 5-second busy timeout. A test-only schema proves that business, audit, and outbox writes commit together, that a required-write failure rolls them all back, and that a deny can then be committed and read after closing/reopening the file. This is a P0.3 atomicity prototype, not the complete IAM schema/migrations or application persistence; the HTTP process does not use this adapter yet.
 
-**Migration-runner status:** a SQLite runner now creates a version/checksum history table, validates ordered migration definitions and existing history, rejects unknown versions/gaps/checksum changes, and applies each pending set under `BEGIN IMMEDIATE` so DDL and history records roll back together. Tests cover empty-database creation, additive upgrade with existing data, rerun, mismatch rejection, and failed-migration recovery. These use test migrations only; there are no production IAM schema migrations, startup/readiness integration, or migration files yet.
+**Migration-runner status:** a SQLite runner creates a version/checksum history table, validates ordered migration definitions and existing history, rejects unknown versions/gaps/checksum changes, and applies each pending set under `BEGIN IMMEDIATE` so DDL and history records roll back together. In addition to runner tests, the first production migration now creates core User/external identity, customer/tenant projection, and membership tables with relational constraints. The NestJS application applies bundled migrations before serving readiness and closes the persistent connection at shutdown. This is only the first physical-schema slice: sessions, RBAC, authentication policies, audit/outbox, inbox, machine principals, repositories/use cases, and complete migration compatibility remain outstanding.
 
 Backups are owned and implemented by Ops/Infra, not by IAM. Persistent volumes, SQLite durability and graceful shutdown remain IAM/deployment requirements; no backup scripts, schedulers, exports, destination/storage configuration, APIs or tools are added. RPO one hour, RTO four hours and a thirty-minute backup interval are unmeasured Ops handoff targets. See [the recovery handoff](08-verification-operations.md#opsinfra-backup-and-recovery-handoff).
 
@@ -45,7 +45,7 @@ Select and qualify a Node.js migration tool for SQLite/PostgreSQL; the requireme
 | Machines | service_principals, oauth_client_bindings |
 | Messaging | inbox_events, audit_events, outbox_events |
 
-The final physical schema is a phase-1 deliverable, not prescribed by this table. Prefer explicit customer/tenant foreign keys and constraints over a generic polymorphic scope column that cannot enforce integrity.
+The final physical schema is a phase-1 deliverable, not prescribed by this logical table list. The initial SQLite migration chooses `TEXT` opaque internal IDs, integer UTC epoch-millisecond timestamps, explicit customer/tenant columns, composite membership keys, and foreign keys rather than a generic polymorphic scope column. Treat the current identity/organization/membership schema as an incremental implementation, not a complete IAM schema or a settled cross-engine physical model.
 
 Required constraints include:
 

@@ -12,11 +12,36 @@
 
 import { Module } from '@nestjs/common';
 import { Iso8601DurationParserAdapter } from './adapters/outbound/durations/Iso8601DurationParserAdapter';
-import { COMMON_DI_TOKENS } from './application/ports/di/tokens';
+import { SqliteApplicationRuntime } from './adapters/outbound/sqlite/SqliteApplicationRuntime';
+import { COMMON_DI_TOKENS, IAM_DI_TOKENS } from './application/ports/di/tokens';
 import { HealthController } from './health/HealthController';
+
+const DEFAULT_SQLITE_DATABASE_PATH = '/var/lib/iam/iam.sqlite';
+
+const readSqliteDatabasePath = (): string => {
+    const configuredPath = process.env.IAM_DATABASE_PATH;
+
+    if (configuredPath === undefined) {
+        return DEFAULT_SQLITE_DATABASE_PATH;
+    }
+
+    if (configuredPath.trim().length === 0) {
+        throw new Error('IAM_DATABASE_PATH must not be empty.');
+    }
+
+    return configuredPath;
+};
 
 @Module({
     controllers: [HealthController],
-    providers: [{ provide: COMMON_DI_TOKENS.DURATION_PARSER, useClass: Iso8601DurationParserAdapter }],
+    providers: [
+        { provide: COMMON_DI_TOKENS.DURATION_PARSER, useClass: Iso8601DurationParserAdapter },
+        { provide: IAM_DI_TOKENS.SQLITE_DATABASE_PATH, useFactory: readSqliteDatabasePath },
+        {
+            provide: IAM_DI_TOKENS.SQLITE_RUNTIME,
+            inject: [IAM_DI_TOKENS.SQLITE_DATABASE_PATH],
+            useFactory: (filename: string): SqliteApplicationRuntime => new SqliteApplicationRuntime(filename),
+        },
+    ],
 })
 export class AppModule {}

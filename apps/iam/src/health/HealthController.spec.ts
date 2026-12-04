@@ -11,12 +11,28 @@
  */
 
 import 'reflect-metadata';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { Injectable } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { FastifyAdapter } from '@nestjs/platform-fastify';
 import { describe, expect, it } from 'vitest';
 import { AppModule } from '../app.module';
-import { COMMON_DI_TOKENS } from '../application/ports/di/tokens';
+import { COMMON_DI_TOKENS, IAM_DI_TOKENS } from '../application/ports/di/tokens';
+
+const createTestingModule = async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'ffs2-iam-health-test-'));
+    const testingModule = await Test.createTestingModule({ imports: [AppModule] })
+        .overrideProvider(IAM_DI_TOKENS.SQLITE_DATABASE_PATH)
+        .useValue(join(directory, 'iam.sqlite'))
+        .compile();
+
+    return {
+        testingModule,
+        cleanup: () => rmSync(directory, { recursive: true, force: true }),
+    };
+};
 
 @Injectable()
 class MetadataDependency {}
@@ -28,7 +44,7 @@ class MetadataConsumer {
 
 describe('IAM HTTP bootstrap', () => {
     it('serves liveness through the NestJS Fastify adapter', async () => {
-        const testingModule = await Test.createTestingModule({ imports: [AppModule] }).compile();
+        const { testingModule, cleanup } = await createTestingModule();
         const app = testingModule.createNestApplication(new FastifyAdapter());
 
         await app.init();
@@ -40,11 +56,29 @@ describe('IAM HTTP bootstrap', () => {
             expect(response.json()).toEqual({ status: 'ok' });
         } finally {
             await app.close();
+            cleanup();
+        }
+    });
+
+    it('serves readiness after application database migrations have run', async () => {
+        const { testingModule, cleanup } = await createTestingModule();
+        const app = testingModule.createNestApplication(new FastifyAdapter());
+
+        await app.init();
+
+        try {
+            const response = await app.getHttpAdapter().getInstance().inject({ method: 'GET', url: '/health/ready' });
+
+            expect(response.statusCode).toBe(200);
+            expect(response.json()).toEqual({ status: 'ready' });
+        } finally {
+            await app.close();
+            cleanup();
         }
     });
 
     it('binds the duration parser port to the ISO 8601 adapter', async () => {
-        const testingModule = await Test.createTestingModule({ imports: [AppModule] }).compile();
+        const { testingModule, cleanup } = await createTestingModule();
 
         try {
             expect(testingModule.get(COMMON_DI_TOKENS.DURATION_PARSER).parse('P1W2D')).toMatchObject({
@@ -53,6 +87,7 @@ describe('IAM HTTP bootstrap', () => {
             });
         } finally {
             await testingModule.close();
+            cleanup();
         }
     });
 

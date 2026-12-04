@@ -13,9 +13,16 @@
 import { createDiToken } from '../../../types/DiToken';
 import type { ClockPort } from '../ClockPort';
 import type { DurationParserPort } from '../DurationParserPort';
+import type { SqliteApplicationRuntime } from '../../../adapters/outbound/sqlite/SqliteApplicationRuntime';
 
 /** Sole owner of shared technical token declarations in this application composition. */
 export const COMMON_DI_TOKENS = Object.freeze({
     CLOCK: createDiToken<ClockPort>({ bc: 'common', binding: 'clock' }),
     DURATION_PARSER: createDiToken<DurationParserPort>({ bc: 'common', binding: 'duration-parser' }),
+});
+
+/** IAM composition tokens; configuration does not widen business identifier types. */
+export const IAM_DI_TOKENS = Object.freeze({
+    SQLITE_DATABASE_PATH: createDiToken<string>({ bc: 'iam', binding: 'sqlite-database-path' }),
+    SQLITE_RUNTIME: createDiToken<SqliteApplicationRuntime>({ bc: 'iam', binding: 'sqlite-runtime' }),
 });
