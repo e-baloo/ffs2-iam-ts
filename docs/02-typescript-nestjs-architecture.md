@@ -179,7 +179,7 @@ The root `mise.toml` provides Node.js `26` and pnpm `12` pins. The workspace loc
 | gRPC | NestJS microservices with versioned Protobuf and a generated TypeScript client/server integration; qualify per-BC mTLS, certificates, deadlines, cancellation, and method allowlists in an early spike |
 | SQLite / PostgreSQL | Explicit SQL and mappings, versioned engine-specific migrations, no ORM or automatic schema synchronization |
 | In-process cache | Bounded memory cache with explicit TTL, capacity, and version fencing; library selection follows qualification |
-| NATS JetStream | Maintained Node.js client with durable acknowledgements and bounded relay workers |
+| NATS JetStream | Deferred: add a maintained Node.js client, durable acknowledgements, and bounded relay workers after the audit-event schema and subject ACL contract are frozen. The current local fake only logs and never marks events durably published. |
 | OIDC | Maintained OIDC/JOSE libraries; test Rauthy's actual signing algorithms, issuer/audience checks, PKCE, and key rotation |
 | Application JWT | Maintained JOSE library with an explicit algorithm allowlist, strict validation, and key rotation |
 | Future storage | PostgreSQL, Redis/Valkey, and SurrealDB only after the same invariant/transaction conformance proof; no placeholder adapters advertised as supported |
@@ -298,5 +298,5 @@ Backup implementation belongs to Ops/Infra. Do not add IAM backup scripts, sched
 - Use explicit typed application errors; never leak raw driver/provider errors or map infrastructure failures to authorization results.
 - Do not hold database transactions across network calls; bound asynchronous work and supervise background workers.
 - Redact credentials from logs, errors, traces, metrics labels, and serialized diagnostics.
-- Keep CQRS lightweight: separate commands and queries where useful, without event sourcing or a duplicated write model.
+- Use **CQS (Command-Query Separation)** at the API/application boundary: command handlers own state changes and their transactional audit/outbox requirements; query handlers are read-only. Keep the separation lightweight without requiring a duplicated read model, event sourcing, or a full CQRS deployment. A command may return a transport-level receipt/result, but it must not double as a query endpoint.
 - Treat performance, revocation latency, capacity, and durability as unmeasured until qualified with the complete security/audit path.

@@ -20,6 +20,7 @@ import type { DurationParserPort } from '../DurationParserPort';
 import type { IamUnitOfWorkPort } from '../IamTransactionPort';
 import type { OutboxDeliveryPort } from '../OutboxDeliveryPort';
 import type { OutboxMetricsPort } from '../OutboxMetricsPort';
+import type { OutboxPublisherPort } from '../OutboxPublisherPort';
 
 /** Sole owner of shared technical token declarations in this application composition. */
 export const COMMON_DI_TOKENS = Object.freeze({
@@ -33,6 +34,7 @@ export const IAM_DI_TOKENS = Object.freeze({
     SQLITE_RUNTIME: createDiToken<IamUnitOfWorkPort>({ bc: 'iam', binding: 'sqlite-runtime' }),
     OUTBOX_DELIVERY: createDiToken<OutboxDeliveryPort>({ bc: 'iam', binding: 'outbox-delivery' }),
     OUTBOX_METRICS: createDiToken<OutboxMetricsPort>({ bc: 'iam', binding: 'outbox-metrics' }),
+    OUTBOX_PUBLISHER: createDiToken<OutboxPublisherPort>({ bc: 'iam', binding: 'outbox-publisher' }),
     CUSTOMER_CONFIG: createDiToken<CustomerConfigPort>({ bc: 'iam', binding: 'customer-config' }),
     AUDIT_WRITE_METRICS: createDiToken<AuditWriteMetricsPort>({ bc: 'iam', binding: 'audit-write-metrics' }),
     AUDIT_RETENTION_MAINTENANCE: createDiToken<AuditRetentionMaintenancePort>({

@@ -32,6 +32,7 @@ export interface OutboxLeaseIdGenerator {
 export interface OutboxRelayRunResult {
     readonly claimed: number;
     readonly published: number;
+    readonly loggedLocally: number;
     readonly retried: number;
     readonly quarantined: number;
     readonly leaseLost: number;
@@ -61,13 +62,20 @@ export class OutboxRelayService {
             limit: this.options.batchSize,
         });
         let published = 0;
+        let loggedLocally = 0;
         let retried = 0;
         let quarantined = 0;
         let leaseLost = 0;
 
         for (const event of events) {
             try {
-                await this.publisher.publish(event);
+                const receipt = await this.publisher.publish(event);
+
+                if (receipt.durability === 'local-only') {
+                    // A local console log is useful for development, but is not durable export evidence.
+                    loggedLocally += 1;
+                    continue;
+                }
 
                 if (this.delivery.markPublished(event.eventId, event.leaseOwner, this.clock.nowMs())) {
                     published += 1;
@@ -88,7 +96,7 @@ export class OutboxRelayService {
                     nowMs: failedAtMs,
                     nextAttemptAtMs: retryAtMs,
                     quarantine: shouldQuarantine,
-                    safeErrorCode: 'jetstream-publish-failed',
+                    safeErrorCode: 'outbox-publish-failed',
                 });
 
                 if (!recorded) {
@@ -104,6 +112,7 @@ export class OutboxRelayService {
         return Object.freeze({
             claimed: events.length,
             published,
+            loggedLocally,
             retried,
             quarantined,
             leaseLost,

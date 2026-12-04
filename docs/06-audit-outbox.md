@@ -95,7 +95,7 @@ Every allowed protected call normally persists activity durably in a short local
 
 Proposed row fields: event ID, payload/schema, created time, state, retry count, next attempt time, lease owner/expiry, published time, last safe error summary.
 
-Processing loop:
+Production processing loop once the real destination adapter is approved:
 
 1. Claim a bounded batch under a short database transaction.
 2. Commit the claim; release database locks.
@@ -105,9 +105,13 @@ Processing loop:
 
 A crash after broker acceptance but before the local published mark causes replay. Delivery is at-least-once, not exactly-once. Use the stable event ID for broker deduplication where available and durable consumer-side idempotence; broker deduplication windows alone are not a permanent exactly-once guarantee.
 
+**Current local-only mode:** `LocalLoggingOutboxPublisherAdapter` logs the event payload for development and returns a `local-only` receipt. The relay deliberately does not mark the outbox row as published for that receipt; the lease expires and the durable SQLite evidence remains available for a later real publisher. The fake logs the current payload verbatim, so use synthetic data only. Do not bind it in production or treat process logs as durable export.
+
 The relay must not hold a SQLite write transaction while waiting for NATS. Expired leases recover after process restart. Poison payloads enter an observable retained quarantine with an operator replay procedure, not a deletion path.
 
 ## NATS setup
+
+The real NATS/JetStream publisher is deferred until the audit-event format and publish-subject ACL contract are known. Do not invent production subjects, payload schemas, or ACL rules. The NATS service remains available only through the optional `nats-integration` Compose profile; the default local IAM path uses the logging fake.
 
 - Durable streams and explicit publish acknowledgements.
 - Separate organization input and audit output subjects/permissions.

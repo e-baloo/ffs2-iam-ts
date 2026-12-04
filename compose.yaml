@@ -39,6 +39,7 @@ services:
       - iam-dev
 
   nats:
+    profiles: ["nats-integration"]
     image: nats:2.12.3-alpine
     command: ["--config", "/etc/nats/nats-server.conf"]
     ports:

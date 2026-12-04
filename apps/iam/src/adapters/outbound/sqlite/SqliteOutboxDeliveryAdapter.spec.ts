@@ -70,7 +70,7 @@ describe('SQLite outbox delivery adapter', () => {
                     nowMs: 20,
                     nextAttemptAtMs: 50,
                     quarantine: false,
-                    safeErrorCode: 'jetstream-publish-failed',
+                    safeErrorCode: 'outbox-publish-failed',
                 })
             ).toBe(true);
             expect(

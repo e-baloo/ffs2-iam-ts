@@ -15,6 +15,7 @@ import { Iso8601DurationParserAdapter } from './adapters/outbound/durations/Iso8
 import { SystemClockAdapter } from './adapters/outbound/clock/SystemClockAdapter';
 import { DefaultConfigAdapter } from './adapters/outbound/config/DefaultConfigAdapter';
 import { InMemoryAuditWriteMetricsAdapter } from './adapters/outbound/metrics/InMemoryAuditWriteMetricsAdapter';
+import { LocalLoggingOutboxPublisherAdapter } from './adapters/outbound/fake/LocalLoggingOutboxPublisherAdapter';
 import { SqliteApplicationRuntime } from './adapters/outbound/sqlite/SqliteApplicationRuntime';
 import { COMMON_DI_TOKENS, IAM_DI_TOKENS } from './application/ports/di/tokens';
 import { HealthController } from './health/HealthController';
@@ -26,6 +27,10 @@ import type { CustomerConfigPort } from './application/ports/CustomerConfigPort'
 import type { DurationParserPort } from './application/ports/DurationParserPort';
 
 const DEFAULT_SQLITE_DATABASE_PATH = '/var/lib/iam/iam.sqlite';
+const LOCAL_OUTBOX_PUBLISHER_PROVIDERS =
+    process.env.NODE_ENV === 'production'
+        ? []
+        : [{ provide: IAM_DI_TOKENS.OUTBOX_PUBLISHER, useClass: LocalLoggingOutboxPublisherAdapter }];
 
 const readSqliteDatabasePath = (): string => {
     const configuredPath = process.env.IAM_DATABASE_PATH;
@@ -57,6 +62,7 @@ const readSqliteDatabasePath = (): string => {
         },
         { provide: IAM_DI_TOKENS.OUTBOX_DELIVERY, useExisting: IAM_DI_TOKENS.SQLITE_RUNTIME },
         { provide: IAM_DI_TOKENS.OUTBOX_METRICS, useExisting: IAM_DI_TOKENS.SQLITE_RUNTIME },
+        ...LOCAL_OUTBOX_PUBLISHER_PROVIDERS,
         { provide: IAM_DI_TOKENS.AUDIT_RETENTION_MAINTENANCE, useExisting: IAM_DI_TOKENS.SQLITE_RUNTIME },
         {
             provide: IAM_DI_TOKENS.AUDIT_RETENTION_CLEANUP,

@@ -12,7 +12,13 @@
 
 import type { LeasedOutboxEvent } from './OutboxDeliveryPort';
 
-/** Resolves only after the durable broker acknowledges the publication. */
+export interface OutboxPublishReceipt {
+    readonly durability: 'durable' | 'local-only';
+}
+
+/** Publishes to a configured destination and declares whether acknowledgement is durable. */
 export interface OutboxPublisherPort {
-    publish(event: Pick<LeasedOutboxEvent, 'eventId' | 'schemaVersion' | 'payloadJson'>): Promise<void>;
+    publish(
+        event: Pick<LeasedOutboxEvent, 'eventId' | 'schemaVersion' | 'payloadJson'>
+    ): Promise<OutboxPublishReceipt>;
 }

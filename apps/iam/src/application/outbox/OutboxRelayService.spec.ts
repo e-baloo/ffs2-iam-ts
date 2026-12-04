@@ -12,6 +12,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { LeasedOutboxEvent, OutboxClaimRequest, OutboxFailureUpdate } from '../ports/OutboxDeliveryPort';
+import type { OutboxPublisherPort } from '../ports/OutboxPublisherPort';
 import { OutboxRelayService, type OutboxRelayClock } from './OutboxRelayService';
 
 const options = {
@@ -23,7 +24,7 @@ const options = {
 };
 
 describe('outbox relay', () => {
-    it('waits for broker acknowledgement before marking a leased event published', async () => {
+    it('waits for a durable publisher receipt before marking a leased event published', async () => {
         const event = leasedEvent('event-1');
         let acknowledgementReceived = false;
         const service = createRelay({
@@ -31,6 +32,7 @@ describe('outbox relay', () => {
             publisher: {
                 publish: async () => {
                     acknowledgementReceived = true;
+                    return { durability: 'durable' };
                 },
             },
             markPublished: () => acknowledgementReceived,
@@ -39,6 +41,7 @@ describe('outbox relay', () => {
         await expect(service.runOnce()).resolves.toEqual({
             claimed: 1,
             published: 1,
+            loggedLocally: 0,
             retried: 0,
             quarantined: 0,
             leaseLost: 0,
@@ -65,6 +68,7 @@ describe('outbox relay', () => {
         await expect(service.runOnce()).resolves.toEqual({
             claimed: 1,
             published: 0,
+            loggedLocally: 0,
             retried: 1,
             quarantined: 0,
             leaseLost: 0,
@@ -75,7 +79,7 @@ describe('outbox relay', () => {
             nowMs: 1_010,
             nextAttemptAtMs: 1_085,
             quarantine: false,
-            safeErrorCode: 'jetstream-publish-failed',
+            safeErrorCode: 'outbox-publish-failed',
         });
     });
 
@@ -98,11 +102,33 @@ describe('outbox relay', () => {
     it('reports lease loss if another worker fenced the event while publishing', async () => {
         const service = createRelay({
             events: [leasedEvent('event-1')],
-            publisher: { publish: async () => undefined },
+            publisher: { publish: async () => ({ durability: 'durable' }) },
             markPublished: () => false,
         });
 
         await expect(service.runOnce()).resolves.toMatchObject({ published: 0, leaseLost: 1 });
+    });
+
+    it('logs locally without marking the outbox event durably published', async () => {
+        let markedPublished = false;
+        const service = createRelay({
+            events: [leasedEvent('event-local')],
+            publisher: { publish: async () => ({ durability: 'local-only' }) },
+            markPublished: () => {
+                markedPublished = true;
+                return true;
+            },
+        });
+
+        await expect(service.runOnce()).resolves.toEqual({
+            claimed: 1,
+            published: 0,
+            loggedLocally: 1,
+            retried: 0,
+            quarantined: 0,
+            leaseLost: 0,
+        });
+        expect(markedPublished).toBe(false);
     });
 
     it('rejects invalid retry timing instead of silently scheduling unbounded work', () => {
@@ -118,7 +144,7 @@ describe('outbox relay', () => {
 
 interface RelayOverrides {
     readonly events: readonly LeasedOutboxEvent[];
-    readonly publisher?: { publish: (event: Pick<LeasedOutboxEvent, 'eventId' | 'schemaVersion' | 'payloadJson'>) => Promise<void> };
+    readonly publisher?: Pick<OutboxPublisherPort, 'publish'>;
     readonly markPublished?: (eventId: string, leaseOwner: string, publishedAtMs: number) => boolean;
     readonly recordFailure?: (update: OutboxFailureUpdate) => boolean;
     readonly options?: typeof options;
@@ -142,7 +168,7 @@ const createRelay = (overrides: RelayOverrides): OutboxRelayService => {
             markPublished: overrides.markPublished ?? (() => true),
             recordFailure: overrides.recordFailure ?? (() => true),
         },
-        overrides.publisher ?? { publish: async () => undefined },
+        overrides.publisher ?? { publish: async () => ({ durability: 'durable' }) },
         clock,
         { next: () => 'lease-1' },
         overrides.options ?? options,

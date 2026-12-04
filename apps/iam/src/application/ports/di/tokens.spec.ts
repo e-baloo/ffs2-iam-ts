@@ -23,6 +23,7 @@ describe('shared technical DI token declarations', () => {
         expect(Symbol.keyFor(IAM_DI_TOKENS.SQLITE_RUNTIME)).toBe('iam:sqlite-runtime');
         expect(Symbol.keyFor(IAM_DI_TOKENS.OUTBOX_DELIVERY)).toBe('iam:outbox-delivery');
         expect(Symbol.keyFor(IAM_DI_TOKENS.OUTBOX_METRICS)).toBe('iam:outbox-metrics');
+        expect(Symbol.keyFor(IAM_DI_TOKENS.OUTBOX_PUBLISHER)).toBe('iam:outbox-publisher');
         expect(Symbol.keyFor(IAM_DI_TOKENS.CUSTOMER_CONFIG)).toBe('iam:customer-config');
         expect(Symbol.keyFor(IAM_DI_TOKENS.AUDIT_WRITE_METRICS)).toBe('iam:audit-write-metrics');
         expect(Symbol.keyFor(IAM_DI_TOKENS.AUDIT_RETENTION_MAINTENANCE)).toBe('iam:audit-retention-maintenance');
