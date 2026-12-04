@@ -1,0 +1,155 @@
+/*
+ * Copyright (c) 2026 FFS2 IP SAS. All rights reserved.
+ * Proprietary and confidential.
+ * Licensed under the FFS2 Commercial License.
+ *
+ * Use, reproduction, modification, distribution, or disclosure of this
+ * source code, in whole or in part, is prohibited except under a valid
+ * written commercial agreement with FFS2 IP SAS.
+ *
+ * See LICENSE.md for the full license terms.
+ */
+
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { SqliteAuditOutboxAdapter } from '../../adapters/outbound/sqlite/SqliteAuditOutboxAdapter';
+import { IAM_SQLITE_MIGRATIONS } from '../../adapters/outbound/sqlite/SqliteMigrations';
+import { SqliteMigrationRunner } from '../../adapters/outbound/sqlite/SqliteMigrationRunner';
+import { SqliteUnitOfWorkAdapter } from '../../adapters/outbound/sqlite/SqliteUnitOfWorkAdapter';
+import type { IamTransactionPort } from '../ports/IamTransactionPort';
+import { executeAuditedCommand, IamCommandDenied } from './executeAuditedCommand';
+
+interface TestTransaction extends IamTransactionPort {
+    readonly insertBusinessRecord: (id: string) => void;
+}
+
+const event = (eventId: string, action: string, reasonCode: string) => ({
+    eventId,
+    schemaVersion: 1,
+    occurredAtMs: 1_000,
+    action,
+    reasonCode,
+    origin: 'test',
+});
+
+describe('executeAuditedCommand', () => {
+    it('commits business state and success audit/outbox in the same transaction', () => {
+        withUnitOfWork(unitOfWork => {
+            const result = executeAuditedCommand(unitOfWork, transaction => {
+                transaction.insertBusinessRecord('created-1');
+                return {
+                    value: 'created-1',
+                    auditEvent: event('event-success-1', 'user.created', 'provisioned'),
+                };
+            });
+
+            expect(result).toEqual({ status: 'completed', value: 'created-1' });
+            expect(readCounts(unitOfWork.connectionForInfrastructure)).toEqual({
+                business: 1,
+                audit: 1,
+                outbox: 1,
+            });
+        });
+    });
+
+    it('rolls back a denied command before durably recording its denial', () => {
+        withUnitOfWork(unitOfWork => {
+            const result = executeAuditedCommand(unitOfWork, transaction => {
+                transaction.insertBusinessRecord('must-rollback');
+                throw new IamCommandDenied(
+                    'membership-inactive',
+                    event('event-denial-1', 'membership.provision', 'membership-inactive')
+                );
+            });
+
+            expect(result).toEqual({
+                status: 'denied',
+                reasonCode: 'membership-inactive',
+                auditPersisted: true,
+            });
+            expect(readCounts(unitOfWork.connectionForInfrastructure)).toEqual({
+                business: 0,
+                audit: 1,
+                outbox: 1,
+            });
+        });
+    });
+
+    it('never converts an infrastructure exception into a business denial', () => {
+        withUnitOfWork(unitOfWork => {
+            expect(() =>
+                executeAuditedCommand(unitOfWork, transaction => {
+                    transaction.insertBusinessRecord('infrastructure-error');
+                    throw new Error('disk unavailable');
+                })
+            ).toThrow('disk unavailable');
+            expect(readCounts(unitOfWork.connectionForInfrastructure)).toEqual({
+                business: 0,
+                audit: 0,
+                outbox: 0,
+            });
+        });
+    });
+
+    it('keeps the denial when audit persistence fails after rollback', () => {
+        withUnitOfWork(unitOfWork => {
+            unitOfWork.runInTransaction(transaction =>
+                transaction.auditOutbox.append(event('duplicate-event', 'test.event', 'seed'))
+            );
+
+            const result = executeAuditedCommand(unitOfWork, transaction => {
+                transaction.insertBusinessRecord('must-rollback');
+                throw new IamCommandDenied(
+                    'forbidden',
+                    event('duplicate-event', 'command.denied', 'forbidden')
+                );
+            });
+
+            expect(result).toEqual({ status: 'denied', reasonCode: 'forbidden', auditPersisted: false });
+            expect(readCounts(unitOfWork.connectionForInfrastructure)).toEqual({
+                business: 0,
+                audit: 1,
+                outbox: 1,
+            });
+        });
+    });
+});
+
+const withUnitOfWork = (run: (unitOfWork: SqliteUnitOfWorkAdapter<TestTransaction>) => void): void => {
+    const directory = mkdtempSync(join(tmpdir(), 'ffs2-iam-audited-command-'));
+    const filename = join(directory, 'iam.sqlite');
+    const bootstrap = new SqliteUnitOfWorkAdapter(filename, () => undefined);
+
+    try {
+        new SqliteMigrationRunner(bootstrap.connectionForInfrastructure, IAM_SQLITE_MIGRATIONS).migrate();
+        bootstrap.connectionForInfrastructure.exec(
+            'CREATE TABLE command_test_records (id TEXT PRIMARY KEY NOT NULL) STRICT;'
+        );
+    } finally {
+        bootstrap.close();
+    }
+
+    const unitOfWork = new SqliteUnitOfWorkAdapter<TestTransaction>(filename, connection => ({
+        auditOutbox: new SqliteAuditOutboxAdapter(connection),
+        insertBusinessRecord: id => {
+            connection.prepare('INSERT INTO command_test_records (id) VALUES (?)').run(id);
+        },
+    }));
+
+    try {
+        run(unitOfWork);
+    } finally {
+        unitOfWork.close();
+        rmSync(directory, { recursive: true, force: true });
+    }
+};
+
+const readCounts = (connection: SqliteUnitOfWorkAdapter<TestTransaction>['connectionForInfrastructure']) =>
+    connection.prepare(`
+        SELECT
+            (SELECT count(*) FROM command_test_records) AS business,
+            (SELECT count(*) FROM audit_events) AS audit,
+            (SELECT count(*) FROM outbox_events) AS outbox
+    `).get() as { readonly business: number; readonly audit: number; readonly outbox: number };
