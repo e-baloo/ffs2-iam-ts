@@ -17,6 +17,7 @@ import type {
     OutboxDeliveryPort,
     OutboxFailureUpdate,
 } from '../../../application/ports/OutboxDeliveryPort';
+import type { OutboxDeliveryMetricsSnapshot, OutboxMetricsPort } from '../../../application/ports/OutboxMetricsPort';
 
 interface OutboxRow {
     readonly event_id: string;
@@ -25,8 +26,18 @@ interface OutboxRow {
     readonly retry_count: number;
 }
 
+interface OutboxMetricsRow {
+    readonly pending_count: number;
+    readonly pending_payload_bytes: number;
+    readonly oldest_pending_created_at_ms: number | null;
+    readonly retry_attempts: number;
+    readonly quarantined_count: number;
+    readonly published_count: number;
+    readonly average_publication_lag_ms: number | null;
+}
+
 /** Claims and finalizes outbox rows in short SQLite transactions with lease-owner fencing. */
-export class SqliteOutboxDeliveryAdapter implements OutboxDeliveryPort {
+export class SqliteOutboxDeliveryAdapter implements OutboxDeliveryPort, OutboxMetricsPort {
     constructor(private readonly connection: Database.Database) {}
 
     claimBatch(request: OutboxClaimRequest): readonly LeasedOutboxEvent[] {
@@ -125,6 +136,47 @@ export class SqliteOutboxDeliveryAdapter implements OutboxDeliveryPort {
             );
 
         return result.changes === 1;
+    }
+
+    readMetrics(nowMs: number): OutboxDeliveryMetricsSnapshot {
+        if (!Number.isSafeInteger(nowMs) || nowMs < 0) {
+            throw new TypeError('Outbox metrics reference time is invalid.');
+        }
+
+        const row = this.connection
+            .prepare(`
+                SELECT
+                    COALESCE(SUM(CASE WHEN state IN ('pending', 'leased') THEN 1 ELSE 0 END), 0)
+                        AS pending_count,
+                    COALESCE(SUM(CASE WHEN state IN ('pending', 'leased')
+                        THEN length(CAST(payload_json AS BLOB)) ELSE 0 END), 0)
+                        AS pending_payload_bytes,
+                    MIN(CASE WHEN state IN ('pending', 'leased') THEN created_at_ms END)
+                        AS oldest_pending_created_at_ms,
+                    COALESCE(SUM(retry_count), 0) AS retry_attempts,
+                    COALESCE(SUM(CASE WHEN state = 'quarantined' THEN 1 ELSE 0 END), 0)
+                        AS quarantined_count,
+                    COALESCE(SUM(CASE WHEN state = 'published' THEN 1 ELSE 0 END), 0)
+                        AS published_count,
+                    AVG(CASE WHEN state = 'published' THEN published_at_ms - created_at_ms END)
+                        AS average_publication_lag_ms
+                FROM outbox_events
+            `)
+            .get() as OutboxMetricsRow;
+        const oldestPendingAgeMs =
+            row.oldest_pending_created_at_ms === null
+                ? 0
+                : Math.max(0, nowMs - row.oldest_pending_created_at_ms);
+
+        return Object.freeze({
+            pendingCount: row.pending_count,
+            pendingPayloadBytes: row.pending_payload_bytes,
+            oldestPendingAgeMs,
+            retryAttempts: row.retry_attempts,
+            quarantinedCount: row.quarantined_count,
+            publishedCount: row.published_count,
+            averagePublicationLagMs: row.average_publication_lag_ms ?? 0,
+        });
     }
 }
 

@@ -193,6 +193,13 @@ describe('SQLite application runtime and core schema', () => {
                 expect(counts).toEqual({ audit_count: 1, outbox_count: 1 });
                 expect(JSON.parse(payload.payload_json)).toEqual(event);
                 expect(payload.payload_json).not.toContain('access_token');
+                expect(runtime.auditWriteMetrics.snapshot()).toMatchObject({
+                    writesSucceeded: 1,
+                    writesFailed: 1,
+                    consecutiveFailures: 0,
+                    degraded: false,
+                    latencyCount: 2,
+                });
             } finally {
                 reader.close();
             }
@@ -237,6 +244,51 @@ describe('SQLite application runtime and core schema', () => {
             } finally {
                 reader.close();
             }
+        } finally {
+            runtime.onApplicationShutdown();
+            rmSync(directory, { recursive: true, force: true });
+        }
+    });
+
+    it('tracks committed audit transactions and exposes the current consecutive-failure state', () => {
+        const directory = mkdtempSync(join(tmpdir(), 'ffs2-iam-audit-write-metrics-'));
+        const filename = join(directory, 'iam.sqlite');
+        const runtime = new SqliteApplicationRuntime(filename);
+        const event = {
+            eventId: 'event-metrics-1',
+            schemaVersion: 1,
+            occurredAtMs: 1_000,
+            action: 'user.created',
+            reasonCode: 'provisioned',
+            origin: 'test',
+        };
+
+        try {
+            expect(() =>
+                runtime.runInTransaction(transaction => {
+                    transaction.auditOutbox.append(event);
+                    throw new Error('command rolled back');
+                })
+            ).toThrow('command rolled back');
+            expect(runtime.auditWriteMetrics.snapshot()).toMatchObject({
+                writesSucceeded: 0,
+                writesFailed: 1,
+                consecutiveFailures: 1,
+                degraded: true,
+                latencyCount: 1,
+            });
+
+            runtime.runInTransaction(transaction =>
+                transaction.auditOutbox.append({ ...event, eventId: 'event-metrics-2' })
+            );
+
+            expect(runtime.auditWriteMetrics.snapshot()).toMatchObject({
+                writesSucceeded: 1,
+                writesFailed: 1,
+                consecutiveFailures: 0,
+                degraded: false,
+                latencyCount: 2,
+            });
         } finally {
             runtime.onApplicationShutdown();
             rmSync(directory, { recursive: true, force: true });

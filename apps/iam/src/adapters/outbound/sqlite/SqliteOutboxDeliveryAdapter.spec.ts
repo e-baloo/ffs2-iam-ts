@@ -168,6 +168,37 @@ describe('SQLite outbox delivery adapter', () => {
             rmSync(directory, { recursive: true, force: true });
         }
     });
+
+    it('reports payload-free pending, retry, quarantine and publication metrics', () => {
+        withRuntime(runtime => {
+            append(runtime, 'event-published-metrics', 100);
+            runtime.claimBatch({ nowMs: 100, leaseExpiresAtMs: 200, leaseOwner: 'worker-a', limit: 1 });
+            expect(runtime.markPublished('event-published-metrics', 'worker-a', 110)).toBe(true);
+
+            append(runtime, 'event-pending-metrics', 200);
+            append(runtime, 'event-quarantined-metrics', 250);
+            runtime.claimBatch({ nowMs: 250, leaseExpiresAtMs: 300, leaseOwner: 'worker-b', limit: 10 });
+            runtime.recordFailure({
+                eventId: 'event-quarantined-metrics',
+                leaseOwner: 'worker-b',
+                nowMs: 260,
+                nextAttemptAtMs: 260,
+                quarantine: true,
+                safeErrorCode: 'payload-rejected',
+            });
+
+            expect(runtime.readMetrics(500)).toEqual({
+                pendingCount: 1,
+                pendingPayloadBytes: expect.any(Number),
+                oldestPendingAgeMs: 300,
+                retryAttempts: 1,
+                quarantinedCount: 1,
+                publishedCount: 1,
+                averagePublicationLagMs: 10,
+            });
+            expect(runtime.readMetrics(500).pendingPayloadBytes).toBeGreaterThan(0);
+        });
+    });
 });
 
 const withRuntime = (run: (runtime: SqliteApplicationRuntime, filename: string) => void): void => {

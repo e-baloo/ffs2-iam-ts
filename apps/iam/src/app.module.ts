@@ -12,6 +12,9 @@
 
 import { Module } from '@nestjs/common';
 import { Iso8601DurationParserAdapter } from './adapters/outbound/durations/Iso8601DurationParserAdapter';
+import { SystemClockAdapter } from './adapters/outbound/clock/SystemClockAdapter';
+import { DefaultConfigAdapter } from './adapters/outbound/config/DefaultConfigAdapter';
+import { InMemoryAuditWriteMetricsAdapter } from './adapters/outbound/metrics/InMemoryAuditWriteMetricsAdapter';
 import { SqliteApplicationRuntime } from './adapters/outbound/sqlite/SqliteApplicationRuntime';
 import { COMMON_DI_TOKENS, IAM_DI_TOKENS } from './application/ports/di/tokens';
 import { HealthController } from './health/HealthController';
@@ -35,14 +38,19 @@ const readSqliteDatabasePath = (): string => {
 @Module({
     controllers: [HealthController],
     providers: [
+        { provide: COMMON_DI_TOKENS.CLOCK, useClass: SystemClockAdapter },
         { provide: COMMON_DI_TOKENS.DURATION_PARSER, useClass: Iso8601DurationParserAdapter },
+        { provide: IAM_DI_TOKENS.CUSTOMER_CONFIG, useClass: DefaultConfigAdapter },
+        { provide: IAM_DI_TOKENS.AUDIT_WRITE_METRICS, useClass: InMemoryAuditWriteMetricsAdapter },
         { provide: IAM_DI_TOKENS.SQLITE_DATABASE_PATH, useFactory: readSqliteDatabasePath },
         {
             provide: IAM_DI_TOKENS.SQLITE_RUNTIME,
-            inject: [IAM_DI_TOKENS.SQLITE_DATABASE_PATH],
-            useFactory: (filename: string): SqliteApplicationRuntime => new SqliteApplicationRuntime(filename),
+            inject: [IAM_DI_TOKENS.SQLITE_DATABASE_PATH, IAM_DI_TOKENS.AUDIT_WRITE_METRICS],
+            useFactory: (filename: string, metrics: InMemoryAuditWriteMetricsAdapter): SqliteApplicationRuntime =>
+                new SqliteApplicationRuntime(filename, metrics),
         },
         { provide: IAM_DI_TOKENS.OUTBOX_DELIVERY, useExisting: IAM_DI_TOKENS.SQLITE_RUNTIME },
+        { provide: IAM_DI_TOKENS.OUTBOX_METRICS, useExisting: IAM_DI_TOKENS.SQLITE_RUNTIME },
     ],
 })
 export class AppModule {}

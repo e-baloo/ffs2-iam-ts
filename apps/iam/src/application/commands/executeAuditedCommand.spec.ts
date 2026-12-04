@@ -116,6 +116,43 @@ describe('executeAuditedCommand', () => {
             });
         });
     });
+
+    it('blocks successful state changes and preserves denials during a simulated audit-store outage', () => {
+        withUnitOfWork(unitOfWork => {
+            unitOfWork.connectionForInfrastructure.exec(`
+                CREATE TRIGGER reject_audit_writes
+                BEFORE INSERT ON audit_events
+                BEGIN
+                    SELECT RAISE(FAIL, 'audit store unavailable');
+                END;
+            `);
+
+            expect(() =>
+                executeAuditedCommand(unitOfWork, transaction => {
+                    transaction.insertBusinessRecord('must-not-commit');
+                    return {
+                        value: 'must-not-commit',
+                        auditEvent: event('event-outage-success', 'user.created', 'provisioned'),
+                    };
+                })
+            ).toThrow('audit store unavailable');
+
+            const denied = executeAuditedCommand(unitOfWork, transaction => {
+                transaction.insertBusinessRecord('denied-and-rolled-back');
+                throw new IamCommandDenied(
+                    'forbidden',
+                    event('event-outage-denial', 'user.provision', 'forbidden')
+                );
+            });
+
+            expect(denied).toEqual({ status: 'denied', reasonCode: 'forbidden', auditPersisted: false });
+            expect(readCounts(unitOfWork.connectionForInfrastructure)).toEqual({
+                business: 0,
+                audit: 0,
+                outbox: 0,
+            });
+        });
+    });
 });
 
 const withUnitOfWork = (run: (unitOfWork: SqliteUnitOfWorkAdapter<TestTransaction>) => void): void => {

@@ -22,5 +22,8 @@ describe('shared technical DI token declarations', () => {
         expect(Symbol.keyFor(IAM_DI_TOKENS.SQLITE_DATABASE_PATH)).toBe('iam:sqlite-database-path');
         expect(Symbol.keyFor(IAM_DI_TOKENS.SQLITE_RUNTIME)).toBe('iam:sqlite-runtime');
         expect(Symbol.keyFor(IAM_DI_TOKENS.OUTBOX_DELIVERY)).toBe('iam:outbox-delivery');
+        expect(Symbol.keyFor(IAM_DI_TOKENS.OUTBOX_METRICS)).toBe('iam:outbox-metrics');
+        expect(Symbol.keyFor(IAM_DI_TOKENS.CUSTOMER_CONFIG)).toBe('iam:customer-config');
+        expect(Symbol.keyFor(IAM_DI_TOKENS.AUDIT_WRITE_METRICS)).toBe('iam:audit-write-metrics');
     });
 });

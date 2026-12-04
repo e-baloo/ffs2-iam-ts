@@ -12,9 +12,12 @@
 
 import { createDiToken } from '../../../types/DiToken';
 import type { ClockPort } from '../ClockPort';
+import type { AuditWriteMetricsPort } from '../AuditWriteMetricsPort';
+import type { CustomerConfigPort } from '../CustomerConfigPort';
 import type { DurationParserPort } from '../DurationParserPort';
 import type { IamUnitOfWorkPort } from '../IamTransactionPort';
 import type { OutboxDeliveryPort } from '../OutboxDeliveryPort';
+import type { OutboxMetricsPort } from '../OutboxMetricsPort';
 
 /** Sole owner of shared technical token declarations in this application composition. */
 export const COMMON_DI_TOKENS = Object.freeze({
@@ -27,4 +30,7 @@ export const IAM_DI_TOKENS = Object.freeze({
     SQLITE_DATABASE_PATH: createDiToken<string>({ bc: 'iam', binding: 'sqlite-database-path' }),
     SQLITE_RUNTIME: createDiToken<IamUnitOfWorkPort>({ bc: 'iam', binding: 'sqlite-runtime' }),
     OUTBOX_DELIVERY: createDiToken<OutboxDeliveryPort>({ bc: 'iam', binding: 'outbox-delivery' }),
+    OUTBOX_METRICS: createDiToken<OutboxMetricsPort>({ bc: 'iam', binding: 'outbox-metrics' }),
+    CUSTOMER_CONFIG: createDiToken<CustomerConfigPort>({ bc: 'iam', binding: 'customer-config' }),
+    AUDIT_WRITE_METRICS: createDiToken<AuditWriteMetricsPort>({ bc: 'iam', binding: 'audit-write-metrics' }),
 });

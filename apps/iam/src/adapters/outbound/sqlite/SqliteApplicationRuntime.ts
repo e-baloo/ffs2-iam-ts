@@ -24,13 +24,20 @@ import type {
     OutboxFailureUpdate,
     LeasedOutboxEvent,
 } from '../../../application/ports/OutboxDeliveryPort';
+import type { OutboxDeliveryMetricsSnapshot, OutboxMetricsPort } from '../../../application/ports/OutboxMetricsPort';
+import { InMemoryAuditWriteMetricsAdapter } from '../metrics/InMemoryAuditWriteMetricsAdapter';
+import type { AuditWriteMetricsPort } from '../../../application/ports/AuditWriteMetricsPort';
+import { performance } from 'node:perf_hooks';
+import type { AuditEvent } from '../../../application/ports/AuditOutboxPort';
 
 /** Owns the process SQLite connection and refuses startup unless bundled migrations succeed. */
-export class SqliteApplicationRuntime implements IamUnitOfWorkPort, OutboxDeliveryPort {
+export class SqliteApplicationRuntime implements IamUnitOfWorkPort, OutboxDeliveryPort, OutboxMetricsPort {
     private readonly unitOfWork: SqliteUnitOfWorkAdapter<IamTransactionPort>;
     private readonly outboxDelivery: SqliteOutboxDeliveryAdapter;
+    readonly auditWriteMetrics: AuditWriteMetricsPort;
 
-    constructor(filename: string) {
+    constructor(filename: string, auditWriteMetrics: AuditWriteMetricsPort = new InMemoryAuditWriteMetricsAdapter()) {
+        this.auditWriteMetrics = auditWriteMetrics;
         const unitOfWork = new SqliteUnitOfWorkAdapter(filename, connection =>
             Object.freeze({
                 auditOutbox: new SqliteAuditOutboxAdapter(connection),
@@ -55,7 +62,36 @@ export class SqliteApplicationRuntime implements IamUnitOfWorkPort, OutboxDelive
     runInTransaction<T>(
         operation: (transaction: IamTransactionPort) => SynchronousTransactionResult<T>
     ): T {
-        return this.unitOfWork.runInTransaction(operation);
+        const startedAt = performance.now();
+        let auditAppendAttempted = false;
+
+        try {
+            const result = this.unitOfWork.runInTransaction(transaction =>
+                operation(
+                    Object.freeze({
+                        ...transaction,
+                        auditOutbox: Object.freeze({
+                            append: (event: AuditEvent): void => {
+                                auditAppendAttempted = true;
+                                transaction.auditOutbox.append(event);
+                            },
+                        }),
+                    })
+                )
+            );
+
+            if (auditAppendAttempted) {
+                this.recordAuditTransaction(performance.now() - startedAt, true);
+            }
+
+            return result;
+        } catch (error) {
+            if (auditAppendAttempted) {
+                this.recordAuditTransaction(performance.now() - startedAt, false);
+            }
+
+            throw error;
+        }
     }
 
     claimBatch(request: OutboxClaimRequest): readonly LeasedOutboxEvent[] {
@@ -70,8 +106,20 @@ export class SqliteApplicationRuntime implements IamUnitOfWorkPort, OutboxDelive
         return this.outboxDelivery.recordFailure(update);
     }
 
+    readMetrics(nowMs: number): OutboxDeliveryMetricsSnapshot {
+        return this.outboxDelivery.readMetrics(nowMs);
+    }
+
     /** NestJS invokes this after application shutdown; repeated calls are safe. */
     onApplicationShutdown(): void {
         this.unitOfWork.close();
+    }
+
+    private recordAuditTransaction(durationMs: number, committed: boolean): void {
+        try {
+            this.auditWriteMetrics.recordWrite(durationMs, committed);
+        } catch {
+            // Operational telemetry must not alter committed transaction outcomes.
+        }
     }
 }
