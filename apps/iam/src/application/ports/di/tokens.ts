@@ -13,6 +13,8 @@
 import { createDiToken } from '../../../types/DiToken';
 import type { ClockPort } from '../ClockPort';
 import type { AuditWriteMetricsPort } from '../AuditWriteMetricsPort';
+import type { AuditRetentionMaintenancePort } from '../AuditRetentionMaintenancePort';
+import type { AuditRetentionCleanupService } from '../../maintenance/AuditRetentionCleanupService';
 import type { CustomerConfigPort } from '../CustomerConfigPort';
 import type { DurationParserPort } from '../DurationParserPort';
 import type { IamUnitOfWorkPort } from '../IamTransactionPort';
@@ -33,4 +35,12 @@ export const IAM_DI_TOKENS = Object.freeze({
     OUTBOX_METRICS: createDiToken<OutboxMetricsPort>({ bc: 'iam', binding: 'outbox-metrics' }),
     CUSTOMER_CONFIG: createDiToken<CustomerConfigPort>({ bc: 'iam', binding: 'customer-config' }),
     AUDIT_WRITE_METRICS: createDiToken<AuditWriteMetricsPort>({ bc: 'iam', binding: 'audit-write-metrics' }),
+    AUDIT_RETENTION_MAINTENANCE: createDiToken<AuditRetentionMaintenancePort>({
+        bc: 'iam',
+        binding: 'audit-retention-maintenance',
+    }),
+    AUDIT_RETENTION_CLEANUP: createDiToken<AuditRetentionCleanupService>({
+        bc: 'iam',
+        binding: 'audit-retention-cleanup',
+    }),
 });

@@ -18,6 +18,12 @@ import { InMemoryAuditWriteMetricsAdapter } from './adapters/outbound/metrics/In
 import { SqliteApplicationRuntime } from './adapters/outbound/sqlite/SqliteApplicationRuntime';
 import { COMMON_DI_TOKENS, IAM_DI_TOKENS } from './application/ports/di/tokens';
 import { HealthController } from './health/HealthController';
+import { AuditRetentionCleanupService } from './application/maintenance/AuditRetentionCleanupService';
+import type { AuditRetentionMaintenancePort } from './application/ports/AuditRetentionMaintenancePort';
+import type { AuditWriteMetricsPort } from './application/ports/AuditWriteMetricsPort';
+import type { ClockPort } from './application/ports/ClockPort';
+import type { CustomerConfigPort } from './application/ports/CustomerConfigPort';
+import type { DurationParserPort } from './application/ports/DurationParserPort';
 
 const DEFAULT_SQLITE_DATABASE_PATH = '/var/lib/iam/iam.sqlite';
 
@@ -46,11 +52,28 @@ const readSqliteDatabasePath = (): string => {
         {
             provide: IAM_DI_TOKENS.SQLITE_RUNTIME,
             inject: [IAM_DI_TOKENS.SQLITE_DATABASE_PATH, IAM_DI_TOKENS.AUDIT_WRITE_METRICS],
-            useFactory: (filename: string, metrics: InMemoryAuditWriteMetricsAdapter): SqliteApplicationRuntime =>
+            useFactory: (filename: string, metrics: AuditWriteMetricsPort): SqliteApplicationRuntime =>
                 new SqliteApplicationRuntime(filename, metrics),
         },
         { provide: IAM_DI_TOKENS.OUTBOX_DELIVERY, useExisting: IAM_DI_TOKENS.SQLITE_RUNTIME },
         { provide: IAM_DI_TOKENS.OUTBOX_METRICS, useExisting: IAM_DI_TOKENS.SQLITE_RUNTIME },
+        { provide: IAM_DI_TOKENS.AUDIT_RETENTION_MAINTENANCE, useExisting: IAM_DI_TOKENS.SQLITE_RUNTIME },
+        {
+            provide: IAM_DI_TOKENS.AUDIT_RETENTION_CLEANUP,
+            inject: [
+                IAM_DI_TOKENS.CUSTOMER_CONFIG,
+                COMMON_DI_TOKENS.DURATION_PARSER,
+                IAM_DI_TOKENS.AUDIT_RETENTION_MAINTENANCE,
+                COMMON_DI_TOKENS.CLOCK,
+            ],
+            useFactory: (
+                config: CustomerConfigPort,
+                durationParser: DurationParserPort,
+                maintenance: AuditRetentionMaintenancePort,
+                clock: ClockPort
+            ): AuditRetentionCleanupService =>
+                new AuditRetentionCleanupService(config, durationParser, maintenance, clock),
+        },
     ],
 })
 export class AppModule {}

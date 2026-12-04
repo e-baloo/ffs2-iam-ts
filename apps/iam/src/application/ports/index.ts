@@ -11,6 +11,7 @@
  */
 
 export * from './AuditOutboxPort';
+export * from './AuditRetentionMaintenancePort';
 export * from './AuditWriteMetricsPort';
 export * from './ClockPort';
 export * from './CustomerConfigPort';

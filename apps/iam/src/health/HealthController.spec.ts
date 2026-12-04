@@ -91,6 +91,19 @@ describe('IAM HTTP bootstrap', () => {
         }
     });
 
+    it('binds the global audit cleanup service to its config, clock and SQLite maintenance ports', async () => {
+        const { testingModule, cleanup } = await createTestingModule();
+
+        try {
+            const result = await testingModule.get(IAM_DI_TOKENS.AUDIT_RETENTION_CLEANUP).runOnce();
+
+            expect(result).toEqual({ scanned: 0, eligible: 0, deleted: 0 });
+        } finally {
+            await testingModule.close();
+            cleanup();
+        }
+    });
+
     it('emits NestJS constructor type metadata in the Vitest transform', () => {
         expect(Reflect.getMetadata('design:paramtypes', MetadataConsumer)).toEqual([MetadataDependency]);
     });

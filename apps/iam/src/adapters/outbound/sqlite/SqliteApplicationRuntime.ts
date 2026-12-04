@@ -29,11 +29,19 @@ import { InMemoryAuditWriteMetricsAdapter } from '../metrics/InMemoryAuditWriteM
 import type { AuditWriteMetricsPort } from '../../../application/ports/AuditWriteMetricsPort';
 import { performance } from 'node:perf_hooks';
 import type { AuditEvent } from '../../../application/ports/AuditOutboxPort';
+import { SqliteAuditRetentionMaintenanceAdapter } from './SqliteAuditRetentionMaintenanceAdapter';
+import type {
+    AuditRetentionMaintenancePort,
+    PublishedAuditCandidate,
+} from '../../../application/ports/AuditRetentionMaintenancePort';
 
 /** Owns the process SQLite connection and refuses startup unless bundled migrations succeed. */
-export class SqliteApplicationRuntime implements IamUnitOfWorkPort, OutboxDeliveryPort, OutboxMetricsPort {
+export class SqliteApplicationRuntime
+    implements IamUnitOfWorkPort, OutboxDeliveryPort, OutboxMetricsPort, AuditRetentionMaintenancePort
+{
     private readonly unitOfWork: SqliteUnitOfWorkAdapter<IamTransactionPort>;
     private readonly outboxDelivery: SqliteOutboxDeliveryAdapter;
+    private readonly auditRetention: SqliteAuditRetentionMaintenanceAdapter;
     readonly auditWriteMetrics: AuditWriteMetricsPort;
 
     constructor(filename: string, auditWriteMetrics: AuditWriteMetricsPort = new InMemoryAuditWriteMetricsAdapter()) {
@@ -57,6 +65,7 @@ export class SqliteApplicationRuntime implements IamUnitOfWorkPort, OutboxDelive
 
         this.unitOfWork = unitOfWork;
         this.outboxDelivery = new SqliteOutboxDeliveryAdapter(unitOfWork.connectionForInfrastructure);
+        this.auditRetention = new SqliteAuditRetentionMaintenanceAdapter(unitOfWork.connectionForInfrastructure);
     }
 
     runInTransaction<T>(
@@ -108,6 +117,14 @@ export class SqliteApplicationRuntime implements IamUnitOfWorkPort, OutboxDelive
 
     readMetrics(nowMs: number): OutboxDeliveryMetricsSnapshot {
         return this.outboxDelivery.readMetrics(nowMs);
+    }
+
+    listPublishedCandidates(notAfterMs: number, limit: number): readonly PublishedAuditCandidate[] {
+        return this.auditRetention.listPublishedCandidates(notAfterMs, limit);
+    }
+
+    deletePublishedEvidence(eventIds: readonly string[]): number {
+        return this.auditRetention.deletePublishedEvidence(eventIds);
     }
 
     /** NestJS invokes this after application shutdown; repeated calls are safe. */

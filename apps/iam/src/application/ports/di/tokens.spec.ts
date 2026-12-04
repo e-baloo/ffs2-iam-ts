@@ -25,5 +25,7 @@ describe('shared technical DI token declarations', () => {
         expect(Symbol.keyFor(IAM_DI_TOKENS.OUTBOX_METRICS)).toBe('iam:outbox-metrics');
         expect(Symbol.keyFor(IAM_DI_TOKENS.CUSTOMER_CONFIG)).toBe('iam:customer-config');
         expect(Symbol.keyFor(IAM_DI_TOKENS.AUDIT_WRITE_METRICS)).toBe('iam:audit-write-metrics');
+        expect(Symbol.keyFor(IAM_DI_TOKENS.AUDIT_RETENTION_MAINTENANCE)).toBe('iam:audit-retention-maintenance');
+        expect(Symbol.keyFor(IAM_DI_TOKENS.AUDIT_RETENTION_CLEANUP)).toBe('iam:audit-retention-cleanup');
     });
 });

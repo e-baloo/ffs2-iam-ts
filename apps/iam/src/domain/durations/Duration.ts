@@ -179,6 +179,32 @@ export const addDuration = (
     return parseUnixTimestampSeconds(Number(result));
 };
 
+/** Compares elapsed age using the same sequential UTC calendar arithmetic, preserving source milliseconds. */
+export const isDurationElapsed = (
+    occurredAtMs: number,
+    duration: Duration,
+    referenceAtMs: number
+): boolean => {
+    if (
+        !Number.isSafeInteger(occurredAtMs) ||
+        occurredAtMs < 0 ||
+        !Number.isSafeInteger(referenceAtMs) ||
+        referenceAtMs < 0
+    ) {
+        throw new DurationEvaluationError('invalid-reference');
+    }
+
+    if (occurredAtMs > referenceAtMs) {
+        return false;
+    }
+
+    const occurredAtSeconds = parseUnixTimestampSeconds(Math.floor(occurredAtMs / MILLISECONDS_PER_SECOND));
+    const deadlineSeconds = addDuration(occurredAtSeconds, duration);
+    const deadlineAtMs = deadlineSeconds * MILLISECONDS_PER_SECOND + (occurredAtMs % MILLISECONDS_PER_SECOND);
+
+    return deadlineAtMs <= referenceAtMs;
+};
+
 const daysInMonth = (year: number, month: number): number => {
     if (month === 1) {
         const leapYear = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);

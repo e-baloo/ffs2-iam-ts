@@ -15,6 +15,7 @@ import {
     addDuration,
     createDuration,
     DurationEvaluationError,
+    isDurationElapsed,
     parseUnixTimestampSeconds,
     type Duration,
     type DurationComponents,
@@ -85,6 +86,16 @@ describe('UTC duration evaluation', () => {
 
         expect(() => addDuration(maximum, duration({ seconds: 1 }))).toThrow(DurationEvaluationError);
         expect(() => addDuration(minimum, duration({ days: 1 }))).not.toThrow();
+    });
+
+    it('checks elapsed retention at exact millisecond and calendar-month boundaries', () => {
+        const now = Date.parse('2026-03-31T00:00:00.000Z');
+        const februaryEnd = Date.parse('2026-02-28T00:00:00.000Z');
+
+        expect(isDurationElapsed(februaryEnd, duration({ months: 1 }), now)).toBe(true);
+        expect(isDurationElapsed(now - 30 * 86_400_000, duration({ days: 30 }), now)).toBe(true);
+        expect(isDurationElapsed(now - 30 * 86_400_000 + 1, duration({ days: 30 }), now)).toBe(false);
+        expect(isDurationElapsed(now + 1, duration({ days: 1 }), now)).toBe(false);
     });
 
     it('validates calendar-dependent caps against the same supplied reference', () => {
