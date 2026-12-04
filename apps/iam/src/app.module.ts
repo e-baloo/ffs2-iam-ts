@@ -42,6 +42,7 @@ const readSqliteDatabasePath = (): string => {
             inject: [IAM_DI_TOKENS.SQLITE_DATABASE_PATH],
             useFactory: (filename: string): SqliteApplicationRuntime => new SqliteApplicationRuntime(filename),
         },
+        { provide: IAM_DI_TOKENS.OUTBOX_DELIVERY, useExisting: IAM_DI_TOKENS.SQLITE_RUNTIME },
     ],
 })
 export class AppModule {}

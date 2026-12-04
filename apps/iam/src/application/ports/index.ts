@@ -15,4 +15,6 @@ export * from './ClockPort';
 export * from './CustomerConfigPort';
 export * from './DurationParserPort';
 export * from './IamTransactionPort';
+export * from './OutboxDeliveryPort';
+export * from './OutboxPublisherPort';
 export * from './UnitOfWorkPort';
