@@ -1,6 +1,6 @@
 # Implementation status
 
-Date: 2026-12-04.
+Date: 2026-12-05.
 Status: an initial TypeScript development foundation is implemented; **this is not yet a usable IAM service**.
 
 ## Repository state
@@ -9,9 +9,11 @@ The repository now has a pnpm workspace and one TypeScript/NestJS application pa
 
 The default Compose profile starts the IAM health-only process, Caddy HTTPS reverse proxy, and Rauthy `0.38.0` with `LOCAL_TEST=true`. NATS remains in an optional `nats-integration` profile and IAM does not connect to it; local outbox delivery uses the logging fake. Compose validation, container build, prior service startup, health routing, and the NATS health endpoint have been checked. The existing Compose stack was not recreated after the optional profile was added. The stack is development-only; Rauthy login/passkey policy, certificate trust, production secrets, and operational recovery have not been qualified.
 
-Current verification used Node.js `26.12.1` and pnpm `12.15.0`: TypeScript type-check passed, all 166 tests passed, Vite build passed, `docker compose config --quiet` passed, and the Docker image's type-check/test/build steps passed. The locally started Compose stack was smoke-tested; its containers remain running unless explicitly stopped.
+Current verification used Node.js `26.12.1` and pnpm `12.15.0`: TypeScript type-check passed, all 173 tests across 27 files passed, Vite and Docker image builds passed, and `docker compose config --quiet` passed. The locally started Compose stack was smoke-tested; its containers remain running unless explicitly stopped.
 
 ## What is specified, not implemented
+
+- Session/authorization cache integration and qualification remain outstanding. A bounded, version-fenced in-process cache primitive now exists with explicit capacity and configurable maximum age, but no TTL has been qualified, no domain cache key contract is enforced, and it must not be treated as an authorization decision source.
 
 - Authentication/OIDC login, passkey proof qualification, account/session lifecycle, refresh rotation, authorization, scoped RBAC, machine principals, bootstrap, and revocation behavior.
 - The complete production IAM schema/migrations, most transaction-scoped business repositories/use cases, session-deadline persistence, business audit/outbox wiring, scheduled audit cleanup, external metrics/alert export, and a composed NATS background publisher/consumer. The relay core and local fake are not wired to a worker; no real NATS adapter, connection, or stream is present, and the HTTP process still performs no IAM business writes.
@@ -25,7 +27,7 @@ The Rauthy container's successful startup/HTTP redirect is not evidence that OID
 ## Next implementation gates
 
 1. Keep the initial customer-membership provisioner non-HTTP until the caller authentication/operator-RBAC and event-catalog contracts are approved; then extend the application flow without trusting directory data as a membership grant.
-2. Complete remaining Phase 1 account/session/cache foundations and contract-gated audit/outbox operations before declaring phases complete; the real NATS adapter/ACL work waits for the event format, and P2.5 still lacks external metrics/alert export.
+2. Continue Phase 1 by adding account/session persistence and then integrating the cache only after the key, invalidation, and freshness contracts are qualified; complete contract-gated audit/outbox operations before declaring phases complete. The real NATS adapter/ACL work waits for the event format, and P2.5 still lacks external metrics/alert export.
 3. Freeze label Unicode and fake snapshot/revision/recreation semantics before Organization projection; keep the Rauthy proof gate and authentication/session claims blocked until qualified against the selected release.
 4. Continue vertical slices in the [roadmap](07-roadmap.md) order with acceptance tests; do not expose unauthenticated registration or provisioning shortcuts.
 

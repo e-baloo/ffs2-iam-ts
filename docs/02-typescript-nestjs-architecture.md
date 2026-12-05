@@ -178,7 +178,7 @@ The root `mise.toml` provides Node.js `26` and pnpm `12` pins. The workspace loc
 | HTTP / OpenAPI | NestJS HTTP adapter; public OpenAPI and Swagger UI generated from the same Zod-backed contract |
 | gRPC | NestJS microservices with versioned Protobuf and a generated TypeScript client/server integration; qualify per-BC mTLS, certificates, deadlines, cancellation, and method allowlists in an early spike |
 | SQLite / PostgreSQL | Explicit SQL and mappings, versioned engine-specific migrations, no ORM or automatic schema synchronization |
-| In-process cache | Bounded memory cache with explicit TTL, capacity, and version fencing; library selection follows qualification |
+| In-process cache | Bounded memory cache with explicit TTL, capacity, and version fencing; the current standalone primitive uses native `Map`, while production integration and any external-library choice follow qualification |
 | NATS JetStream | Deferred: add a maintained Node.js client, durable acknowledgements, and bounded relay workers after the audit-event schema and subject ACL contract are frozen. The current local fake only logs and never marks events durably published. |
 | OIDC | Maintained OIDC/JOSE libraries; test Rauthy's actual signing algorithms, issuer/audience checks, PKCE, and key rotation |
 | Application JWT | Maintained JOSE library with an explicit algorithm allowlist, strict validation, and key rotation |
