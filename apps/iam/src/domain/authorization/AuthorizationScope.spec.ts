@@ -54,6 +54,39 @@ describe('authorization scope invariants', () => {
         expect(roleCanBeAssignedAtScope(alphaScope, { kind: 'customer', customerId: beta })).toBe(false);
         expect(roleCanBeAssignedAtScope(alphaScope, alphaParisScope)).toBe(false);
     });
+
+    it('compares every pair in the finite platform/customer/composite-tenant scope set without inheritance', () => {
+        const scopes: AuthorizationScope[] = [
+            platformScope,
+            alphaScope,
+            { kind: 'customer', customerId: beta },
+            alphaParisScope,
+            { kind: 'tenant', tenantKey: createTenantKey(alpha, lyon) },
+            { kind: 'tenant', tenantKey: createTenantKey(beta, paris) },
+        ];
+        let comparisons = 0;
+
+        for (const left of scopes) {
+            for (const right of scopes) {
+                const expected =
+                    left.kind === right.kind &&
+                    (left.kind === 'platform' ||
+                        (left.kind === 'customer' &&
+                            right.kind === 'customer' &&
+                            left.customerId === right.customerId) ||
+                        (left.kind === 'tenant' &&
+                            right.kind === 'tenant' &&
+                            left.tenantKey.customerId === right.tenantKey.customerId &&
+                            left.tenantKey.tenantId === right.tenantKey.tenantId));
+
+                expect(sameAuthorizationScope(left, right)).toBe(expected);
+                expect(roleCanBeAssignedAtScope(left, right)).toBe(expected);
+                comparisons += 1;
+            }
+        }
+
+        expect(comparisons).toBe(36);
+    });
 });
 
 describe('all-or-nothing multi-tenant target evaluation', () => {
