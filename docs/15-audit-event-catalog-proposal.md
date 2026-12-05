@@ -19,12 +19,12 @@ Keep a closed, schema-validated event shape rather than adding arbitrary metadat
 | `occurredAtMs` | Non-negative integer UTC Unix milliseconds. |
 | `action` | Required exact value from the table below; no free-form action. |
 | `reasonCode` | Required exact value from the table below; no human-readable or free-form text. Successes use `completed`. |
-| `origin` | Proposed closed set: `http`, `grpc`, `local-bootstrap`, `organization-consumer`, `internal`. The caller must use the actual trusted entry point; no caller-supplied header is copied. |
+| `origin` | Proposed closed set: `http`, `grpc`, `local-bootstrap`, `organization-consumer`, `internal`. Set from the actual trusted entry point, not from caller-controlled origin metadata. |
 | `actor` | Omit when IAM has no authenticated actor. Otherwise include only a typed actor kind and its canonical IAM identifier; never synthesize an operator actor. |
 | `subject` | Include only the affected IAM entity type and canonical identifier needed to identify the mutation. |
 | `scope` | Include only the relevant concrete `customerId` and, when applicable, concrete `tenantId`; omit unrelated scope. |
 | `correlationId` | Optional bounded opaque request/correlation identifier; never a token or arbitrary header value. |
-| `coordinationId` | **New requirement:** UUIDv7 shared by events belonging to one operation coordinated across BCs. For a future authenticated gRPC call, accept it only from trusted inter-BC context after mTLS caller validation; never copy an untrusted public HTTP header. Omit for local-only operations. Creator, propagation rules, and which cross-BC operations require it remain open. |
+| `coordinationId` | **New requirement:** UUIDv7 shared by events belonging to one operation coordinated across BCs. An API controller validates and forwards the supplied value to its Handler unchanged. At an inbound or outbound gRPC boundary, forward an existing value unchanged; if absent, generate one UUIDv7 there and propagate it through the Handler/call. Reuse it for all events and downstream calls in the same operation. It is correlation metadata only, never identity or authorization evidence. Omit when a local-only operation has no coordination ID. The API source/requiredness and gRPC carrier (metadata or request field) remain technical contract items. |
 
 `coordinationId` is proposed as distinct from `correlationId` (request-level correlation), OpenTelemetry `traceId`/trace context (telemetry), and event `causationId` (event-chain causality). `origin: grpc` identifies a transport, not the calling BC. The existing audit requirements also call for trustworthy source-service identity; its fixed field and binding to the verified mTLS identity still need an explicit contract and are not introduced by this tag alone.
 
@@ -59,7 +59,7 @@ Do not silently convert an omitted field to an empty string or copy untrusted at
 
 1. Approve or revise the action and reason-code strings, including whether the proposed `invalid-command` reason is acceptable.
 2. Approve the proposed `origin` values and canonical actor/subject identifier handling.
-3. Confirm who creates/propagates the UUIDv7 `coordinationId` and which authenticated cross-BC operations require it; separately define how source-service identity is recorded from trusted mTLS identity.
+3. Freeze where an API obtains the UUIDv7 `coordinationId` and whether it is mandatory there, the gRPC carrier, and which authenticated cross-BC operations require it; separately define how source-service identity is recorded from trusted mTLS identity. Generation at a gRPC boundary when no ID exists and unchanged propagation once present are the proposed rules above.
 4. Decide whether attempted User IDs and missing-session request identifiers may appear in denial audit, or whether those fields must be omitted.
 5. Approve this initial-slice catalog as a deliberately incomplete foundation, with each remaining security-mutation family added and reviewed before its application use case is enabled.
 
