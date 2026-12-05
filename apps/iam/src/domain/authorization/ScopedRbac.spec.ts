@@ -13,11 +13,17 @@
 import { describe, expect, it } from 'vitest';
 import { parseCustomerId, parseTenantId } from '../identifiers';
 import { createTenantKey } from '../organization';
-import { evaluateScopedRolePermission, type ScopedRbacEvaluation } from './ScopedRbac';
+import { sameAuthorizationScope } from './AuthorizationScope';
+import {
+    evaluateScopedRolePermission,
+    type ScopedRbacDecision,
+    type ScopedRbacEvaluation,
+} from './ScopedRbac';
 
 const customerAlpha = parseCustomerId('1000000001');
 const customerBeta = parseCustomerId('1000000002');
 const tenantParis = parseTenantId('paris');
+const tenantLyon = parseTenantId('lyon');
 const permissionId = 'permission-a';
 const roleId = 'role-a';
 const customerScope = { kind: 'customer', customerId: customerAlpha } as const;
@@ -100,5 +106,89 @@ describe('scoped RBAC decision', () => {
                 ],
             })
         ).toEqual({ allowed: false, reason: 'ambiguous-permission' });
+    });
+
+    it('satisfies scoped Allow prerequisites across the finite role, assignment and scope combinations', () => {
+        const scopes = [
+            { kind: 'platform' },
+            { kind: 'customer', customerId: customerAlpha },
+            { kind: 'customer', customerId: customerBeta },
+            { kind: 'tenant', tenantKey: createTenantKey(customerAlpha, tenantParis) },
+            { kind: 'tenant', tenantKey: createTenantKey(customerAlpha, tenantLyon) },
+            { kind: 'tenant', tenantKey: createTenantKey(customerBeta, tenantParis) },
+        ] as const;
+        const scopeLevels = ['platform', 'customer', 'tenant'] as const;
+        let combinations = 0;
+
+        for (const requestedScope of scopes) {
+            for (let allowedScopeMask = 0; allowedScopeMask < 8; allowedScopeMask += 1) {
+                const allowedScopes = scopeLevels.filter((_, index) => (allowedScopeMask & (1 << index)) !== 0);
+
+                for (const principalMatches of [false, true]) {
+                    for (let assignmentScopeIndex = -1; assignmentScopeIndex < scopes.length; assignmentScopeIndex += 1) {
+                        const assignmentScope = assignmentScopeIndex < 0 ? undefined : scopes[assignmentScopeIndex];
+
+                        for (const roleScope of scopes) {
+                            for (const roleContainsPermission of [false, true]) {
+                                for (const matchingRoleCount of [0, 1, 2]) {
+                                    const assignments =
+                                        assignmentScope === undefined
+                                            ? []
+                                            : [
+                                                  {
+                                                      principalId: principalMatches ? 'principal-a' : 'principal-b',
+                                                      roleId,
+                                                      scope: assignmentScope,
+                                                  },
+                                              ];
+                                    const roles = Array.from({ length: matchingRoleCount }, () => ({
+                                        id: roleId,
+                                        scope: roleScope,
+                                        permissionIds: roleContainsPermission ? [permissionId] : [],
+                                    }));
+
+                                    let expected: ScopedRbacDecision;
+
+                                    if (!allowedScopes.includes(requestedScope.kind)) {
+                                        expected = { allowed: false, reason: 'permission-scope-not-allowed' };
+                                    } else if (
+                                        assignmentScope === undefined ||
+                                        !principalMatches ||
+                                        !sameAuthorizationScope(assignmentScope, requestedScope)
+                                    ) {
+                                        expected = { allowed: false, reason: 'no-role-assignment' };
+                                    } else if (matchingRoleCount !== 1) {
+                                        expected = { allowed: false, reason: 'invalid-role-assignment' };
+                                    } else if (
+                                        !sameAuthorizationScope(roleScope, assignmentScope) ||
+                                        !sameAuthorizationScope(roleScope, requestedScope)
+                                    ) {
+                                        expected = { allowed: false, reason: 'invalid-role-assignment' };
+                                    } else if (!roleContainsPermission) {
+                                        expected = { allowed: false, reason: 'permission-not-in-role' };
+                                    } else {
+                                        expected = { allowed: true };
+                                    }
+
+                                    expect(
+                                        evaluateScopedRolePermission({
+                                            principalId: 'principal-a',
+                                            permissionId,
+                                            scope: requestedScope,
+                                            permissions: [{ id: permissionId, allowedScopes }],
+                                            roles,
+                                            assignments,
+                                        })
+                                    ).toEqual(expected);
+                                    combinations += 1;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        expect(combinations).toBe(24_192);
     });
 });
