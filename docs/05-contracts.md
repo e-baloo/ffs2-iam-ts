@@ -1,7 +1,7 @@
 # Boundary contracts and TypeScript integration
 
 Future repository path: `docs/05-contracts.md`.
-Scope: R02, R05, R06, R09, R12, R14, R17, R18, R20, R23–R34, R36–R53.
+Scope: R02, R05, R06, R09, R12, R14, R17, R18, R20, R23–R34, R36–R54.
 
 ## Sources of truth
 
@@ -65,7 +65,7 @@ V1 accepts versioned JSON manifests through an **authorized platform-operator im
 
 The operator explicitly approves available catalogs and scopes for each customer. Customer IAM Admin acts autonomously only inside that approved own-customer perimeter, including delegation of business permissions not personally held. Approval alone never grants access to a User; cross-customer/platform delegation remains forbidden. Freeze approval DTOs/names and scope-change policy without inventing automatic disable/cascade behavior.
 
-If a new version removes a permission still referenced by any role, **reject the entire import transaction**; leave the previous catalog/role state intact, no partial apply, silent disable or cascade. The operator first removes affected references through existing authorized/audited flows. Reference validation and import commit must be concurrency-safe in one local transaction.
+Permission identifiers retain their meaning across catalog versions; a semantic change requires a new ID and deprecation of the old one. If a new version removes a permission still referenced by any role, **reject the entire import transaction**; leave the previous catalog/role state intact, no partial apply, silent disable or cascade. The operator first removes affected references through existing authorized/audited flows. Reference validation and import commit must be concurrency-safe in one local transaction.
 
 Technical effect-based classification: catalog import and availability/scope approval changes require verified phishing-resistant proof aged less than `PT5M` and required security-mutation audit/outbox with local state. This is sensitive-permission-effect mapping, not a blanket extra recent-proof rule for all writes. Denials preserve normal audit/outage behavior.
 
@@ -172,7 +172,9 @@ Minimal V1 methods:
 
 - `IntrospectSession`: validate an application credential and return its safe identity/customer/session context.
 - `CheckPermission`: evaluate one action against an explicit platform/customer/tenant scope.
-- `CheckPermissions`: bounded all-or-nothing evaluation of an action against a tenant batch from one customer.
+- `CheckPermissions`: bounded evaluation of BC-composed permission alternatives for an explicit scope; alternatives use OR in V1. The existing multi-tenant batch remains all-or-nothing across its tenant targets; AND across permission alternatives is not included in V1.
+
+Authorization evaluation retains default deny. Explicit `Deny` rules attach to roles; an applicable `Deny` from any role assigned to the validated principal overrides matching `Allow` grants from every role. A `Deny` never grants access. Without an applicable `Deny`, at least one applicable role permission is still required. A scope mismatch does not inherit across Platform/Customer/Tenant. In a rule, `tenantId:*` matches all tenants of its explicit `customerId`, never another customer or Platform; it is not a concrete session scope. For permission alternatives, the BC supplies a bounded OR group; IAM infers no implications such as `update` granting `read`. If no branch is denied, at least one allowed branch satisfies the group; an applicable `Deny` on any branch rejects the whole group. AND groups are not included in V1. For `CheckPermissions`, an explicit `Deny` on any tenant rejects the whole tenant batch. BC catalogs define permission-selector path shapes and arity; IAM matches opaque segments without BC-specific business logic. Whole-segment wildcards and suffix prefix patterns `prefix-*` on selector segments except the BC namespace cover present/future catalog values once imported, subject to declared and approved scopes (`orders:*.read`, `orders:order.*`, `ci:*:*:*.read`, `ci:aws-*:fields:status.update`, `ci:aws-*.create`). Other partial patterns are not supported. This future expansion is intentional. In the CMDB catalog, `ci:*:*:*.read` means read across CI types, categories and keys, not write. This decision does not add resource-object matching, conditions/ABAC, `NotAction` or `NotResource`. Deny rules are managed under existing scoped role authority, and changes require the verified phishing-resistant proof aged less than `PT5M` already required for role-permission changes.
 
 An introspection response is not permission to access any arbitrary tenant. Business BCs must call/check the relevant authorization scope and enforce it in their resource queries.
 

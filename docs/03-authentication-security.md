@@ -213,7 +213,7 @@ OpenAPI and Swagger UI are publicly readable in V1, as explicitly approved. This
 
 Only the **most sensitive API operations** require qualifying phishing-resistant authentication aged **less than `PT5M`**:
 
-- Role, role-permission and role-assignment changes, including creation/deletion, grants/revocations and explicit self-assignment.
+- Role, role-permission and role-assignment changes, including creation/deletion, grants/revocations, explicit self-assignment, and creation/modification/deletion of role-attached `Deny` rules.
 - Administrator removal, including effective suspension/demotion through User, membership or role changes.
 - Approved authentication connection and authentication-policy configuration.
 - Machine credential/client-binding registration, rotation and retirement.

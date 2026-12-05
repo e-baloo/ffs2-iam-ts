@@ -1,7 +1,7 @@
 # Audit and transactional outbox
 
 Future repository path: `docs/06-audit-outbox.md`.
-Scope: R14, R15, R32, R34, R36, R37, R40–R47, R49–R52.
+Scope: R14, R15, R32, R34, R36, R37, R40–R47, R49–R52, R54.
 
 ## Audit boundary
 
@@ -19,7 +19,7 @@ Semi-automatic provisioning calls existing IAM management APIs, so successful IA
 
 V1 also requires security-mutation audit for:
 
-- Role, role-permission and assignment changes/deletes, including grants, revocations and explicit self-assignment.
+- Role, role-permission and assignment changes/deletes, including grants, revocations, explicit self-assignment, and creation/modification/deletion of explicit `Deny` rules.
 - Customer/tenant membership changes/deletes and security-affecting status changes, including User/admin suspension or demotion and applied Organization status transitions.
 - Session/refresh-family revocations, logout and global customer switch.
 - Authoritatively observed Rauthy human-account disablement and resulting durable IAM session/epoch revocation; observation/revocation/audit/outbox share one local transaction. Reenablement never revives revoked sessions, and later provider outage never unblocks a confirmed disabled identity.
@@ -28,7 +28,7 @@ V1 also requires security-mutation audit for:
 - Operator-imported permission catalog changes and explicit per-customer available-catalog/scope approval changes; technical sensitive-permission-effect classification also applies recent verified proof, not a blanket all-writes rule.
 - Operator interventions, including first-operator local bootstrap and controlled administration/recovery.
 
-This scope is broader than the less-than-`PT5M` proof requirement, which applies only to the [approved most-sensitive API classes](03-authentication-security.md#recent-authentication-for-sensitive-administration). A membership/status change can require mutation audit without requiring recent proof unless it actually removes/demotes/suspends an admin or otherwise enters those classes. Record IAM-observed local changes, not external IdP operations that IAM never observes.
+This scope is broader than the less-than-`PT5M` proof requirement, which applies only to the [approved most-sensitive API classes](03-authentication-security.md#recent-authentication-for-sensitive-administration). Changes to role-attached `Deny` rules require this proof as role-permission changes. A membership/status change can require mutation audit without requiring recent proof unless it actually removes/demotes/suspends an admin or otherwise enters those classes. Record IAM-observed local changes, not external IdP operations that IAM never observes.
 
 Provider disablement detection is bounded to IAM human identities through verified actually supported notifications and periodic authoritative status reads, with network I/O outside transactions. The five-minute nominal detection/blocking target is unmeasured and suspended during provider/synchronization outage, not a lossless notification or five-second IdP promise. Do not claim every Rauthy administrative disable emits back-channel logout or silently extend human policy to machine clients. Ordinary valid local sessions/normal committed refresh remain available in provider outage within existing authorization/deadlines; outage does not generate qualifying proof.
 
