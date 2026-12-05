@@ -15,6 +15,10 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { RecordCustomerSessionActivityService } from '../../../application/sessions/RecordCustomerSessionActivityService';
+import type { IamTransactionPort, IamUnitOfWorkPort } from '../../../application/ports/IamTransactionPort';
+import type { SynchronousTransactionResult } from '../../../application/ports/UnitOfWorkPort';
+import { parseUnixTimestampSeconds } from '../../../domain/durations';
 import { SqliteApplicationRuntime } from './SqliteApplicationRuntime';
 import { IAM_SQLITE_MIGRATIONS } from './SqliteMigrations';
 import { SqliteMigrationRunner } from './SqliteMigrationRunner';
@@ -167,6 +171,48 @@ describe('SQLite customer session repository', () => {
             });
 
             expect(recordActivity(runtime, defaultSession.sessionId, 1_700)).toEqual({ status: 'revoked' });
+        });
+    });
+
+    it('records activity through the application service using a clock sampled inside the transaction', () => {
+        withRuntime(runtime => {
+            expect(
+                runtime.runInTransaction(transaction =>
+                    transaction.sessions.createCustomerSession({
+                        ...defaultSession,
+                        idleTimeoutMs: 2_000,
+                        absoluteExpiresAtMs: 5_000,
+                    })
+                )
+            ).toBe(true);
+
+            let transactionOpen = false;
+            const transactionAwareUnitOfWork: IamUnitOfWorkPort = {
+                runInTransaction<T>(
+                    operation: (transaction: IamTransactionPort) => SynchronousTransactionResult<T>
+                ): T {
+                    return runtime.runInTransaction(transaction => {
+                        transactionOpen = true;
+
+                        try {
+                            return operation(transaction);
+                        } finally {
+                            transactionOpen = false;
+                        }
+                    });
+                },
+            };
+            const service = new RecordCustomerSessionActivityService(transactionAwareUnitOfWork, {
+                now: () => {
+                    expect(transactionOpen).toBe(true);
+                    return parseUnixTimestampSeconds(2);
+                },
+            });
+
+            expect(service.execute(defaultSession.sessionId)).toMatchObject({
+                status: 'recorded',
+                session: { lastActivityAtMs: 2_000, idleExpiresAtMs: 4_000, version: 1 },
+            });
         });
     });
 
