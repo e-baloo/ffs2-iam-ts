@@ -1,0 +1,231 @@
+/*
+ * Copyright (c) 2026 FFS2 IP SAS. All rights reserved.
+ * Proprietary and confidential.
+ * Licensed under the FFS2 Commercial License.
+ *
+ * Use, reproduction, modification, distribution, or disclosure of this
+ * source code, in whole or in part, is prohibited except under a valid
+ * written commercial agreement with FFS2 IP SAS.
+ *
+ * See LICENSE.md for the full license terms.
+ */
+
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import type { AuditEvent } from '../ports/AuditOutboxPort';
+import type { IamTransactionPort, IamUnitOfWorkPort } from '../ports/IamTransactionPort';
+import type { SynchronousTransactionResult } from '../ports/UnitOfWorkPort';
+import type {
+    CustomerSessionAuditEventFactoryPort,
+    CustomerSessionAuditInput,
+} from '../ports/CustomerSessionAuditEventFactoryPort';
+import { parseUnixTimestampSeconds } from '../../domain/durations';
+import { SqliteApplicationRuntime } from '../../adapters/outbound/sqlite/SqliteApplicationRuntime';
+import { IAM_SQLITE_MIGRATIONS } from '../../adapters/outbound/sqlite/SqliteMigrations';
+import { SqliteMigrationRunner } from '../../adapters/outbound/sqlite/SqliteMigrationRunner';
+import { SqliteUnitOfWorkAdapter } from '../../adapters/outbound/sqlite/SqliteUnitOfWorkAdapter';
+import { CreateCustomerSessionService } from './CreateCustomerSessionService';
+
+const sessionCommand = (overrides: Partial<Parameters<CreateCustomerSessionService['execute']>[0]> = {}) => ({
+    sessionId: 'session-new-1',
+    userId: 'user-active',
+    customerId: '1000000001',
+    idleTimeoutMs: 2_000,
+    absoluteExpiresAtMs: 5_000,
+    auditContext: {
+        origin: 'test-session-creation',
+        actor: { kind: 'platform-operator' as const, id: 'operator-1' },
+        correlationId: 'session-creation-request-1',
+    },
+    ...overrides,
+});
+
+describe('CreateCustomerSessionService', () => {
+    it('creates only with an active membership, samples time inside the transaction, and audits atomically', () => {
+        withSeededRuntime((runtime, filename) => {
+            let transactionOpen = false;
+            const transactionAwareUnitOfWork: IamUnitOfWorkPort = {
+                runInTransaction<T>(
+                    operation: (transaction: IamTransactionPort) => SynchronousTransactionResult<T>
+                ): T {
+                    return runtime.runInTransaction(transaction => {
+                        transactionOpen = true;
+
+                        try {
+                            return operation(transaction);
+                        } finally {
+                            transactionOpen = false;
+                        }
+                    });
+                },
+            };
+            const service = createService(transactionAwareUnitOfWork, () => {
+                expect(transactionOpen).toBe(true);
+                return parseUnixTimestampSeconds(2);
+            });
+
+            expect(service.execute(sessionCommand())).toEqual({
+                status: 'completed',
+                value: { sessionId: 'session-new-1' },
+            });
+            expect(
+                runtime.runInTransaction(transaction => transaction.sessions.findCustomerSession('session-new-1'))
+            ).toMatchObject({
+                userId: 'user-active',
+                customerId: '1000000001',
+                createdAtMs: 2_000,
+                lastActivityAtMs: 2_000,
+                idleTimeoutMs: 2_000,
+                idleExpiresAtMs: 4_000,
+                absoluteExpiresAtMs: 5_000,
+                version: 0,
+            });
+
+            const reader = new SqliteUnitOfWorkAdapter(filename, () => undefined);
+
+            try {
+                expect(
+                    reader.connectionForInfrastructure.prepare('SELECT action, reason_code FROM audit_events').all()
+                ).toEqual([{ action: 'test.customer-session.created', reason_code: 'created' }]);
+                expect(
+                    reader.connectionForInfrastructure.prepare('SELECT count(*) AS count FROM outbox_events').get()
+                ).toEqual({ count: 1 });
+            } finally {
+                reader.close();
+            }
+        });
+    });
+
+    it('durably denies ineligible membership and deadlines that expired before transaction admission', () => {
+        withSeededRuntime((runtime, filename) => {
+            const service = createService(runtime);
+
+            expect(service.execute(sessionCommand())).toEqual({
+                status: 'denied',
+                reasonCode: 'customer-session-creation-unavailable',
+                auditPersisted: true,
+            });
+            expect(
+                service.execute(sessionCommand({ sessionId: 'session-expired-deadline', absoluteExpiresAtMs: 1_500 }))
+            ).toEqual({
+                status: 'denied',
+                reasonCode: 'resolved-session-deadline-expired',
+                auditPersisted: true,
+            });
+
+            expect(
+                runtime.runInTransaction(transaction => transaction.sessions.findCustomerSession('session-new-1'))
+            ).toBeUndefined();
+
+            const reader = new SqliteUnitOfWorkAdapter(filename, () => undefined);
+
+            try {
+                expect(
+                    reader.connectionForInfrastructure.prepare('SELECT count(*) AS count FROM audit_events').get()
+                ).toEqual({ count: 2 });
+            } finally {
+                reader.close();
+            }
+        }, false);
+    });
+
+    it('rolls back the session row when required success audit persistence fails', () => {
+        withSeededRuntime((runtime, filename) => {
+            const triggerConnection = new SqliteUnitOfWorkAdapter(filename, () => undefined);
+
+            try {
+                triggerConnection.connectionForInfrastructure.exec(`
+                    CREATE TRIGGER reject_customer_session_audit
+                    BEFORE INSERT ON audit_events
+                    BEGIN
+                        SELECT RAISE(FAIL, 'audit store unavailable');
+                    END;
+                `);
+            } finally {
+                triggerConnection.close();
+            }
+
+            expect(() => createService(runtime).execute(sessionCommand())).toThrow('audit store unavailable');
+            expect(
+                runtime.runInTransaction(transaction => transaction.sessions.findCustomerSession('session-new-1'))
+            ).toBeUndefined();
+        });
+    });
+});
+
+const createService = (
+    unitOfWork: IamUnitOfWorkPort,
+    now: () => ReturnType<typeof parseUnixTimestampSeconds> = () => parseUnixTimestampSeconds(2)
+): CreateCustomerSessionService => {
+    let eventNumber = 0;
+    const auditEvents: CustomerSessionAuditEventFactoryPort = {
+        customerSessionCreated: input =>
+            buildEvent(`customer-session-event-${++eventNumber}`, 'test.customer-session.created', 'created', input),
+        customerSessionCreationDenied: input =>
+            buildEvent(
+                `customer-session-event-${++eventNumber}`,
+                'test.customer-session.denied',
+                input.reasonCode,
+                input
+            ),
+    };
+
+    return new CreateCustomerSessionService(unitOfWork, { now }, auditEvents);
+};
+
+const buildEvent = (
+    eventId: string,
+    action: string,
+    reasonCode: string,
+    input: CustomerSessionAuditInput
+): AuditEvent => ({
+    eventId,
+    schemaVersion: 1,
+    occurredAtMs: input.occurredAtMs,
+    action,
+    reasonCode,
+    origin: input.context.origin,
+    ...(input.context.actor === undefined ? {} : { actor: input.context.actor }),
+    subject: { type: 'user', id: input.userId },
+    scope: { customerId: input.customerId },
+    ...(input.context.correlationId === undefined ? {} : { correlationId: input.context.correlationId }),
+});
+
+const withSeededRuntime = (
+    run: (runtime: SqliteApplicationRuntime, filename: string) => void,
+    includeMembership = true
+): void => {
+    const directory = mkdtempSync(join(tmpdir(), 'ffs2-iam-create-customer-session-'));
+    const filename = join(directory, 'iam.sqlite');
+    const bootstrap = new SqliteUnitOfWorkAdapter(filename, () => undefined);
+
+    try {
+        new SqliteMigrationRunner(bootstrap.connectionForInfrastructure, IAM_SQLITE_MIGRATIONS).migrate();
+        bootstrap.connectionForInfrastructure.exec(`
+            INSERT INTO users (user_id, status, created_at_ms, updated_at_ms)
+            VALUES ('user-active', 'active', 1, 1);
+            INSERT INTO customer_refs (customer_id, label, status, source_revision, updated_at_ms)
+            VALUES ('1000000001', 'Customer Alpha', 'active', 1, 1);
+        `);
+
+        if (includeMembership) {
+            bootstrap.connectionForInfrastructure.exec(`
+                INSERT INTO customer_memberships (user_id, customer_id, status, created_at_ms, updated_at_ms)
+                VALUES ('user-active', '1000000001', 'active', 1, 1);
+            `);
+        }
+    } finally {
+        bootstrap.close();
+    }
+
+    const runtime = new SqliteApplicationRuntime(filename);
+
+    try {
+        run(runtime, filename);
+    } finally {
+        runtime.onApplicationShutdown();
+        rmSync(directory, { recursive: true, force: true });
+    }
+};
