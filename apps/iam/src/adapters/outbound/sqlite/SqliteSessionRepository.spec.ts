@@ -113,7 +113,9 @@ describe('SQLite customer session repository', () => {
             expect(recordActivity(runtime, 'session-idle-expired', 1_500)).toEqual({ status: 'idle-expired' });
 
             runtime.runInTransaction(transaction => {
-                expect(transaction.sessions.revokeCustomerSession('session-revoked', 1_200)).toBe(true);
+                expect(transaction.sessions.revokeCustomerSession('session-revoked', 1_200)).toEqual({
+                    status: 'revoked',
+                });
                 transaction.auditOutbox.append(sessionRevokedEvent('session-revoked-audit'));
             });
             expect(recordActivity(runtime, 'session-revoked', 1_300)).toEqual({ status: 'revoked' });
@@ -166,11 +168,64 @@ describe('SQLite customer session repository', () => {
             expect(recordActivity(runtime, defaultSession.sessionId, 1_500).status).toBe('recorded');
 
             runtime.runInTransaction(transaction => {
-                expect(transaction.sessions.revokeCustomerSession(defaultSession.sessionId, 1_600)).toBe(true);
+                expect(transaction.sessions.revokeCustomerSession(defaultSession.sessionId, 1_600)).toEqual({
+                    status: 'revoked',
+                });
                 transaction.auditOutbox.append(sessionRevokedEvent('session-revoked-after-activity'));
             });
 
             expect(recordActivity(runtime, defaultSession.sessionId, 1_700)).toEqual({ status: 'revoked' });
+        });
+    });
+
+    it('makes repeated session revocation an idempotent no-op and distinguishes a missing session', () => {
+        withRuntime((runtime, filename) => {
+            runtime.runInTransaction(transaction => transaction.sessions.createCustomerSession(defaultSession));
+
+            expect(
+                runtime.runInTransaction(transaction =>
+                    transaction.sessions.revokeCustomerSession(defaultSession.sessionId, 1_200)
+                )
+            ).toEqual({ status: 'revoked' });
+
+            const afterFirstRevocation = readSession(runtime, defaultSession.sessionId);
+
+            expect(
+                runtime.runInTransaction(transaction =>
+                    transaction.sessions.revokeCustomerSession(defaultSession.sessionId, 1_300)
+                )
+            ).toEqual({ status: 'already-revoked' });
+            expect(
+                runtime.runInTransaction(transaction =>
+                    transaction.sessions.revokeCustomerSession('missing-session', 1_300)
+                )
+            ).toEqual({ status: 'not-found' });
+            expect(readSession(runtime, defaultSession.sessionId)).toEqual(afterFirstRevocation);
+
+            const direct = new Database(filename);
+
+            try {
+                expect(
+                    direct.prepare('SELECT revoked_at_ms, version FROM sessions WHERE session_id = ?').get(
+                        defaultSession.sessionId
+                    )
+                ).toEqual({ revoked_at_ms: 1_200, version: 1 });
+            } finally {
+                direct.close();
+            }
+        });
+    });
+
+    it('rejects a revocation timestamp earlier than session creation', () => {
+        withRuntime(runtime => {
+            runtime.runInTransaction(transaction => transaction.sessions.createCustomerSession(defaultSession));
+
+            expect(() =>
+                runtime.runInTransaction(transaction =>
+                    transaction.sessions.revokeCustomerSession(defaultSession.sessionId, 999)
+                )
+            ).toThrow('precedes session creation');
+            expect(readSession(runtime, defaultSession.sessionId)?.revokedAtMs).toBeNull();
         });
     });
 

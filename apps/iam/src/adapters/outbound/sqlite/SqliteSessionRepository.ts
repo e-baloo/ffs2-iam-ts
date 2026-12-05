@@ -15,6 +15,7 @@ import type {
     CustomerSessionCreation,
     CustomerSessionRecord,
     SessionActivityOutcome,
+    SessionRevocationOutcome,
     SessionRepositoryPort,
 } from '../../../application/ports/SessionRepositoryPort';
 
@@ -183,8 +184,24 @@ export class SqliteSessionRepository implements SessionRepositoryPort {
         };
     }
 
-    revokeCustomerSession(sessionId: string, revokedAtMs: number): boolean {
+    revokeCustomerSession(sessionId: string, revokedAtMs: number): SessionRevocationOutcome {
         validateTimestamp(revokedAtMs, 'Session revocation timestamp');
+
+        const current = this.connection
+            .prepare('SELECT created_at_ms, revoked_at_ms FROM sessions WHERE session_id = ?')
+            .get(sessionId) as Pick<SessionRow, 'created_at_ms' | 'revoked_at_ms'> | undefined;
+
+        if (current === undefined) {
+            return { status: 'not-found' };
+        }
+
+        if (current.revoked_at_ms !== null) {
+            return { status: 'already-revoked' };
+        }
+
+        if (current.created_at_ms > revokedAtMs) {
+            throw new TypeError('Session revocation timestamp precedes session creation.');
+        }
 
         const result = this.connection
             .prepare(`
@@ -196,7 +213,19 @@ export class SqliteSessionRepository implements SessionRepositoryPort {
             `)
             .run(revokedAtMs, sessionId, revokedAtMs);
 
-        return result.changes === 1;
+        if (result.changes === 1) {
+            return { status: 'revoked' };
+        }
+
+        const latest = this.connection
+            .prepare('SELECT revoked_at_ms FROM sessions WHERE session_id = ?')
+            .get(sessionId) as Pick<SessionRow, 'revoked_at_ms'> | undefined;
+
+        return latest === undefined
+            ? { status: 'not-found' }
+            : latest.revoked_at_ms === null
+              ? { status: 'not-found' }
+              : { status: 'already-revoked' };
     }
 }
 

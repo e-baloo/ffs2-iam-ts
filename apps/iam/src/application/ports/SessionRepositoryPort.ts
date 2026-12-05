@@ -40,6 +40,11 @@ export type SessionActivityOutcome =
               | 'changed-concurrently';
       };
 
+export type SessionRevocationOutcome =
+    | { readonly status: 'revoked' }
+    | { readonly status: 'already-revoked' }
+    | { readonly status: 'not-found' };
+
 /**
  * Session persistence operations available only inside a local IAM transaction.
  * Callers must append required creation/revocation audit and outbox evidence in
@@ -56,5 +61,10 @@ export interface SessionRepositoryPort {
      * membership, projections, RBAC, proof and resource scope.
      */
     recordAuthorizedActivity(sessionId: string, nowMs: number): SessionActivityOutcome;
-    revokeCustomerSession(sessionId: string, revokedAtMs: number): boolean;
+    /**
+     * Revokes an existing active session once. Repeating the operation is an
+     * idempotent no-op; an absent session remains distinguishable. Callers
+     * append success audit only for the `revoked` transition.
+     */
+    revokeCustomerSession(sessionId: string, revokedAtMs: number): SessionRevocationOutcome;
 }

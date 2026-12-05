@@ -4,7 +4,7 @@ Future repository path: `docs/09-decisions-open-questions.md`.
 
 ## Accepted architecture decisions
 
-Implementation update (2026-12-05): the user approved the five exact configuration keys and ordered integer duration grammar with combinable weeks, UTC calendar-first arithmetic, checked same-reference comparisons and overflow rejection. The user also approved the session activity linearization/version-fencing contract in ADR-024; a first customer-session persistence slice now exists. See [the configuration/duration contract](13-configuration-duration-contract.md). Historical “illustrative keys” and open duration-grammar references below are superseded; generic Config BC namespace/transport, remaining session lifecycle and cleanup contracts remain open.
+Implementation update (2026-12-05): the user approved the five exact configuration keys and ordered integer duration grammar with combinable weeks, UTC calendar-first arithmetic, checked same-reference comparisons and overflow rejection. The user also approved the session activity linearization/version-fencing contract in ADR-024 and idempotent session revocation outcomes: the first active-to-revoked transition is distinct from an already-revoked no-op and a missing session. A first customer-session persistence slice now exists; application audit behavior remains gated on the event catalog. See [the configuration/duration contract](13-configuration-duration-contract.md). Historical “illustrative keys” and open duration-grammar references below are superseded; generic Config BC namespace/transport, other session lifecycle and cleanup contracts remain open.
 
 These summaries should become repository ADRs when implementation starts. They are not separate application code tasks.
 
