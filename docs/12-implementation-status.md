@@ -9,7 +9,7 @@ The repository now has a pnpm workspace and one TypeScript/NestJS application pa
 
 The default Compose profile starts the IAM health-only process, Caddy HTTPS reverse proxy, and Rauthy `0.38.0` with `LOCAL_TEST=true`. NATS remains in an optional `nats-integration` profile and IAM does not connect to it; local outbox delivery uses the logging fake. Compose validation, container build, prior service startup, health routing, and the NATS health endpoint have been checked. The existing Compose stack was not recreated after the optional profile was added. The stack is development-only; Rauthy login/passkey policy, certificate trust, production secrets, and operational recovery have not been qualified.
 
-Current verification used Node.js `26.12.1` and pnpm `12.15.0`: TypeScript type-check passed, all 197 tests across 32 files passed, the Vite and Docker image builds passed, and `docker compose config --quiet` passed. The locally started Compose stack was smoke-tested; its containers remain running unless explicitly stopped.
+Current verification used Node.js `26.12.1` and pnpm `12.15.0`: TypeScript type-check passed, all 198 tests across 32 files passed, the Vite and Docker image builds passed, and `docker compose config --quiet` passed. The locally started Compose stack was smoke-tested; its containers remain running unless explicitly stopped.
 
 ## What is specified, not implemented
 

@@ -133,4 +133,83 @@ describe('all-or-nothing multi-tenant target evaluation', () => {
         expect(checked).toEqual(['paris', 'lyon']);
         expect(evaluateAllTenantTargets(targets, () => true)).toEqual({ allowed: true });
     });
+
+    it('satisfies all-or-nothing behavior across finite target lists and per-target decisions', () => {
+        const targetPool = [
+            createTenantKey(alpha, paris),
+            createTenantKey(alpha, lyon),
+            createTenantKey(beta, paris),
+            createTenantKey(beta, lyon),
+        ];
+        const targetLists: typeof targetPool[] = [[]];
+
+        for (let length = 1; length <= 3; length += 1) {
+            const previousLists = targetLists.filter(targets => targets.length === length - 1);
+
+            for (const previous of previousLists) {
+                for (const target of targetPool) {
+                    targetLists.push([...previous, target]);
+                }
+            }
+        }
+
+        let combinations = 0;
+
+        for (const targets of targetLists) {
+            for (let allowedTargetMask = 0; allowedTargetMask < 16; allowedTargetMask += 1) {
+                const calls: Array<Readonly<{ customerId: string; tenantId: string; index: number }>> = [];
+                const firstTarget = targets[0];
+                const sameCustomer =
+                    firstTarget !== undefined && targets.every(target => target.customerId === firstTarget.customerId);
+                const expected =
+                    targets.length === 0
+                        ? { allowed: false as const, reason: 'empty-targets' as const }
+                        : !sameCustomer
+                          ? { allowed: false as const, reason: 'mixed-customers' as const }
+                          : targets.every(target => {
+                                const targetIndex = targetPool.findIndex(
+                                    candidate =>
+                                        candidate.customerId === target.customerId &&
+                                        candidate.tenantId === target.tenantId
+                                );
+
+                                return (allowedTargetMask & (1 << targetIndex)) !== 0;
+                            })
+                            ? { allowed: true as const }
+                            : { allowed: false as const, reason: 'target-denied' as const };
+
+                expect(
+                    evaluateAllTenantTargets(targets, (target, index) => {
+                        calls.push({
+                            customerId: target.customerId,
+                            tenantId: target.tenantId,
+                            index,
+                        });
+
+                        const targetIndex = targetPool.findIndex(
+                            candidate =>
+                                candidate.customerId === target.customerId &&
+                                candidate.tenantId === target.tenantId
+                        );
+
+                        return (allowedTargetMask & (1 << targetIndex)) !== 0;
+                    })
+                ).toEqual(expected);
+
+                expect(calls).toEqual(
+                    sameCustomer
+                        ? targets.map((target, index) => ({
+                              customerId: target.customerId,
+                              tenantId: target.tenantId,
+                              index,
+                          }))
+                        : []
+                );
+                combinations += 1;
+            }
+        }
+
+        expect(targetLists).toHaveLength(85);
+        expect(combinations).toBe(1_360);
+    });
 });
