@@ -104,4 +104,84 @@ describe('customer and tenant membership invariants', () => {
             )
         ).toBe(false);
     });
+
+    it('satisfies the membership and lifecycle predicate across the finite composite-identity state space', () => {
+        const users = ['user-1', 'user-2'] as const;
+        const customers = [customerAlpha, customerBeta] as const;
+        const tenants = [paris, lyon] as const;
+        const membershipStatuses = ['active', 'suspended'] as const;
+        const organizationStatuses = ['active', 'suspended', 'deleted'] as const;
+        let combinations = 0;
+
+        for (const membershipUserId of users) {
+            for (const tenantMembershipUserId of users) {
+                for (const membershipCustomerId of customers) {
+                    for (const projectedCustomerId of customers) {
+                        for (const membershipStatus of membershipStatuses) {
+                            for (const tenantMembershipCustomerId of customers) {
+                                for (const tenantMembershipTenantId of tenants) {
+                                    for (const tenantProjectionCustomerId of customers) {
+                                        for (const tenantProjectionTenantId of tenants) {
+                                            for (const customerStatus of organizationStatuses) {
+                                                for (const tenantStatus of organizationStatuses) {
+                                                    const tenantMembershipKey = createTenantKey(
+                                                        tenantMembershipCustomerId,
+                                                        tenantMembershipTenantId
+                                                    );
+                                                    const tenantProjectionKey = createTenantKey(
+                                                        tenantProjectionCustomerId,
+                                                        tenantProjectionTenantId
+                                                    );
+                                                    const customerMembership = createCustomerMembership(
+                                                        membershipUserId,
+                                                        membershipCustomerId,
+                                                        membershipStatus
+                                                    );
+                                                    const tenantMembership = createTenantMembership(
+                                                        tenantMembershipUserId,
+                                                        tenantMembershipKey
+                                                    );
+                                                    const customer = createCustomerLifecycle(
+                                                        projectedCustomerId,
+                                                        customerStatus
+                                                    );
+                                                    const tenant = createTenantLifecycle(
+                                                        tenantProjectionKey,
+                                                        tenantStatus
+                                                    );
+
+                                                    const expected =
+                                                        customerMembership.userId === tenantMembership.userId &&
+                                                        customerMembership.customerId ===
+                                                            tenantMembership.key.customerId &&
+                                                        customerMembership.customerId === customer.customerId &&
+                                                        customerMembership.status === 'active' &&
+                                                        tenantMembership.key.customerId === tenant.key.customerId &&
+                                                        tenantMembership.key.tenantId === tenant.key.tenantId &&
+                                                        customer.status === 'active' &&
+                                                        tenant.status === 'active';
+
+                                                    expect(
+                                                        isTenantMembershipAvailable(
+                                                            customerMembership,
+                                                            tenantMembership,
+                                                            customer,
+                                                            tenant
+                                                        )
+                                                    ).toBe(expected);
+                                                    combinations += 1;
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        expect(combinations).toBe(4_608);
+    });
 });
