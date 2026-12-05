@@ -14,7 +14,12 @@ import { Module } from '@nestjs/common';
 import { Iso8601DurationParserAdapter } from './adapters/outbound/durations/Iso8601DurationParserAdapter';
 import { SystemClockAdapter } from './adapters/outbound/clock/SystemClockAdapter';
 import { DefaultConfigAdapter } from './adapters/outbound/config/DefaultConfigAdapter';
-import { InMemoryAuditWriteMetricsAdapter } from './adapters/outbound/metrics/InMemoryAuditWriteMetricsAdapter';
+import { OpenTelemetryAuditWriteMetricsAdapter } from './adapters/outbound/metrics/OpenTelemetryAuditWriteMetricsAdapter';
+import { readOpenTelemetryMetricsConfiguration } from './adapters/outbound/metrics/OpenTelemetryMetricsConfiguration';
+import {
+    OpenTelemetryMetricsBinding,
+    OpenTelemetryMetricsRuntime,
+} from './adapters/outbound/metrics/OpenTelemetryMetricsRuntime';
 import { LocalLoggingOutboxPublisherAdapter } from './adapters/outbound/fake/LocalLoggingOutboxPublisherAdapter';
 import { SqliteApplicationRuntime } from './adapters/outbound/sqlite/SqliteApplicationRuntime';
 import { COMMON_DI_TOKENS, IAM_DI_TOKENS } from './application/ports/di/tokens';
@@ -25,6 +30,7 @@ import type { AuditWriteMetricsPort } from './application/ports/AuditWriteMetric
 import type { ClockPort } from './application/ports/ClockPort';
 import type { CustomerConfigPort } from './application/ports/CustomerConfigPort';
 import type { DurationParserPort } from './application/ports/DurationParserPort';
+import type { OutboxMetricsPort } from './application/ports/OutboxMetricsPort';
 
 const DEFAULT_SQLITE_DATABASE_PATH = '/var/lib/iam/iam.sqlite';
 const LOCAL_OUTBOX_PUBLISHER_PROVIDERS =
@@ -52,7 +58,17 @@ const readSqliteDatabasePath = (): string => {
         { provide: COMMON_DI_TOKENS.CLOCK, useClass: SystemClockAdapter },
         { provide: COMMON_DI_TOKENS.DURATION_PARSER, useClass: Iso8601DurationParserAdapter },
         { provide: IAM_DI_TOKENS.CUSTOMER_CONFIG, useClass: DefaultConfigAdapter },
-        { provide: IAM_DI_TOKENS.AUDIT_WRITE_METRICS, useClass: InMemoryAuditWriteMetricsAdapter },
+        {
+            provide: OpenTelemetryMetricsRuntime,
+            useFactory: (): OpenTelemetryMetricsRuntime =>
+                new OpenTelemetryMetricsRuntime(readOpenTelemetryMetricsConfiguration()),
+        },
+        {
+            provide: IAM_DI_TOKENS.AUDIT_WRITE_METRICS,
+            inject: [OpenTelemetryMetricsRuntime],
+            useFactory: (runtime: OpenTelemetryMetricsRuntime): OpenTelemetryAuditWriteMetricsAdapter =>
+                new OpenTelemetryAuditWriteMetricsAdapter(runtime.meter),
+        },
         { provide: IAM_DI_TOKENS.SQLITE_DATABASE_PATH, useFactory: readSqliteDatabasePath },
         {
             provide: IAM_DI_TOKENS.SQLITE_RUNTIME,
@@ -79,6 +95,22 @@ const readSqliteDatabasePath = (): string => {
                 clock: ClockPort
             ): AuditRetentionCleanupService =>
                 new AuditRetentionCleanupService(config, durationParser, maintenance, clock),
+        },
+        {
+            provide: OpenTelemetryMetricsBinding,
+            inject: [
+                OpenTelemetryMetricsRuntime,
+                IAM_DI_TOKENS.AUDIT_WRITE_METRICS,
+                IAM_DI_TOKENS.OUTBOX_METRICS,
+                COMMON_DI_TOKENS.CLOCK,
+            ],
+            useFactory: (
+                runtime: OpenTelemetryMetricsRuntime,
+                auditMetrics: AuditWriteMetricsPort,
+                outboxMetrics: OutboxMetricsPort,
+                clock: ClockPort
+            ): OpenTelemetryMetricsBinding =>
+                runtime.bindOperationalMetrics(auditMetrics, outboxMetrics, clock),
         },
     ],
 })
