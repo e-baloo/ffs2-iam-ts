@@ -16,6 +16,7 @@ import type { CustomerId } from '../../domain/identifiers';
 import type { CustomerMembership, TenantMembership } from '../../domain/memberships';
 import type { TenantKey } from '../../domain/organization';
 import type { OrganizationStatus } from '../../domain/organization';
+import type { SessionRepositoryPort } from './SessionRepositoryPort';
 
 /** Minimal write/read repository available only inside a local IAM transaction. */
 export interface MembershipRepositoryPort {
@@ -50,6 +51,7 @@ export interface IamTransactionPort {
     readonly auditOutbox: AuditOutboxPort;
     readonly identities: UserIdentityRepositoryPort;
     readonly memberships: MembershipRepositoryPort;
+    readonly sessions: SessionRepositoryPort;
 }
 
 export interface IamUnitOfWorkPort extends UnitOfWorkPort<IamTransactionPort> {}

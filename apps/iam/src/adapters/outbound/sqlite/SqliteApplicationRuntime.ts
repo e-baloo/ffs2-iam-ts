@@ -18,6 +18,7 @@ import type { IamTransactionPort, IamUnitOfWorkPort } from '../../../application
 import type { SynchronousTransactionResult } from '../../../application/ports/UnitOfWorkPort';
 import { SqliteMembershipRepository } from './SqliteMembershipRepository';
 import { SqliteUserIdentityRepository } from './SqliteUserIdentityRepository';
+import { SqliteSessionRepository } from './SqliteSessionRepository';
 import { SqliteOutboxDeliveryAdapter } from './SqliteOutboxDeliveryAdapter';
 import type {
     OutboxClaimRequest,
@@ -52,6 +53,7 @@ export class SqliteApplicationRuntime
                 auditOutbox: new SqliteAuditOutboxAdapter(connection),
                 identities: new SqliteUserIdentityRepository(connection),
                 memberships: new SqliteMembershipRepository(connection),
+                sessions: new SqliteSessionRepository(connection),
             })
         );
 

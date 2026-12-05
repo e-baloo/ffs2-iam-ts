@@ -12,9 +12,10 @@
 
 import coreIdentityOrganizationSql from './migrations/001_core_identity_organization.sql?raw';
 import auditOutboxSql from './migrations/002_audit_outbox.sql?raw';
+import customerSessionsSql from './migrations/003_customer_sessions.sql?raw';
 import type { SqliteMigrationDefinition } from './SqliteMigrationRunner';
 
-/** Persisted IAM slices; sessions/RBAC/policies and machines remain to be added by later migrations. */
+/** Persisted IAM slices; refresh/selection/operator sessions, RBAC, policies and machines remain outstanding. */
 export const IAM_SQLITE_MIGRATIONS: readonly SqliteMigrationDefinition[] = Object.freeze([
     Object.freeze({
         version: 1,
@@ -25,5 +26,10 @@ export const IAM_SQLITE_MIGRATIONS: readonly SqliteMigrationDefinition[] = Objec
         version: 2,
         name: 'transactional-audit-outbox',
         sql: auditOutboxSql,
+    }),
+    Object.freeze({
+        version: 3,
+        name: 'customer-session-activity',
+        sql: customerSessionsSql,
     }),
 ]);

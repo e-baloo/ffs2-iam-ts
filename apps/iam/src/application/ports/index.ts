@@ -21,4 +21,5 @@ export * from './MembershipAuditEventFactoryPort';
 export * from './OutboxDeliveryPort';
 export * from './OutboxMetricsPort';
 export * from './OutboxPublisherPort';
+export * from './SessionRepositoryPort';
 export * from './UnitOfWorkPort';

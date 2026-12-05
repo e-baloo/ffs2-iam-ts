@@ -47,8 +47,58 @@ describe('SQLite application runtime and core schema', () => {
             expect(tables).toContain('tenant_refs');
             expect(tables).toContain('customer_memberships');
             expect(tables).toContain('tenant_memberships');
+            expect(tables).toContain('sessions');
         } finally {
             unitOfWork.close();
+            rmSync(directory, { recursive: true, force: true });
+        }
+    });
+
+    it('upgrades a version-2 database with existing identity and membership data to customer sessions', () => {
+        const directory = mkdtempSync(join(tmpdir(), 'ffs2-iam-runtime-session-upgrade-'));
+        const filename = join(directory, 'iam.sqlite');
+        const bootstrap = new SqliteUnitOfWorkAdapter(filename, () => undefined);
+
+        try {
+            const previousMigrations = IAM_SQLITE_MIGRATIONS.filter(migration => migration.version <= 2);
+            new SqliteMigrationRunner(bootstrap.connectionForInfrastructure, previousMigrations).migrate();
+            bootstrap.connectionForInfrastructure.exec(`
+                INSERT INTO users (user_id, status, created_at_ms, updated_at_ms)
+                VALUES ('legacy-user', 'active', 1, 1);
+                INSERT INTO customer_refs (customer_id, label, status, source_revision, updated_at_ms)
+                VALUES ('1000000001', 'Customer Alpha', 'active', 1, 1);
+                INSERT INTO customer_memberships (user_id, customer_id, status, created_at_ms, updated_at_ms)
+                VALUES ('legacy-user', '1000000001', 'active', 1, 1);
+            `);
+        } finally {
+            bootstrap.close();
+        }
+
+        const runtime = new SqliteApplicationRuntime(filename);
+
+        try {
+            expect(
+                runtime.runInTransaction(transaction => transaction.identities.findUserStatus('legacy-user'))
+            ).toBe('active');
+            expect(
+                runtime.runInTransaction(transaction =>
+                    transaction.sessions.createCustomerSession({
+                        sessionId: 'legacy-upgraded-session',
+                        userId: 'legacy-user',
+                        customerId: '1000000001',
+                        createdAtMs: 1_000,
+                        idleTimeoutMs: 500,
+                        absoluteExpiresAtMs: 2_000,
+                    })
+                )
+            ).toBe(true);
+            expect(
+                runtime.runInTransaction(transaction =>
+                    transaction.sessions.findCustomerSession('legacy-upgraded-session')?.userId
+                )
+            ).toBe('legacy-user');
+        } finally {
+            runtime.onApplicationShutdown();
             rmSync(directory, { recursive: true, force: true });
         }
     });

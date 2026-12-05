@@ -18,6 +18,7 @@ import { SqliteAuditOutboxAdapter } from '../../adapters/outbound/sqlite/SqliteA
 import { IAM_SQLITE_MIGRATIONS } from '../../adapters/outbound/sqlite/SqliteMigrations';
 import { SqliteMigrationRunner } from '../../adapters/outbound/sqlite/SqliteMigrationRunner';
 import { SqliteMembershipRepository } from '../../adapters/outbound/sqlite/SqliteMembershipRepository';
+import { SqliteSessionRepository } from '../../adapters/outbound/sqlite/SqliteSessionRepository';
 import { SqliteUserIdentityRepository } from '../../adapters/outbound/sqlite/SqliteUserIdentityRepository';
 import { SqliteUnitOfWorkAdapter } from '../../adapters/outbound/sqlite/SqliteUnitOfWorkAdapter';
 import type { IamTransactionPort } from '../ports/IamTransactionPort';
@@ -174,6 +175,7 @@ const withUnitOfWork = (run: (unitOfWork: SqliteUnitOfWorkAdapter<TestTransactio
         auditOutbox: new SqliteAuditOutboxAdapter(connection),
         identities: new SqliteUserIdentityRepository(connection),
         memberships: new SqliteMembershipRepository(connection),
+        sessions: new SqliteSessionRepository(connection),
         insertBusinessRecord: id => {
             connection.prepare('INSERT INTO command_test_records (id) VALUES (?)').run(id);
         },
