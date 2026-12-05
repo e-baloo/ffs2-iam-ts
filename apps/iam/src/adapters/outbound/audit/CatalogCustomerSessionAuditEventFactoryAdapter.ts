@@ -14,7 +14,7 @@ import type { CustomerSessionAuditEventFactoryPort } from '../../../application/
 import type { UuidV7Port } from '../../../application/ports/UuidV7Port';
 import { createCatalogAuditEvent } from './CatalogAuditEventFactorySupport';
 
-/** Maps customer-session creation outcomes without recording session credentials or IDs. */
+/** Maps customer-session lifecycle outcomes without recording session credentials or IDs. */
 export class CatalogCustomerSessionAuditEventFactoryAdapter implements CustomerSessionAuditEventFactoryPort {
     constructor(private readonly uuidV7: UuidV7Port) {}
 
@@ -43,6 +43,34 @@ export class CatalogCustomerSessionAuditEventFactoryAdapter implements CustomerS
             ...(input.context.actor === undefined ? {} : { actor: input.context.actor }),
             subject: { type: 'customer-session', id: input.userId },
             scope: { customerId: input.customerId },
+            ...(input.context.correlationId === undefined ? {} : { correlationId: input.context.correlationId }),
+            ...(input.context.coordinationId === undefined ? {} : { coordinationId: input.context.coordinationId }),
+        });
+    }
+
+    customerSessionRevoked(input: Parameters<CustomerSessionAuditEventFactoryPort['customerSessionRevoked']>[0]) {
+        return createCatalogAuditEvent(this.uuidV7, {
+            occurredAtMs: input.occurredAtMs,
+            action: 'session.customer.revoked',
+            reasonCode: 'completed',
+            origin: input.context.origin,
+            ...(input.context.actor === undefined ? {} : { actor: input.context.actor }),
+            subject: { type: 'customer-session', id: input.userId },
+            scope: { customerId: input.customerId },
+            ...(input.context.correlationId === undefined ? {} : { correlationId: input.context.correlationId }),
+            ...(input.context.coordinationId === undefined ? {} : { coordinationId: input.context.coordinationId }),
+        });
+    }
+
+    customerSessionRevocationDenied(
+        input: Parameters<CustomerSessionAuditEventFactoryPort['customerSessionRevocationDenied']>[0]
+    ) {
+        return createCatalogAuditEvent(this.uuidV7, {
+            occurredAtMs: input.occurredAtMs,
+            action: 'session.customer.revocation_denied',
+            reasonCode: input.reasonCode,
+            origin: input.context.origin,
+            ...(input.context.actor === undefined ? {} : { actor: input.context.actor }),
             ...(input.context.correlationId === undefined ? {} : { correlationId: input.context.correlationId }),
             ...(input.context.coordinationId === undefined ? {} : { coordinationId: input.context.coordinationId }),
         });

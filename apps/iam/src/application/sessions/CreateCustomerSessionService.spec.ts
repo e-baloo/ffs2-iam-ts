@@ -170,6 +170,18 @@ const createService = (
                 input.reasonCode,
                 input
             ),
+        customerSessionRevoked: input =>
+            buildEvent(`customer-session-event-${++eventNumber}`, 'session.customer.revoked', 'completed', input),
+        customerSessionRevocationDenied: input => ({
+            eventId: `customer-session-event-${++eventNumber}`,
+            schemaVersion: 1,
+            occurredAtMs: input.occurredAtMs,
+            action: 'session.customer.revocation_denied',
+            reasonCode: input.reasonCode,
+            origin: input.context.origin,
+            ...(input.context.actor === undefined ? {} : { actor: input.context.actor }),
+            ...(input.context.correlationId === undefined ? {} : { correlationId: input.context.correlationId }),
+        }),
     };
 
     return new CreateCustomerSessionService(unitOfWork, { now }, auditEvents);

@@ -27,7 +27,8 @@ export class IamCommandDenied extends Error {
 
 export interface AuditedCommandSuccess<TValue> {
     readonly value: TValue;
-    readonly auditEvent: AuditEvent;
+    /** Omitted only for an idempotent no-op that makes no state transition. */
+    readonly auditEvent?: AuditEvent;
 }
 
 export type AuditedCommandResult<TValue> =
@@ -35,8 +36,8 @@ export type AuditedCommandResult<TValue> =
     | Readonly<{ status: 'denied'; reasonCode: string; auditPersisted: boolean }>;
 
 /**
- * Commits success evidence with the command, or records a typed business denial
- * in a new transaction after the failed command transaction has rolled back.
+ * Commits success evidence with a state-changing command, or records a typed
+ * business denial after rollback. Idempotent no-ops may omit success evidence.
  */
 export const executeAuditedCommand = <TTransaction extends IamTransactionPort, TValue>(
     unitOfWork: UnitOfWorkPort<TTransaction>,
@@ -45,7 +46,11 @@ export const executeAuditedCommand = <TTransaction extends IamTransactionPort, T
     try {
         const result = unitOfWork.runInTransaction<TValue>(transaction => {
             const success = command(transaction);
-            transaction.auditOutbox.append(success.auditEvent);
+
+            if (success.auditEvent !== undefined) {
+                transaction.auditOutbox.append(success.auditEvent);
+            }
+
             return success.value;
         });
 

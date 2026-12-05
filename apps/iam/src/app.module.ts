@@ -20,6 +20,7 @@ import { ProvisionUserIdentityService } from './application/identities/Provision
 import { CreateCustomerMembershipService } from './application/memberships/CreateCustomerMembershipService';
 import { CreateTenantMembershipService } from './application/memberships/CreateTenantMembershipService';
 import { CreateCustomerSessionService } from './application/sessions/CreateCustomerSessionService';
+import { RevokeCustomerSessionService } from './application/sessions/RevokeCustomerSessionService';
 import { SystemClockAdapter } from './adapters/outbound/clock/SystemClockAdapter';
 import { DefaultConfigAdapter } from './adapters/outbound/config/DefaultConfigAdapter';
 import { OpenTelemetryAuditWriteMetricsAdapter } from './adapters/outbound/metrics/OpenTelemetryAuditWriteMetricsAdapter';
@@ -133,6 +134,19 @@ const readSqliteDatabasePath = (): string => {
                 clock: ClockPort,
                 auditEvents: CustomerSessionAuditEventFactoryPort
             ) => new CreateCustomerSessionService(unitOfWork, clock, auditEvents),
+        },
+        {
+            provide: RevokeCustomerSessionService,
+            inject: [
+                IAM_DI_TOKENS.SQLITE_RUNTIME,
+                COMMON_DI_TOKENS.CLOCK,
+                IAM_DI_TOKENS.CUSTOMER_SESSION_AUDIT_EVENTS,
+            ],
+            useFactory: (
+                unitOfWork: IamUnitOfWorkPort,
+                clock: ClockPort,
+                auditEvents: CustomerSessionAuditEventFactoryPort
+            ) => new RevokeCustomerSessionService(unitOfWork, clock, auditEvents),
         },
         { provide: IAM_DI_TOKENS.CUSTOMER_CONFIG, useClass: DefaultConfigAdapter },
         { provide: IAM_DI_TOKENS.ORGANIZATION_DIRECTORY, useClass: FakeOrganizationAdapter },

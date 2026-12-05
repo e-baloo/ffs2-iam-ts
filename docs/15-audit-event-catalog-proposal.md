@@ -63,4 +63,4 @@ Do not silently convert an omitted field to an empty string or copy untrusted at
 3. Keep attempted User IDs, external identities, and missing-session identifiers out of denial audit unless a separate privacy decision approves them.
 4. Add and review each remaining required security-mutation event family before enabling its application use case.
 
-Production factories now map internal User/identity provisioning, customer/tenant membership, and customer-session creation outcomes to the approved action/reason/redaction rules. Session revocation remains repository-only; its audited application use case is still a separate slice. The audit rows remain local-only; NATS publication and its wire/ACL contracts remain blocked.
+Production factories now map internal User/identity provisioning, customer/tenant membership, and customer-session creation outcomes to the approved action/reason/redaction rules. The internal revocation service audits only the first transition and emits a redacted not-found denial; repeat revocations produce no duplicate event. The audit rows remain local-only; NATS publication and its wire/ACL contracts remain blocked.

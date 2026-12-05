@@ -17,6 +17,7 @@ export type CustomerSessionCreationDenialReason =
     | 'resolved-session-deadline-expired'
     | 'customer-session-creation-unavailable'
     | 'invalid-command';
+export type CustomerSessionRevocationDenialReason = 'session-not-found' | 'invalid-command';
 
 export interface CustomerSessionAuditContext {
     readonly origin: AuditOrigin;
@@ -33,9 +34,19 @@ export interface CustomerSessionAuditInput {
     readonly context: CustomerSessionAuditContext;
 }
 
+/** Redacted input for a missing-session denial; deliberately has no attempted session identifier. */
+export interface CustomerSessionRevocationDenialAuditInput {
+    readonly occurredAtMs: number;
+    readonly context: CustomerSessionAuditContext;
+}
+
 export interface CustomerSessionAuditEventFactoryPort {
     customerSessionCreated(input: CustomerSessionAuditInput): AuditEvent;
     customerSessionCreationDenied(
         input: CustomerSessionAuditInput & { readonly reasonCode: CustomerSessionCreationDenialReason }
+    ): AuditEvent;
+    customerSessionRevoked(input: CustomerSessionAuditInput): AuditEvent;
+    customerSessionRevocationDenied(
+        input: CustomerSessionRevocationDenialAuditInput & { readonly reasonCode: CustomerSessionRevocationDenialReason }
     ): AuditEvent;
 }
