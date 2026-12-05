@@ -12,6 +12,7 @@
 
 import { Module } from '@nestjs/common';
 import { Iso8601DurationParserAdapter } from './adapters/outbound/durations/Iso8601DurationParserAdapter';
+import { NodeUuidV7Adapter } from './adapters/outbound/crypto/NodeUuidV7Adapter';
 import { SystemClockAdapter } from './adapters/outbound/clock/SystemClockAdapter';
 import { DefaultConfigAdapter } from './adapters/outbound/config/DefaultConfigAdapter';
 import { OpenTelemetryAuditWriteMetricsAdapter } from './adapters/outbound/metrics/OpenTelemetryAuditWriteMetricsAdapter';
@@ -58,6 +59,7 @@ const readSqliteDatabasePath = (): string => {
     providers: [
         { provide: COMMON_DI_TOKENS.CLOCK, useClass: SystemClockAdapter },
         { provide: COMMON_DI_TOKENS.DURATION_PARSER, useClass: Iso8601DurationParserAdapter },
+        { provide: COMMON_DI_TOKENS.UUID_V7, useClass: NodeUuidV7Adapter },
         { provide: IAM_DI_TOKENS.CUSTOMER_CONFIG, useClass: DefaultConfigAdapter },
         { provide: IAM_DI_TOKENS.ORGANIZATION_DIRECTORY, useClass: FakeOrganizationAdapter },
         {

@@ -18,6 +18,7 @@ describe('shared technical DI token declarations', () => {
         expect(Object.isFrozen(COMMON_DI_TOKENS)).toBe(true);
         expect(Symbol.keyFor(COMMON_DI_TOKENS.CLOCK)).toBe('common:clock');
         expect(Symbol.keyFor(COMMON_DI_TOKENS.DURATION_PARSER)).toBe('common:duration-parser');
+        expect(Symbol.keyFor(COMMON_DI_TOKENS.UUID_V7)).toBe('common:uuid-v7');
         expect(Object.isFrozen(IAM_DI_TOKENS)).toBe(true);
         expect(Symbol.keyFor(IAM_DI_TOKENS.SQLITE_DATABASE_PATH)).toBe('iam:sqlite-database-path');
         expect(Symbol.keyFor(IAM_DI_TOKENS.ORGANIZATION_DIRECTORY)).toBe('iam:organization-directory');

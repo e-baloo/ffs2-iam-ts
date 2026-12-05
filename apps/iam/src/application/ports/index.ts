@@ -24,4 +24,5 @@ export * from './OutboxMetricsPort';
 export * from './OutboxPublisherPort';
 export * from './SessionRepositoryPort';
 export * from './UnitOfWorkPort';
+export * from './UuidV7Port';
 export * from './UserIdentityAuditEventFactoryPort';

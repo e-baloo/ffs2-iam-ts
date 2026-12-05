@@ -22,11 +22,13 @@ import type { OutboxDeliveryPort } from '../OutboxDeliveryPort';
 import type { OutboxMetricsPort } from '../OutboxMetricsPort';
 import type { OutboxPublisherPort } from '../OutboxPublisherPort';
 import type { OrganizationDirectoryPort } from '../OrganizationDirectoryPort';
+import type { UuidV7Port } from '../UuidV7Port';
 
 /** Sole owner of shared technical token declarations in this application composition. */
 export const COMMON_DI_TOKENS = Object.freeze({
     CLOCK: createDiToken<ClockPort>({ bc: 'common', binding: 'clock' }),
     DURATION_PARSER: createDiToken<DurationParserPort>({ bc: 'common', binding: 'duration-parser' }),
+    UUID_V7: createDiToken<UuidV7Port>({ bc: 'common', binding: 'uuid-v7' }),
 });
 
 /** IAM composition tokens; configuration does not widen business identifier types. */

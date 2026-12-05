@@ -12,3 +12,4 @@
 
 export * from './DiToken';
 export * from './Slug';
+export * from './UuidV7';
