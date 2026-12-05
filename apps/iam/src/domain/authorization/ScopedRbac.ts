@@ -31,7 +31,10 @@ export interface ScopedRole<
 > {
     readonly id: TRoleId;
     readonly scope: AuthorizationScope;
+    /** Exact permission identifiers granted by this role. */
     readonly permissionIds: readonly TPermissionId[];
+    /** Exact permission identifiers explicitly denied by this role; selectors are not interpreted here. */
+    readonly deniedPermissionIds?: readonly TPermissionId[];
 }
 
 /** A principal's explicit assignment of a role at a concrete scope. */
@@ -47,7 +50,8 @@ export type ScopedRbacDenialReason =
     | 'permission-scope-not-allowed'
     | 'no-role-assignment'
     | 'invalid-role-assignment'
-    | 'permission-not-in-role';
+    | 'permission-not-in-role'
+    | 'explicit-deny';
 
 export type ScopedRbacDecision =
     | Readonly<{ allowed: true }>
@@ -98,6 +102,7 @@ export const evaluateScopedRolePermission = <
     }
 
     let permissionAssigned = false;
+    let explicitlyDenied = false;
 
     for (const assignment of assignments) {
         const matchingRoles = input.roles.filter(role => role.id === assignment.roleId);
@@ -117,6 +122,11 @@ export const evaluateScopedRolePermission = <
         }
 
         permissionAssigned ||= role.permissionIds.includes(input.permissionId);
+        explicitlyDenied ||= role.deniedPermissionIds?.includes(input.permissionId) ?? false;
+    }
+
+    if (explicitlyDenied) {
+        return deny('explicit-deny');
     }
 
     return permissionAssigned ? allow() : deny('permission-not-in-role');

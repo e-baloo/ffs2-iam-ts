@@ -134,6 +134,21 @@ describe('tenant-scoped RBAC decision', () => {
             reason: 'no-role-assignment',
         });
     });
+
+    it('applies a role-attached Deny at the same exact tenant scope', () => {
+        expect(
+            evaluateSingle({
+                roles: [
+                    {
+                        id: 'paris-reader',
+                        scope: parisScope,
+                        permissionIds: [permissionId],
+                        deniedPermissionIds: [permissionId],
+                    },
+                ],
+            })
+        ).toEqual({ allowed: false, reason: 'explicit-deny' });
+    });
 });
 
 describe('multi-tenant scoped RBAC decision', () => {
@@ -145,6 +160,21 @@ describe('multi-tenant scoped RBAC decision', () => {
         expect(
             evaluateMulti({
                 assignments: [multiBase.assignments[0]!],
+            })
+        ).toEqual({ allowed: false, reason: 'target-denied' });
+    });
+
+    it('denies the entire multi-tenant request when one target has an applicable role Deny', () => {
+        expect(
+            evaluateMulti({
+                roles: [
+                    ...multiBase.roles,
+                    { id: 'lyon-deny', scope: lyonScope, permissionIds: [], deniedPermissionIds: [permissionId] },
+                ],
+                assignments: [
+                    ...multiBase.assignments,
+                    { principalId, roleId: 'lyon-deny', scope: lyonScope },
+                ],
             })
         ).toEqual({ allowed: false, reason: 'target-denied' });
     });

@@ -108,6 +108,49 @@ describe('scoped RBAC decision', () => {
         ).toEqual({ allowed: false, reason: 'ambiguous-permission' });
     });
 
+    it('lets an exact Deny on any assigned role override Allow grants from all assigned roles', () => {
+        expect(
+            evaluate({
+                roles: [
+                    { id: 'reader', scope: customerScope, permissionIds: [permissionId] },
+                    { id: 'restricted', scope: customerScope, permissionIds: [], deniedPermissionIds: [permissionId] },
+                ],
+                assignments: [
+                    { principalId: 'principal-a', roleId: 'reader', scope: customerScope },
+                    { principalId: 'principal-a', roleId: 'restricted', scope: customerScope },
+                ],
+            })
+        ).toEqual({ allowed: false, reason: 'explicit-deny' });
+    });
+
+    it('does not treat a Deny as a grant or match an unrelated exact permission identifier', () => {
+        expect(
+            evaluate({
+                roles: [
+                    {
+                        id: roleId,
+                        scope: customerScope,
+                        permissionIds: [],
+                        deniedPermissionIds: ['permission-b'],
+                    },
+                ],
+            })
+        ).toEqual({ allowed: false, reason: 'permission-not-in-role' });
+
+        expect(
+            evaluate({
+                roles: [
+                    { id: 'reader', scope: customerScope, permissionIds: [permissionId] },
+                    { id: 'restricted', scope: customerScope, permissionIds: [], deniedPermissionIds: ['permission-b'] },
+                ],
+                assignments: [
+                    { principalId: 'principal-a', roleId: 'reader', scope: customerScope },
+                    { principalId: 'principal-a', roleId: 'restricted', scope: customerScope },
+                ],
+            })
+        ).toEqual({ allowed: true });
+    });
+
     it('satisfies scoped Allow prerequisites across the finite role, assignment and scope combinations', () => {
         const scopes = [
             { kind: 'platform' },
