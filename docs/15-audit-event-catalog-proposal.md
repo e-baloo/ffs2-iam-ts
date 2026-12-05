@@ -10,7 +10,7 @@ Required security-mutation events outside these slices remain to be added before
 
 ## Proposed event envelope
 
-Keep a closed, schema-validated event shape rather than adding arbitrary metadata. The proposed `interBcTraceId` below is a new fixed field for the future catalog; this proposal does not change the current TypeScript event interface or SQLite schema.
+Keep a closed, schema-validated event shape rather than adding arbitrary metadata. The proposed `coordinationId` below is a new fixed field for the future catalog; this proposal does not change the current TypeScript event interface or SQLite schema.
 
 | Field | Proposed rule |
 | --- | --- |
@@ -24,9 +24,9 @@ Keep a closed, schema-validated event shape rather than adding arbitrary metadat
 | `subject` | Include only the affected IAM entity type and canonical identifier needed to identify the mutation. |
 | `scope` | Include only the relevant concrete `customerId` and, when applicable, concrete `tenantId`; omit unrelated scope. |
 | `correlationId` | Optional bounded opaque request/correlation identifier; never a token or arbitrary header value. |
-| `interBcTraceId` | **New proposal:** bounded opaque tag shared by events belonging to one cross-BC operation. For a future authenticated gRPC call, accept it only from trusted inter-BC context after mTLS caller validation; never copy an untrusted public HTTP header. Omit for local-only operations. Exact format, creator, propagation rules, and which cross-BC operations require it remain open. |
+| `coordinationId` | **New proposal:** bounded opaque identifier shared by events belonging to one operation coordinated across BCs. For a future authenticated gRPC call, accept it only from trusted inter-BC context after mTLS caller validation; never copy an untrusted public HTTP header. Omit for local-only operations. Exact format, creator, propagation rules, and which cross-BC operations require it remain open. |
 
-`interBcTraceId` is proposed as distinct from `correlationId` (request-level correlation), OpenTelemetry trace context (telemetry), and event `causationId` (event-chain causality). `origin: grpc` identifies a transport, not the calling BC. The existing audit requirements also call for trustworthy source-service identity; its fixed field and binding to the verified mTLS identity still need an explicit contract and are not introduced by this tag alone.
+`coordinationId` is proposed as distinct from `correlationId` (request-level correlation), OpenTelemetry `traceId`/trace context (telemetry), and event `causationId` (event-chain causality). `origin: grpc` identifies a transport, not the calling BC. The existing audit requirements also call for trustworthy source-service identity; its fixed field and binding to the verified mTLS identity still need an explicit contract and are not introduced by this tag alone.
 
 The audit row and outbox row remain in the same transaction as the successful creation/security mutation. A denial is appended after the attempted business transaction rolls back. Audit failure never changes a denial into an allow or a failed mutation into success. An idempotent retry that makes no state transition emits no duplicate success-mutation event.
 
@@ -59,7 +59,7 @@ Do not silently convert an omitted field to an empty string or copy untrusted at
 
 1. Approve or revise the action and reason-code strings, including whether the proposed `invalid-command` reason is acceptable.
 2. Approve the proposed `origin` values and canonical actor/subject identifier handling.
-3. Decide whether `interBcTraceId` is the intended tag, who creates/propagates it, its format/bounds, and which authenticated cross-BC operations require it; separately define how source-service identity is recorded from trusted mTLS identity.
+3. Confirm `coordinationId` as the intended tag, who creates/propagates it, its format/bounds, and which authenticated cross-BC operations require it; separately define how source-service identity is recorded from trusted mTLS identity.
 4. Decide whether attempted User IDs and missing-session request identifiers may appear in denial audit, or whether those fields must be omitted.
 5. Approve this initial-slice catalog as a deliberately incomplete foundation, with each remaining security-mutation family added and reviewed before its application use case is enabled.
 
