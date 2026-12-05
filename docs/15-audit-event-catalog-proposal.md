@@ -24,7 +24,7 @@ Keep a closed, schema-validated event shape rather than adding arbitrary metadat
 | `subject` | Include only the affected IAM entity type and canonical identifier needed to identify the mutation. |
 | `scope` | Include only the relevant concrete `customerId` and, when applicable, concrete `tenantId`; omit unrelated scope. |
 | `correlationId` | Optional bounded opaque request/correlation identifier; never a token or arbitrary header value. |
-| `coordinationId` | **New proposal:** bounded opaque identifier shared by events belonging to one operation coordinated across BCs. For a future authenticated gRPC call, accept it only from trusted inter-BC context after mTLS caller validation; never copy an untrusted public HTTP header. Omit for local-only operations. Exact format, creator, propagation rules, and which cross-BC operations require it remain open. |
+| `coordinationId` | **New requirement:** UUIDv7 shared by events belonging to one operation coordinated across BCs. For a future authenticated gRPC call, accept it only from trusted inter-BC context after mTLS caller validation; never copy an untrusted public HTTP header. Omit for local-only operations. Creator, propagation rules, and which cross-BC operations require it remain open. |
 
 `coordinationId` is proposed as distinct from `correlationId` (request-level correlation), OpenTelemetry `traceId`/trace context (telemetry), and event `causationId` (event-chain causality). `origin: grpc` identifies a transport, not the calling BC. The existing audit requirements also call for trustworthy source-service identity; its fixed field and binding to the verified mTLS identity still need an explicit contract and are not introduced by this tag alone.
 
@@ -59,7 +59,7 @@ Do not silently convert an omitted field to an empty string or copy untrusted at
 
 1. Approve or revise the action and reason-code strings, including whether the proposed `invalid-command` reason is acceptable.
 2. Approve the proposed `origin` values and canonical actor/subject identifier handling.
-3. Confirm `coordinationId` as the intended tag, who creates/propagates it, its format/bounds, and which authenticated cross-BC operations require it; separately define how source-service identity is recorded from trusted mTLS identity.
+3. Confirm who creates/propagates the UUIDv7 `coordinationId` and which authenticated cross-BC operations require it; separately define how source-service identity is recorded from trusted mTLS identity.
 4. Decide whether attempted User IDs and missing-session request identifiers may appear in denial audit, or whether those fields must be omitted.
 5. Approve this initial-slice catalog as a deliberately incomplete foundation, with each remaining security-mutation family added and reviewed before its application use case is enabled.
 
