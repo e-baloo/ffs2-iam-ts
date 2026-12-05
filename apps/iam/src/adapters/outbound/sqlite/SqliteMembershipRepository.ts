@@ -23,10 +23,6 @@ interface CustomerMembershipRow {
     readonly status: 'active' | 'suspended';
 }
 
-interface UserStatusRow {
-    readonly status: 'active' | 'suspended' | 'deleted';
-}
-
 interface CustomerStatusRow {
     readonly status: 'active' | 'suspended' | 'deleted';
 }
@@ -40,14 +36,6 @@ interface TenantMembershipRow {
 /** Explicit SQLite mapping for membership data; instances are created per UoW transaction. */
 export class SqliteMembershipRepository implements MembershipRepositoryPort {
     constructor(private readonly connection: Database.Database) {}
-
-    findUserStatus(userId: string): 'active' | 'suspended' | 'deleted' | undefined {
-        const row = this.connection.prepare('SELECT status FROM users WHERE user_id = ?').get(userId) as
-            | UserStatusRow
-            | undefined;
-
-        return row?.status;
-    }
 
     findCustomerStatus(customerId: CustomerId): OrganizationStatus | undefined {
         const row = this.connection.prepare('SELECT status FROM customer_refs WHERE customer_id = ?').get(customerId) as

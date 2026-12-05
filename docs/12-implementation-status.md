@@ -9,13 +9,13 @@ The repository now has a pnpm workspace and one TypeScript/NestJS application pa
 
 The default Compose profile starts the IAM health-only process, Caddy HTTPS reverse proxy, and Rauthy `0.38.0` with `LOCAL_TEST=true`. NATS remains in an optional `nats-integration` profile and IAM does not connect to it; local outbox delivery uses the logging fake. Compose validation, container build, prior service startup, health routing, and the NATS health endpoint have been checked. The existing Compose stack was not recreated after the optional profile was added. The stack is development-only; Rauthy login/passkey policy, certificate trust, production secrets, and operational recovery have not been qualified.
 
-Current verification used Node.js `26.12.1` and pnpm `12.15.0`: TypeScript type-check passed, all 173 tests across 27 files passed, Vite and Docker image builds passed, and `docker compose config --quiet` passed. The locally started Compose stack was smoke-tested; its containers remain running unless explicitly stopped.
+Current verification used Node.js `26.12.1` and pnpm `12.15.0`: TypeScript type-check passed, all 177 tests across 28 files passed, Vite and Docker image builds passed, and `docker compose config --quiet` passed. The locally started Compose stack was smoke-tested; its containers remain running unless explicitly stopped.
 
 ## What is specified, not implemented
 
 - Session/authorization cache integration and qualification remain outstanding. A bounded, version-fenced in-process cache primitive now exists with explicit capacity and configurable maximum age, but no TTL has been qualified, no domain cache key contract is enforced, and it must not be treated as an authorization decision source.
 
-- Authentication/OIDC login, passkey proof qualification, account/session lifecycle, refresh rotation, authorization, scoped RBAC, machine principals, bootstrap, and revocation behavior.
+- Authentication/OIDC login, passkey proof qualification, account-provisioning use cases and lifecycle, session persistence/lifecycle, refresh rotation, authorization, scoped RBAC, machine principals, bootstrap, and revocation behavior. A transaction-scoped SQLite repository now persists User rows and exact external issuer/subject bindings, but it does not provision through an application command or public API.
 - The complete production IAM schema/migrations, most transaction-scoped business repositories/use cases, session-deadline persistence, business audit/outbox wiring, scheduled audit cleanup, external metrics/alert export, and a composed NATS background publisher/consumer. The relay core and local fake are not wired to a worker; no real NATS adapter, connection, or stream is present, and the HTTP process still performs no IAM business writes.
 - The full application/API contract, gRPC/Protobuf, public generated OpenAPI/Swagger UI, integrated fake Organization source, and provisioning tooling.
 - Organization projection ingestion, source revision/tombstone fencing, labels, other membership management use cases, role/permission persistence and full authorization. The first customer-membership provisioning slice is not exposed and has no authentication/operator-authorization check. The pure tenant-scoped evaluator combines supplied membership/lifecycle facts with RBAC, but does not check sessions, projection freshness, trusted resource ownership or audit, so it is not an end-to-end access decision.
@@ -27,7 +27,7 @@ The Rauthy container's successful startup/HTTP redirect is not evidence that OID
 ## Next implementation gates
 
 1. Keep the initial customer-membership provisioner non-HTTP until the caller authentication/operator-RBAC and event-catalog contracts are approved; then extend the application flow without trusting directory data as a membership grant.
-2. Continue Phase 1 by adding account/session persistence and then integrating the cache only after the key, invalidation, and freshness contracts are qualified; complete contract-gated audit/outbox operations before declaring phases complete. The real NATS adapter/ACL work waits for the event format, and P2.5 still lacks external metrics/alert export.
+2. Continue Phase 1 with test-only User/account use cases and session schema/persistence only after their contracts are frozen; integrate the cache only after key, invalidation, and freshness contracts are qualified. Complete contract-gated audit/outbox operations before declaring phases complete. The real NATS adapter/ACL work waits for the event format, and P2.5 still lacks external metrics/alert export.
 3. Freeze label Unicode and fake snapshot/revision/recreation semantics before Organization projection; keep the Rauthy proof gate and authentication/session claims blocked until qualified against the selected release.
 4. Continue vertical slices in the [roadmap](07-roadmap.md) order with acceptance tests; do not expose unauthenticated registration or provisioning shortcuts.
 

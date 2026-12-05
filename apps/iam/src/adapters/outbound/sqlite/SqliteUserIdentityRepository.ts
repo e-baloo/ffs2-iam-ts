@@ -1,0 +1,76 @@
+/*
+ * Copyright (c) 2026 FFS2 IP SAS. All rights reserved.
+ * Proprietary and confidential.
+ * Licensed under the FFS2 Commercial License.
+ *
+ * Use, reproduction, modification, distribution, or disclosure of this
+ * source code, in whole or in part, is prohibited except under a valid
+ * written commercial agreement with FFS2 IP SAS.
+ *
+ * See LICENSE.md for the full license terms.
+ */
+
+import type Database from 'better-sqlite3';
+import type {
+    ExternalIdentityReference,
+    UserIdentityRepositoryPort,
+    UserStatus,
+} from '../../../application/ports/IamTransactionPort';
+
+interface UserStatusRow {
+    readonly status: UserStatus;
+}
+
+interface ExternalIdentityRow {
+    readonly user_id: string;
+}
+
+/** Explicit SQLite mappings for User and exact issuer/subject identity persistence. */
+export class SqliteUserIdentityRepository implements UserIdentityRepositoryPort {
+    constructor(private readonly connection: Database.Database) {}
+
+    findUserStatus(userId: string): UserStatus | undefined {
+        const row = this.connection.prepare('SELECT status FROM users WHERE user_id = ?').get(userId) as
+            | UserStatusRow
+            | undefined;
+
+        return row?.status;
+    }
+
+    findUserIdByExternalIdentity(issuer: string, subject: string): string | undefined {
+        const row = this.connection
+            .prepare('SELECT user_id FROM external_identities WHERE issuer = ? AND subject = ?')
+            .get(issuer, subject) as ExternalIdentityRow | undefined;
+
+        return row?.user_id;
+    }
+
+    createUser(userId: string, status: UserStatus, createdAtMs: number): void {
+        validateTimestamp(createdAtMs);
+        this.connection
+            .prepare(
+                'INSERT INTO users (user_id, status, created_at_ms, updated_at_ms) VALUES (?, ?, ?, ?)'
+            )
+            .run(userId, status, createdAtMs, createdAtMs);
+    }
+
+    bindExternalIdentity(identity: ExternalIdentityReference, createdAtMs: number): void {
+        validateTimestamp(createdAtMs);
+
+        if (identity.issuer.length === 0 || identity.subject.length === 0 || identity.userId.length === 0) {
+            throw new TypeError('External identity reference is invalid.');
+        }
+
+        this.connection
+            .prepare(
+                'INSERT INTO external_identities (issuer, subject, user_id, created_at_ms) VALUES (?, ?, ?, ?)'
+            )
+            .run(identity.issuer, identity.subject, identity.userId, createdAtMs);
+    }
+}
+
+const validateTimestamp = (timestamp: number): void => {
+    if (!Number.isSafeInteger(timestamp) || timestamp < 0) {
+        throw new TypeError('Identity timestamp is invalid.');
+    }
+};

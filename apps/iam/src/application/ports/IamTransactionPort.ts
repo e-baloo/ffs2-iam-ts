@@ -19,7 +19,6 @@ import type { OrganizationStatus } from '../../domain/organization';
 
 /** Minimal write/read repository available only inside a local IAM transaction. */
 export interface MembershipRepositoryPort {
-    findUserStatus(userId: string): 'active' | 'suspended' | 'deleted' | undefined;
     findCustomerStatus(customerId: CustomerId): OrganizationStatus | undefined;
     findCustomerMembership(
         userId: string,
@@ -30,9 +29,26 @@ export interface MembershipRepositoryPort {
     createTenantMembership(membership: TenantMembership<string>, createdAtMs: number): void;
 }
 
+export type UserStatus = 'active' | 'suspended' | 'deleted';
+
+export interface ExternalIdentityReference {
+    readonly issuer: string;
+    readonly subject: string;
+    readonly userId: string;
+}
+
+/** Transaction-scoped persistence for IAM Users and exact external identities. */
+export interface UserIdentityRepositoryPort {
+    findUserStatus(userId: string): UserStatus | undefined;
+    findUserIdByExternalIdentity(issuer: string, subject: string): string | undefined;
+    createUser(userId: string, status: UserStatus, createdAtMs: number): void;
+    bindExternalIdentity(identity: ExternalIdentityReference, createdAtMs: number): void;
+}
+
 /** Transaction-scoped application services available to write use cases. */
 export interface IamTransactionPort {
     readonly auditOutbox: AuditOutboxPort;
+    readonly identities: UserIdentityRepositoryPort;
     readonly memberships: MembershipRepositoryPort;
 }
 

@@ -17,6 +17,7 @@ import { SqliteAuditOutboxAdapter } from './SqliteAuditOutboxAdapter';
 import type { IamTransactionPort, IamUnitOfWorkPort } from '../../../application/ports/IamTransactionPort';
 import type { SynchronousTransactionResult } from '../../../application/ports/UnitOfWorkPort';
 import { SqliteMembershipRepository } from './SqliteMembershipRepository';
+import { SqliteUserIdentityRepository } from './SqliteUserIdentityRepository';
 import { SqliteOutboxDeliveryAdapter } from './SqliteOutboxDeliveryAdapter';
 import type {
     OutboxClaimRequest,
@@ -49,6 +50,7 @@ export class SqliteApplicationRuntime
         const unitOfWork = new SqliteUnitOfWorkAdapter(filename, connection =>
             Object.freeze({
                 auditOutbox: new SqliteAuditOutboxAdapter(connection),
+                identities: new SqliteUserIdentityRepository(connection),
                 memberships: new SqliteMembershipRepository(connection),
             })
         );

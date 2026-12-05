@@ -60,7 +60,7 @@ export class CreateCustomerMembershipService {
         });
 
         return executeAuditedCommand(this.unitOfWork, transaction => {
-            const userStatus = transaction.memberships.findUserStatus(command.userId);
+            const userStatus = transaction.identities.findUserStatus(command.userId);
 
             if (userStatus !== 'active') {
                 throw new IamCommandDenied(
