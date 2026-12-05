@@ -45,6 +45,14 @@ export class SqliteMembershipRepository implements MembershipRepositoryPort {
         return row?.status;
     }
 
+    findTenantStatus(key: TenantKey): OrganizationStatus | undefined {
+        const row = this.connection
+            .prepare('SELECT status FROM tenant_refs WHERE customer_id = ? AND tenant_id = ?')
+            .get(key.customerId, key.tenantId) as CustomerStatusRow | undefined;
+
+        return row?.status;
+    }
+
     findCustomerMembership(userId: string, customerId: CustomerId): CustomerMembership<string> | undefined {
         const row = this.connection
             .prepare(

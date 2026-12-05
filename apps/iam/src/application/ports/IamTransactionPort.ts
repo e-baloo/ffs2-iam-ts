@@ -21,6 +21,7 @@ import type { SessionRepositoryPort } from './SessionRepositoryPort';
 /** Minimal write/read repository available only inside a local IAM transaction. */
 export interface MembershipRepositoryPort {
     findCustomerStatus(customerId: CustomerId): OrganizationStatus | undefined;
+    findTenantStatus(key: TenantKey): OrganizationStatus | undefined;
     findCustomerMembership(
         userId: string,
         customerId: CustomerId

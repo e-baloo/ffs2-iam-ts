@@ -11,8 +11,8 @@
  */
 
 import type { AuditEvent } from './AuditOutboxPort';
-import type { CustomerId } from '../../domain/identifiers';
-import type { CustomerMembership } from '../../domain/memberships';
+import type { CustomerId, TenantId } from '../../domain/identifiers';
+import type { CustomerMembership, TenantMembership } from '../../domain/memberships';
 
 export interface MembershipAuditContext {
     readonly origin: string;
@@ -27,8 +27,16 @@ export interface CustomerMembershipAuditInput {
     readonly context: MembershipAuditContext;
 }
 
+export interface TenantMembershipAuditInput extends CustomerMembershipAuditInput {
+    readonly tenantId: TenantId;
+}
+
 /** Supplies contract-approved identifiers/action/reason conventions outside membership domain logic. */
 export interface MembershipAuditEventFactoryPort {
     membershipCreated(input: CustomerMembershipAuditInput & { readonly membership: CustomerMembership<string> }): AuditEvent;
     membershipDenied(input: CustomerMembershipAuditInput & { readonly reasonCode: string }): AuditEvent;
+    tenantMembershipCreated(
+        input: TenantMembershipAuditInput & { readonly membership: TenantMembership<string> }
+    ): AuditEvent;
+    tenantMembershipDenied(input: TenantMembershipAuditInput & { readonly reasonCode: string }): AuditEvent;
 }
