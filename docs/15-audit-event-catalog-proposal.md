@@ -8,9 +8,9 @@ This proposal establishes a small, fixed-shape catalog for the internal User, me
 
 Required security-mutation events outside these slices remain to be added before their implementations are enabled: roles and assignments (including role-attached `Deny` rules), membership/status changes, refresh replay, logout/switch/revocation variants, machine bindings, authentication configuration, catalog import/approval, Organization status application, and operator/bootstrap interventions.
 
-## Proposed event envelope
+## Initial event envelope
 
-Keep a closed, schema-validated event shape rather than adding arbitrary metadata. The proposed `coordinationId` below is a new fixed field for the future catalog; this proposal does not change the current TypeScript event interface or SQLite schema.
+Keep a closed event shape rather than adding arbitrary metadata. The TypeScript event interface and SQLite audit row now support optional `coordinationId`, with a versioned migration; `sourceBc` remains a catalog-level requirement for a future authenticated gRPC boundary and is not accepted in application payloads.
 
 | Field | Proposed rule |
 | --- | --- |
@@ -31,11 +31,11 @@ Keep a closed, schema-validated event shape rather than adding arbitrary metadat
 
 The audit row and outbox row remain in the same transaction as the successful creation/security mutation. A denial is appended after the attempted business transaction rolls back. Audit failure never changes a denial into an allow or a failed mutation into success. An idempotent retry that makes no state transition emits no duplicate success-mutation event.
 
-## Proposed initial actions and reasons
+## Initial approved actions and reasons
 
 Action values use lowercase dot-separated identifiers. Reason values are finite machine codes, not diagnostic messages.
 
-| Action | Result | Proposed `reasonCode` values | Proposed subject/scope |
+| Action | Result | Approved `reasonCode` values | Approved subject/scope |
 | --- | --- | --- | --- |
 | `user.identity.provisioned` | Successful create-only User and external-identity binding | `completed` | `user` / User ID; no issuer or subject |
 | `user.identity.provision_denied` | Rejected User/identity provisioning | `user-id-already-exists`, `external-identity-already-bound`, `invalid-command` | Omit attempted User ID and external identity |
@@ -48,9 +48,9 @@ Action values use lowercase dot-separated identifiers. Reason values are finite 
 | `session.customer.revoked` | Active customer session transitioned to revoked | `completed` | `customer-session` / User ID; customer scope; do not include token or refresh material |
 | `session.customer.revocation_denied` | Revocation request rejected, such as a missing session | `session-not-found`, `invalid-command` | Omit attempted session identifier and scope when unavailable; no duplicate event for `already-revoked` idempotent no-op |
 
-The `invalid-command` reason is proposed only for typed validation rejection after the command reaches IAM; it must not contain validation text or raw inputs. Pre-evaluation transport/admission failures are not fabricated authorization-denial events.
+The `invalid-command` reason is only for typed validation rejection after the command reaches IAM; it must not contain validation text or raw inputs. Pre-evaluation transport/admission failures are not fabricated authorization-denial events.
 
-## Redaction and privacy proposal
+## Approved initial redaction rules
 
 Never include passwords, passkeys, OTPs, recovery codes, OIDC tokens, refresh credentials, client secrets, callback parameters, raw request bodies, authorization headers, or arbitrary metadata. For User/identity provisioning, never include the external `issuer` or `subject` in this initial catalog. Do not include labels as authority evidence. Do not include IP addresses or user-agent strings until a separate privacy decision explicitly approves their purpose, retention, access controls, and redaction.
 
@@ -63,4 +63,4 @@ Do not silently convert an omitted field to an empty string or copy untrusted at
 3. Keep attempted User IDs, external identities, and missing-session identifiers out of denial audit unless a separate privacy decision approves them.
 4. Add and review each remaining required security-mutation event family before enabling its application use case.
 
-The approved catalog may now be implemented for the listed internal slices. Existing test-only synthetic event factories remain test fixtures until replaced by production factories. The audit rows remain local-only; NATS publication and its wire/ACL contracts remain blocked.
+Production factories now map internal User/identity provisioning, customer/tenant membership, and customer-session creation outcomes to the approved action/reason/redaction rules. Session revocation remains repository-only; its audited application use case is still a separate slice. The audit rows remain local-only; NATS publication and its wire/ACL contracts remain blocked.

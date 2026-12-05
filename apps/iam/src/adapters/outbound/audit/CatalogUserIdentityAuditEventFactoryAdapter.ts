@@ -1,0 +1,47 @@
+/*
+ * Copyright (c) 2026 FFS2 IP SAS. All rights reserved.
+ * Proprietary and confidential.
+ * Licensed under the FFS2 Commercial License.
+ *
+ * Use, reproduction, modification, distribution, or disclosure of this
+ * source code, in whole or in part, is prohibited except under a valid
+ * written commercial agreement with FFS2 IP SAS.
+ *
+ * See LICENSE.md for the full license terms.
+ */
+
+import type { UserIdentityAuditEventFactoryPort } from '../../../application/ports/UserIdentityAuditEventFactoryPort';
+import type { UuidV7Port } from '../../../application/ports/UuidV7Port';
+import { createCatalogAuditEvent } from './CatalogAuditEventFactorySupport';
+
+/** Maps User/identity provisioning outcomes to the approved redacted audit catalog. */
+export class CatalogUserIdentityAuditEventFactoryAdapter implements UserIdentityAuditEventFactoryPort {
+    constructor(private readonly uuidV7: UuidV7Port) {}
+
+    userIdentityProvisioned(input: Parameters<UserIdentityAuditEventFactoryPort['userIdentityProvisioned']>[0]) {
+        return createCatalogAuditEvent(this.uuidV7, {
+            occurredAtMs: input.occurredAtMs,
+            action: 'user.identity.provisioned',
+            reasonCode: 'completed',
+            origin: input.context.origin,
+            ...(input.context.actor === undefined ? {} : { actor: input.context.actor }),
+            subject: { type: 'user', id: input.userId },
+            ...(input.context.correlationId === undefined ? {} : { correlationId: input.context.correlationId }),
+            ...(input.context.coordinationId === undefined ? {} : { coordinationId: input.context.coordinationId }),
+        });
+    }
+
+    userIdentityProvisioningDenied(
+        input: Parameters<UserIdentityAuditEventFactoryPort['userIdentityProvisioningDenied']>[0]
+    ) {
+        return createCatalogAuditEvent(this.uuidV7, {
+            occurredAtMs: input.occurredAtMs,
+            action: 'user.identity.provision_denied',
+            reasonCode: input.reasonCode,
+            origin: input.context.origin,
+            ...(input.context.actor === undefined ? {} : { actor: input.context.actor }),
+            ...(input.context.correlationId === undefined ? {} : { correlationId: input.context.correlationId }),
+            ...(input.context.coordinationId === undefined ? {} : { coordinationId: input.context.coordinationId }),
+        });
+    }
+}

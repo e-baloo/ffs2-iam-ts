@@ -40,9 +40,9 @@ describe('SQLite membership repository', () => {
                         eventId: 'membership-created-1',
                         schemaVersion: 1,
                         occurredAtMs: 1_000,
-                        action: 'membership.created',
-                        reasonCode: 'provisioned',
-                        origin: 'test',
+                        action: 'membership.customer.created',
+                        reasonCode: 'completed',
+                        origin: 'internal',
                         subject: { type: 'tenant-membership', id: 'user-1:1000000001:paris' },
                     });
                 });

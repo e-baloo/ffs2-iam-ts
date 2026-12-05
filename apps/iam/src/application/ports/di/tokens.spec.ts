@@ -30,5 +30,8 @@ describe('shared technical DI token declarations', () => {
         expect(Symbol.keyFor(IAM_DI_TOKENS.AUDIT_WRITE_METRICS)).toBe('iam:audit-write-metrics');
         expect(Symbol.keyFor(IAM_DI_TOKENS.AUDIT_RETENTION_MAINTENANCE)).toBe('iam:audit-retention-maintenance');
         expect(Symbol.keyFor(IAM_DI_TOKENS.AUDIT_RETENTION_CLEANUP)).toBe('iam:audit-retention-cleanup');
+        expect(Symbol.keyFor(IAM_DI_TOKENS.USER_IDENTITY_AUDIT_EVENTS)).toBe('iam:user-identity-audit-events');
+        expect(Symbol.keyFor(IAM_DI_TOKENS.MEMBERSHIP_AUDIT_EVENTS)).toBe('iam:membership-audit-events');
+        expect(Symbol.keyFor(IAM_DI_TOKENS.CUSTOMER_SESSION_AUDIT_EVENTS)).toBe('iam:customer-session-audit-events');
     });
 });

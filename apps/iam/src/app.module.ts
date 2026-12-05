@@ -13,6 +13,13 @@
 import { Module } from '@nestjs/common';
 import { Iso8601DurationParserAdapter } from './adapters/outbound/durations/Iso8601DurationParserAdapter';
 import { NodeUuidV7Adapter } from './adapters/outbound/crypto/NodeUuidV7Adapter';
+import { CatalogUserIdentityAuditEventFactoryAdapter } from './adapters/outbound/audit/CatalogUserIdentityAuditEventFactoryAdapter';
+import { CatalogMembershipAuditEventFactoryAdapter } from './adapters/outbound/audit/CatalogMembershipAuditEventFactoryAdapter';
+import { CatalogCustomerSessionAuditEventFactoryAdapter } from './adapters/outbound/audit/CatalogCustomerSessionAuditEventFactoryAdapter';
+import { ProvisionUserIdentityService } from './application/identities/ProvisionUserIdentityService';
+import { CreateCustomerMembershipService } from './application/memberships/CreateCustomerMembershipService';
+import { CreateTenantMembershipService } from './application/memberships/CreateTenantMembershipService';
+import { CreateCustomerSessionService } from './application/sessions/CreateCustomerSessionService';
 import { SystemClockAdapter } from './adapters/outbound/clock/SystemClockAdapter';
 import { DefaultConfigAdapter } from './adapters/outbound/config/DefaultConfigAdapter';
 import { OpenTelemetryAuditWriteMetricsAdapter } from './adapters/outbound/metrics/OpenTelemetryAuditWriteMetricsAdapter';
@@ -33,6 +40,11 @@ import type { ClockPort } from './application/ports/ClockPort';
 import type { CustomerConfigPort } from './application/ports/CustomerConfigPort';
 import type { DurationParserPort } from './application/ports/DurationParserPort';
 import type { OutboxMetricsPort } from './application/ports/OutboxMetricsPort';
+import type { IamUnitOfWorkPort } from './application/ports/IamTransactionPort';
+import type { UserIdentityAuditEventFactoryPort } from './application/ports/UserIdentityAuditEventFactoryPort';
+import type { MembershipAuditEventFactoryPort } from './application/ports/MembershipAuditEventFactoryPort';
+import type { CustomerSessionAuditEventFactoryPort } from './application/ports/CustomerSessionAuditEventFactoryPort';
+import type { UuidV7Port } from './application/ports/UuidV7Port';
 
 const DEFAULT_SQLITE_DATABASE_PATH = '/var/lib/iam/iam.sqlite';
 const LOCAL_OUTBOX_PUBLISHER_PROVIDERS =
@@ -60,6 +72,68 @@ const readSqliteDatabasePath = (): string => {
         { provide: COMMON_DI_TOKENS.CLOCK, useClass: SystemClockAdapter },
         { provide: COMMON_DI_TOKENS.DURATION_PARSER, useClass: Iso8601DurationParserAdapter },
         { provide: COMMON_DI_TOKENS.UUID_V7, useClass: NodeUuidV7Adapter },
+        {
+            provide: IAM_DI_TOKENS.USER_IDENTITY_AUDIT_EVENTS,
+            inject: [COMMON_DI_TOKENS.UUID_V7],
+            useFactory: (uuidV7: UuidV7Port) =>
+                new CatalogUserIdentityAuditEventFactoryAdapter(uuidV7),
+        },
+        {
+            provide: IAM_DI_TOKENS.MEMBERSHIP_AUDIT_EVENTS,
+            inject: [COMMON_DI_TOKENS.UUID_V7],
+            useFactory: (uuidV7: UuidV7Port) =>
+                new CatalogMembershipAuditEventFactoryAdapter(uuidV7),
+        },
+        {
+            provide: IAM_DI_TOKENS.CUSTOMER_SESSION_AUDIT_EVENTS,
+            inject: [COMMON_DI_TOKENS.UUID_V7],
+            useFactory: (uuidV7: UuidV7Port) =>
+                new CatalogCustomerSessionAuditEventFactoryAdapter(uuidV7),
+        },
+        {
+            provide: ProvisionUserIdentityService,
+            inject: [
+                IAM_DI_TOKENS.SQLITE_RUNTIME,
+                COMMON_DI_TOKENS.CLOCK,
+                IAM_DI_TOKENS.USER_IDENTITY_AUDIT_EVENTS,
+            ],
+            useFactory: (
+                unitOfWork: IamUnitOfWorkPort,
+                clock: ClockPort,
+                auditEvents: UserIdentityAuditEventFactoryPort
+            ) => new ProvisionUserIdentityService(unitOfWork, clock, auditEvents),
+        },
+        {
+            provide: CreateCustomerMembershipService,
+            inject: [IAM_DI_TOKENS.SQLITE_RUNTIME, COMMON_DI_TOKENS.CLOCK, IAM_DI_TOKENS.MEMBERSHIP_AUDIT_EVENTS],
+            useFactory: (
+                unitOfWork: IamUnitOfWorkPort,
+                clock: ClockPort,
+                auditEvents: MembershipAuditEventFactoryPort
+            ) => new CreateCustomerMembershipService(unitOfWork, clock, auditEvents),
+        },
+        {
+            provide: CreateTenantMembershipService,
+            inject: [IAM_DI_TOKENS.SQLITE_RUNTIME, COMMON_DI_TOKENS.CLOCK, IAM_DI_TOKENS.MEMBERSHIP_AUDIT_EVENTS],
+            useFactory: (
+                unitOfWork: IamUnitOfWorkPort,
+                clock: ClockPort,
+                auditEvents: MembershipAuditEventFactoryPort
+            ) => new CreateTenantMembershipService(unitOfWork, clock, auditEvents),
+        },
+        {
+            provide: CreateCustomerSessionService,
+            inject: [
+                IAM_DI_TOKENS.SQLITE_RUNTIME,
+                COMMON_DI_TOKENS.CLOCK,
+                IAM_DI_TOKENS.CUSTOMER_SESSION_AUDIT_EVENTS,
+            ],
+            useFactory: (
+                unitOfWork: IamUnitOfWorkPort,
+                clock: ClockPort,
+                auditEvents: CustomerSessionAuditEventFactoryPort
+            ) => new CreateCustomerSessionService(unitOfWork, clock, auditEvents),
+        },
         { provide: IAM_DI_TOKENS.CUSTOMER_CONFIG, useClass: DefaultConfigAdapter },
         { provide: IAM_DI_TOKENS.ORGANIZATION_DIRECTORY, useClass: FakeOrganizationAdapter },
         {

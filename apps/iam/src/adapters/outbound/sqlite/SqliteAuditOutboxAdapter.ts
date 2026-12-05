@@ -12,6 +12,8 @@
 
 import type Database from 'better-sqlite3';
 import type { AuditEvent, AuditOutboxPort } from '../../../application/ports/AuditOutboxPort';
+import { isApprovedAuditEvent, isAuditOrigin } from '../../../application/ports/AuditEventCatalog';
+import { UuidV7Schema } from '../../../types/UuidV7';
 
 /** Writes a minimal fixed-shape event pair; the caller must supply the active local transaction. */
 export class SqliteAuditOutboxAdapter implements AuditOutboxPort {
@@ -24,10 +26,12 @@ export class SqliteAuditOutboxAdapter implements AuditOutboxPort {
         const insertAudit = this.connection.prepare(`
             INSERT INTO audit_events (
                 event_id, schema_version, occurred_at_ms, action, reason_code, origin,
-                actor_kind, actor_id, subject_type, subject_id, customer_id, tenant_id, correlation_id
+                actor_kind, actor_id, subject_type, subject_id, customer_id, tenant_id, correlation_id,
+                coordination_id
             ) VALUES (
                 @eventId, @schemaVersion, @occurredAtMs, @action, @reasonCode, @origin,
-                @actorKind, @actorId, @subjectType, @subjectId, @customerId, @tenantId, @correlationId
+                @actorKind, @actorId, @subjectType, @subjectId, @customerId, @tenantId, @correlationId,
+                @coordinationId
             )
         `);
         const insertOutbox = this.connection.prepare(`
@@ -50,6 +54,7 @@ export class SqliteAuditOutboxAdapter implements AuditOutboxPort {
             customerId: snapshot.scope?.customerId ?? null,
             tenantId: snapshot.scope?.tenantId ?? null,
             correlationId: snapshot.correlationId ?? null,
+            coordinationId: snapshot.coordinationId ?? null,
         });
         insertOutbox.run(
             snapshot.eventId,
@@ -68,15 +73,15 @@ const validateAuditEvent = (event: AuditEvent): void => {
         event.schemaVersion < 1 ||
         !Number.isSafeInteger(event.occurredAtMs) ||
         event.occurredAtMs < 0 ||
-        event.action.length === 0 ||
-        event.reasonCode.length === 0 ||
-        event.origin.length === 0 ||
+        !isApprovedAuditEvent(event.action, event.reasonCode) ||
+        !isAuditOrigin(event.origin) ||
         (event.actor !== undefined && (event.actor.id.length === 0 || event.actor.kind.length === 0)) ||
         (event.subject !== undefined && (event.subject.type.length === 0 || event.subject.id.length === 0)) ||
         (event.scope !== undefined &&
             (event.scope.customerId.length === 0 ||
                 (event.scope.tenantId !== undefined && event.scope.tenantId.length === 0))) ||
-        (event.correlationId !== undefined && event.correlationId.length === 0)
+        (event.correlationId !== undefined && event.correlationId.length === 0) ||
+        (event.coordinationId !== undefined && !UuidV7Schema.safeParse(event.coordinationId).success)
     ) {
         throw new TypeError('Audit event is invalid.');
     }
@@ -105,4 +110,5 @@ const snapshotAuditEvent = (event: AuditEvent): AuditEvent =>
                   }),
               }),
         ...(event.correlationId === undefined ? {} : { correlationId: event.correlationId }),
+        ...(event.coordinationId === undefined ? {} : { coordinationId: event.coordinationId }),
     });

@@ -30,7 +30,7 @@ const command = (userId: string, customerId: string) => ({
     userId,
     customerId,
     auditContext: {
-        origin: 'test',
+        origin: 'internal' as const,
         actor: { kind: 'platform-operator' as const, id: 'operator-1' },
         correlationId: 'request-1',
     },
@@ -64,8 +64,8 @@ describe('CreateCustomerMembershipService', () => {
                         .prepare('SELECT action, reason_code FROM audit_events ORDER BY event_id')
                         .all()
                 ).toEqual([
-                    { action: 'test.membership.created', reason_code: 'provisioned' },
-                    { action: 'test.membership.denied', reason_code: 'membership-already-exists' },
+                    { action: 'membership.customer.created', reason_code: 'completed' },
+                    { action: 'membership.customer.creation_denied', reason_code: 'membership-already-exists' },
                 ]);
                 expect(
                     reader.connectionForInfrastructure
@@ -156,9 +156,9 @@ const createService = (runtime: SqliteApplicationRuntime): CreateCustomerMembers
     let eventNumber = 0;
     const auditEvents: MembershipAuditEventFactoryPort = {
         membershipCreated: input =>
-            buildEvent(`membership-event-${++eventNumber}`, 'test.membership.created', 'provisioned', input),
-        membershipDenied: input =>
-            buildEvent(`membership-event-${++eventNumber}`, 'test.membership.denied', input.reasonCode, input),
+            buildEvent(`membership-event-${++eventNumber}`, 'membership.customer.created', 'completed', input),
+            membershipDenied: input =>
+                buildEvent(`membership-event-${++eventNumber}`, 'membership.customer.creation_denied', input.reasonCode, input),
         tenantMembershipCreated: () => {
             throw new Error('Tenant membership audit factory is not used by this test.');
         },

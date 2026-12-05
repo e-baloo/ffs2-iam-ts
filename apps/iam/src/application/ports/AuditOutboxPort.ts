@@ -10,7 +10,10 @@
  * See LICENSE.md for the full license terms.
  */
 
+import type { UuidV7 } from '../../types/UuidV7';
+
 export type AuditActorKind = 'user' | 'platform-operator' | 'machine-principal' | 'system';
+export type AuditOrigin = 'http' | 'grpc' | 'local-bootstrap' | 'organization-consumer' | 'internal';
 
 /** Fixed-shape audit data; intentionally has no arbitrary metadata or credential field. */
 export interface AuditEvent {
@@ -24,6 +27,7 @@ export interface AuditEvent {
     readonly subject?: Readonly<{ type: string; id: string }>;
     readonly scope?: Readonly<{ customerId: string; tenantId?: string }>;
     readonly correlationId?: string;
+    readonly coordinationId?: UuidV7;
 }
 
 /** Appends required audit evidence and its outbox delivery record in the current transaction. */

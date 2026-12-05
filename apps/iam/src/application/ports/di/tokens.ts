@@ -23,6 +23,9 @@ import type { OutboxMetricsPort } from '../OutboxMetricsPort';
 import type { OutboxPublisherPort } from '../OutboxPublisherPort';
 import type { OrganizationDirectoryPort } from '../OrganizationDirectoryPort';
 import type { UuidV7Port } from '../UuidV7Port';
+import type { UserIdentityAuditEventFactoryPort } from '../UserIdentityAuditEventFactoryPort';
+import type { MembershipAuditEventFactoryPort } from '../MembershipAuditEventFactoryPort';
+import type { CustomerSessionAuditEventFactoryPort } from '../CustomerSessionAuditEventFactoryPort';
 
 /** Sole owner of shared technical token declarations in this application composition. */
 export const COMMON_DI_TOKENS = Object.freeze({
@@ -47,6 +50,18 @@ export const IAM_DI_TOKENS = Object.freeze({
     AUDIT_RETENTION_CLEANUP: createDiToken<AuditRetentionCleanupService>({
         bc: 'iam',
         binding: 'audit-retention-cleanup',
+    }),
+    USER_IDENTITY_AUDIT_EVENTS: createDiToken<UserIdentityAuditEventFactoryPort>({
+        bc: 'iam',
+        binding: 'user-identity-audit-events',
+    }),
+    MEMBERSHIP_AUDIT_EVENTS: createDiToken<MembershipAuditEventFactoryPort>({
+        bc: 'iam',
+        binding: 'membership-audit-events',
+    }),
+    CUSTOMER_SESSION_AUDIT_EVENTS: createDiToken<CustomerSessionAuditEventFactoryPort>({
+        bc: 'iam',
+        binding: 'customer-session-audit-events',
     }),
     ORGANIZATION_DIRECTORY: createDiToken<OrganizationDirectoryPort>({
         bc: 'iam',

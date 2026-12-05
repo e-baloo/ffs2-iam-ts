@@ -10,14 +10,29 @@
  * See LICENSE.md for the full license terms.
  */
 
-import type { AuditEvent } from './AuditOutboxPort';
+import type { AuditEvent, AuditOrigin } from './AuditOutboxPort';
 import type { CustomerId, TenantId } from '../../domain/identifiers';
 import type { CustomerMembership, TenantMembership } from '../../domain/memberships';
+import type { UuidV7 } from '../../types/UuidV7';
+
+export type CustomerMembershipDenialReason =
+    | 'user-unavailable'
+    | 'customer-unavailable'
+    | 'membership-already-exists'
+    | 'invalid-command';
+export type TenantMembershipDenialReason =
+    | 'user-unavailable'
+    | 'customer-unavailable'
+    | 'customer-membership-unavailable'
+    | 'tenant-unavailable'
+    | 'tenant-membership-already-exists'
+    | 'invalid-command';
 
 export interface MembershipAuditContext {
-    readonly origin: string;
+    readonly origin: AuditOrigin;
     readonly actor?: AuditEvent['actor'];
     readonly correlationId?: string;
+    readonly coordinationId?: UuidV7;
 }
 
 export interface CustomerMembershipAuditInput {
@@ -34,9 +49,9 @@ export interface TenantMembershipAuditInput extends CustomerMembershipAuditInput
 /** Supplies contract-approved identifiers/action/reason conventions outside membership domain logic. */
 export interface MembershipAuditEventFactoryPort {
     membershipCreated(input: CustomerMembershipAuditInput & { readonly membership: CustomerMembership<string> }): AuditEvent;
-    membershipDenied(input: CustomerMembershipAuditInput & { readonly reasonCode: string }): AuditEvent;
+    membershipDenied(input: CustomerMembershipAuditInput & { readonly reasonCode: CustomerMembershipDenialReason }): AuditEvent;
     tenantMembershipCreated(
         input: TenantMembershipAuditInput & { readonly membership: TenantMembership<string> }
     ): AuditEvent;
-    tenantMembershipDenied(input: TenantMembershipAuditInput & { readonly reasonCode: string }): AuditEvent;
+    tenantMembershipDenied(input: TenantMembershipAuditInput & { readonly reasonCode: TenantMembershipDenialReason }): AuditEvent;
 }

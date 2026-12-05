@@ -1,0 +1,65 @@
+/*
+ * Copyright (c) 2026 FFS2 IP SAS. All rights reserved.
+ * Proprietary and confidential.
+ * Licensed under the FFS2 Commercial License.
+ *
+ * Use, reproduction, modification, distribution, or disclosure of this
+ * source code, in whole or in part, is prohibited except under a valid
+ * written commercial agreement with FFS2 IP SAS.
+ *
+ * See LICENSE.md for the full license terms.
+ */
+
+import type { AuditEvent } from '../../../application/ports/AuditOutboxPort';
+import { isApprovedAuditEvent, isAuditOrigin } from '../../../application/ports/AuditEventCatalog';
+import type { UuidV7Port } from '../../../application/ports/UuidV7Port';
+import { UuidV7Schema } from '../../../types/UuidV7';
+
+export interface CatalogAuditEventInput extends Omit<AuditEvent, 'eventId' | 'schemaVersion'> {
+    readonly action: string;
+    readonly reasonCode: string;
+}
+
+/** Constructs one event only when its origin/action/reason belongs to the approved initial catalog. */
+export const createCatalogAuditEvent = (uuidV7: UuidV7Port, input: CatalogAuditEventInput): AuditEvent => {
+    if (
+        !isAuditOrigin(input.origin) ||
+        !isApprovedAuditEvent(input.action, input.reasonCode) ||
+        !Number.isSafeInteger(input.occurredAtMs) ||
+        input.occurredAtMs < 0 ||
+        (input.coordinationId !== undefined && !UuidV7Schema.safeParse(input.coordinationId).success)
+    ) {
+        throw new TypeError('Catalog audit event is invalid.');
+    }
+
+    const eventId = uuidV7.generate();
+
+    if (!UuidV7Schema.safeParse(eventId).success) {
+        throw new TypeError('Catalog audit event is invalid.');
+    }
+
+    return Object.freeze({
+        eventId,
+        schemaVersion: 1,
+        occurredAtMs: input.occurredAtMs,
+        action: input.action,
+        reasonCode: input.reasonCode,
+        origin: input.origin,
+        ...(input.actor === undefined
+            ? {}
+            : { actor: Object.freeze({ kind: input.actor.kind, id: input.actor.id }) }),
+        ...(input.subject === undefined
+            ? {}
+            : { subject: Object.freeze({ type: input.subject.type, id: input.subject.id }) }),
+        ...(input.scope === undefined
+            ? {}
+            : {
+                  scope: Object.freeze({
+                      customerId: input.scope.customerId,
+                      ...(input.scope.tenantId === undefined ? {} : { tenantId: input.scope.tenantId }),
+                  }),
+              }),
+        ...(input.correlationId === undefined ? {} : { correlationId: input.correlationId }),
+        ...(input.coordinationId === undefined ? {} : { coordinationId: input.coordinationId }),
+    });
+};

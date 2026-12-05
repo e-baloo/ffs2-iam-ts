@@ -34,7 +34,7 @@ const event = (eventId: string, action: string, reasonCode: string) => ({
     occurredAtMs: 1_000,
     action,
     reasonCode,
-    origin: 'test',
+    origin: 'internal',
 });
 
 describe('executeAuditedCommand', () => {
@@ -44,7 +44,7 @@ describe('executeAuditedCommand', () => {
                 transaction.insertBusinessRecord('created-1');
                 return {
                     value: 'created-1',
-                    auditEvent: event('event-success-1', 'user.created', 'provisioned'),
+                    auditEvent: event('event-success-1', 'user.identity.provisioned', 'completed'),
                 };
             });
 
@@ -63,7 +63,7 @@ describe('executeAuditedCommand', () => {
                 transaction.insertBusinessRecord('must-rollback');
                 throw new IamCommandDenied(
                     'membership-inactive',
-                    event('event-denial-1', 'membership.provision', 'membership-inactive')
+                    event('event-denial-1', 'membership.customer.creation_denied', 'membership-already-exists')
                 );
             });
 
@@ -99,14 +99,14 @@ describe('executeAuditedCommand', () => {
     it('keeps the denial when audit persistence fails after rollback', () => {
         withUnitOfWork(unitOfWork => {
             unitOfWork.runInTransaction(transaction =>
-                transaction.auditOutbox.append(event('duplicate-event', 'test.event', 'seed'))
+                transaction.auditOutbox.append(event('duplicate-event', 'user.identity.provisioned', 'completed'))
             );
 
             const result = executeAuditedCommand(unitOfWork, transaction => {
                 transaction.insertBusinessRecord('must-rollback');
                 throw new IamCommandDenied(
                     'forbidden',
-                    event('duplicate-event', 'command.denied', 'forbidden')
+                    event('duplicate-event', 'user.identity.provision_denied', 'user-id-already-exists')
                 );
             });
 
@@ -134,7 +134,7 @@ describe('executeAuditedCommand', () => {
                     transaction.insertBusinessRecord('must-not-commit');
                     return {
                         value: 'must-not-commit',
-                        auditEvent: event('event-outage-success', 'user.created', 'provisioned'),
+                        auditEvent: event('event-outage-success', 'user.identity.provisioned', 'completed'),
                     };
                 })
             ).toThrow('audit store unavailable');
@@ -143,7 +143,7 @@ describe('executeAuditedCommand', () => {
                 transaction.insertBusinessRecord('denied-and-rolled-back');
                 throw new IamCommandDenied(
                     'forbidden',
-                    event('event-outage-denial', 'user.provision', 'forbidden')
+                    event('event-outage-denial', 'session.customer.creation_denied', 'customer-session-creation-unavailable')
                 );
             });
 

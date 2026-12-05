@@ -10,15 +10,22 @@
  * See LICENSE.md for the full license terms.
  */
 
-import type { AuditEvent } from './AuditOutboxPort';
+import type { AuditEvent, AuditOrigin } from './AuditOutboxPort';
+import type { UuidV7 } from '../../types/UuidV7';
+
+export type UserIdentityProvisioningDenialReason =
+    | 'user-id-already-exists'
+    | 'external-identity-already-bound'
+    | 'invalid-command';
 
 export interface UserIdentityProvisioningAuditContext {
-    readonly origin: string;
+    readonly origin: AuditOrigin;
     readonly actor?: AuditEvent['actor'];
     readonly correlationId?: string;
+    readonly coordinationId?: UuidV7;
 }
 
-/** Deliberately excludes issuer and subject until the audit catalog/redaction contract is approved. */
+/** Deliberately excludes external issuer/subject under the approved initial redaction contract. */
 export interface UserIdentityProvisioningAuditInput {
     readonly userId: string;
     readonly occurredAtMs: number;
@@ -28,6 +35,6 @@ export interface UserIdentityProvisioningAuditInput {
 export interface UserIdentityAuditEventFactoryPort {
     userIdentityProvisioned(input: UserIdentityProvisioningAuditInput): AuditEvent;
     userIdentityProvisioningDenied(
-        input: UserIdentityProvisioningAuditInput & { readonly reasonCode: string }
+        input: UserIdentityProvisioningAuditInput & { readonly reasonCode: UserIdentityProvisioningDenialReason }
     ): AuditEvent;
 }

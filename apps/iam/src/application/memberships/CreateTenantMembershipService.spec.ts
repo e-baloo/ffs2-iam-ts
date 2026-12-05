@@ -32,7 +32,7 @@ const tenantCommand = (userId: string, customerId: string, tenantId: string) => 
     customerId,
     tenantId,
     auditContext: {
-        origin: 'test',
+        origin: 'internal' as const,
         actor: { kind: 'platform-operator' as const, id: 'operator-1' },
         correlationId: 'request-tenant-1',
     },
@@ -69,8 +69,8 @@ describe('CreateTenantMembershipService', () => {
                         .prepare('SELECT action, reason_code FROM audit_events ORDER BY event_id')
                         .all()
                 ).toEqual([
-                    { action: 'test.tenant-membership.created', reason_code: 'provisioned' },
-                    { action: 'test.tenant-membership.denied', reason_code: 'tenant-membership-already-exists' },
+                    { action: 'membership.tenant.created', reason_code: 'completed' },
+                    { action: 'membership.tenant.creation_denied', reason_code: 'tenant-membership-already-exists' },
                 ]);
                 expect(
                     reader.connectionForInfrastructure.prepare('SELECT count(*) AS count FROM outbox_events').get()
@@ -188,14 +188,14 @@ const createService = (runtime: SqliteApplicationRuntime): CreateTenantMembershi
         tenantMembershipCreated: input =>
             buildTenantEvent(
                 `tenant-membership-event-${++eventNumber}`,
-                'test.tenant-membership.created',
-                'provisioned',
+                'membership.tenant.created',
+                'completed',
                 input
             ),
         tenantMembershipDenied: input =>
             buildTenantEvent(
                 `tenant-membership-event-${++eventNumber}`,
-                'test.tenant-membership.denied',
+                'membership.tenant.creation_denied',
                 input.reasonCode,
                 input
             ),

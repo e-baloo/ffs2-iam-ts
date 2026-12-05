@@ -18,6 +18,7 @@ import { IAM_SQLITE_MIGRATIONS } from './SqliteMigrations';
 import { SqliteApplicationRuntime } from './SqliteApplicationRuntime';
 import { SqliteMigrationRunner } from './SqliteMigrationRunner';
 import { SqliteUnitOfWorkAdapter } from './SqliteUnitOfWorkAdapter';
+import { parseUuidV7 } from '../../../types/UuidV7';
 
 describe('SQLite application runtime and core schema', () => {
     it('applies the core schema on startup and validates its migration history on reopen', () => {
@@ -48,13 +49,20 @@ describe('SQLite application runtime and core schema', () => {
             expect(tables).toContain('customer_memberships');
             expect(tables).toContain('tenant_memberships');
             expect(tables).toContain('sessions');
+
+            expect(
+                unitOfWork.connectionForInfrastructure
+                    .prepare('PRAGMA table_info(audit_events)')
+                    .all()
+                    .map(row => (row as { readonly name: string }).name)
+            ).toContain('coordination_id');
         } finally {
             unitOfWork.close();
             rmSync(directory, { recursive: true, force: true });
         }
     });
 
-    it('upgrades a version-2 database with existing identity and membership data to customer sessions', () => {
+    it('upgrades a version-2 database with existing identity and membership data through current schema versions', () => {
         const directory = mkdtempSync(join(tmpdir(), 'ffs2-iam-runtime-session-upgrade-'));
         const filename = join(directory, 'iam.sqlite');
         const bootstrap = new SqliteUnitOfWorkAdapter(filename, () => undefined);
@@ -97,6 +105,49 @@ describe('SQLite application runtime and core schema', () => {
                     transaction.sessions.findCustomerSession('legacy-upgraded-session')?.userId
                 )
             ).toBe('legacy-user');
+        } finally {
+            runtime.onApplicationShutdown();
+            rmSync(directory, { recursive: true, force: true });
+        }
+    });
+
+    it('adds coordination IDs to an existing v3 audit table without rewriting old audit evidence', () => {
+        const directory = mkdtempSync(join(tmpdir(), 'ffs2-iam-runtime-audit-upgrade-'));
+        const filename = join(directory, 'iam.sqlite');
+        const bootstrap = new SqliteUnitOfWorkAdapter(filename, () => undefined);
+
+        try {
+            const previousMigrations = IAM_SQLITE_MIGRATIONS.filter(migration => migration.version <= 3);
+            new SqliteMigrationRunner(bootstrap.connectionForInfrastructure, previousMigrations).migrate();
+            bootstrap.connectionForInfrastructure
+                .prepare(`
+                    INSERT INTO audit_events (
+                        event_id, schema_version, occurred_at_ms, action, reason_code, origin
+                    ) VALUES (?, ?, ?, ?, ?, ?)
+                `)
+                .run('legacy-event', 1, 1_000, 'user.identity.provisioned', 'completed', 'internal');
+        } finally {
+            bootstrap.close();
+        }
+
+        const runtime = new SqliteApplicationRuntime(filename);
+
+        try {
+            const reader = new SqliteUnitOfWorkAdapter(filename, () => undefined);
+
+            try {
+                expect(
+                    reader.connectionForInfrastructure
+                        .prepare('SELECT event_id, action, coordination_id FROM audit_events WHERE event_id = ?')
+                        .get('legacy-event')
+                ).toEqual({
+                    event_id: 'legacy-event',
+                    action: 'user.identity.provisioned',
+                    coordination_id: null,
+                });
+            } finally {
+                reader.close();
+            }
         } finally {
             runtime.onApplicationShutdown();
             rmSync(directory, { recursive: true, force: true });
@@ -207,13 +258,14 @@ describe('SQLite application runtime and core schema', () => {
             eventId: 'event-create-membership-1',
             schemaVersion: 1,
             occurredAtMs: 1_000,
-            action: 'membership.created',
-            reasonCode: 'provisioned',
+            action: 'membership.customer.created',
+            reasonCode: 'completed',
             origin: 'http',
             actor: { kind: 'user' as const, id: 'operator-1' },
             subject: { type: 'customer-membership', id: 'user-1:1000000001' },
             scope: { customerId: '1000000001' },
             correlationId: 'request-1',
+            coordinationId: parseUuidV7('018f47a2-7b3c-7def-8abc-1234567890ab'),
         };
 
         try {
@@ -239,9 +291,13 @@ describe('SQLite application runtime and core schema', () => {
                 const payload = reader.connectionForInfrastructure
                     .prepare('SELECT payload_json FROM outbox_events WHERE event_id = ?')
                     .get(event.eventId) as { readonly payload_json: string };
+                const audit = reader.connectionForInfrastructure
+                    .prepare('SELECT coordination_id FROM audit_events WHERE event_id = ?')
+                    .get(event.eventId);
 
                 expect(counts).toEqual({ audit_count: 1, outbox_count: 1 });
                 expect(JSON.parse(payload.payload_json)).toEqual(event);
+                expect(audit).toEqual({ coordination_id: event.coordinationId });
                 expect(payload.payload_json).not.toContain('access_token');
                 expect(runtime.auditWriteMetrics.snapshot()).toMatchObject({
                     writesSucceeded: 1,
@@ -268,11 +324,24 @@ describe('SQLite application runtime and core schema', () => {
             expect(() =>
                 runtime.runInTransaction(transaction =>
                     transaction.auditOutbox.append({
+                        eventId: 'event-invalid-catalog-entry',
+                        schemaVersion: 1,
+                        occurredAtMs: 1,
+                        action: 'membership.customer.created',
+                        reasonCode: 'user-id-already-exists',
+                        origin: 'internal',
+                    })
+                )
+            ).toThrow('Audit event is invalid.');
+
+            expect(() =>
+                runtime.runInTransaction(transaction =>
+                    transaction.auditOutbox.append({
                         eventId: '',
                         schemaVersion: 1,
                         occurredAtMs: 1,
-                        action: 'membership.created',
-                        reasonCode: 'provisioned',
+                        action: 'membership.customer.created',
+                        reasonCode: 'completed',
                         origin: 'http',
                     })
                 )
@@ -308,9 +377,9 @@ describe('SQLite application runtime and core schema', () => {
             eventId: 'event-metrics-1',
             schemaVersion: 1,
             occurredAtMs: 1_000,
-            action: 'user.created',
-            reasonCode: 'provisioned',
-            origin: 'test',
+            action: 'user.identity.provisioned',
+            reasonCode: 'completed',
+            origin: 'internal',
         };
 
         try {
@@ -339,6 +408,44 @@ describe('SQLite application runtime and core schema', () => {
                 degraded: false,
                 latencyCount: 2,
             });
+        } finally {
+            runtime.onApplicationShutdown();
+            rmSync(directory, { recursive: true, force: true });
+        }
+    });
+
+    it('rejects a malformed coordination ID before writing either record', () => {
+        const directory = mkdtempSync(join(tmpdir(), 'ffs2-iam-audit-coordination-validation-'));
+        const filename = join(directory, 'iam.sqlite');
+        const runtime = new SqliteApplicationRuntime(filename);
+
+        try {
+            expect(() =>
+                runtime.runInTransaction(transaction =>
+                    transaction.auditOutbox.append({
+                        eventId: 'event-invalid-coordination',
+                        schemaVersion: 1,
+                        occurredAtMs: 1,
+                        action: 'membership.customer.created',
+                        reasonCode: 'completed',
+                        origin: 'internal',
+                        coordinationId: 'not-a-uuid-v7' as never,
+                    })
+                )
+            ).toThrow('Audit event is invalid.');
+
+            const reader = new SqliteUnitOfWorkAdapter(filename, () => undefined);
+
+            try {
+                expect(
+                    reader.connectionForInfrastructure.prepare('SELECT count(*) AS count FROM audit_events').get()
+                ).toEqual({ count: 0 });
+                expect(
+                    reader.connectionForInfrastructure.prepare('SELECT count(*) AS count FROM outbox_events').get()
+                ).toEqual({ count: 0 });
+            } finally {
+                reader.close();
+            }
         } finally {
             runtime.onApplicationShutdown();
             rmSync(directory, { recursive: true, force: true });

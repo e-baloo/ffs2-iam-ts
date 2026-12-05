@@ -336,15 +336,15 @@ const sessionEvent = (eventId: string) => ({
     eventId,
     schemaVersion: 1,
     occurredAtMs: 1_000,
-    action: 'session.created',
-    reasonCode: 'test-created',
-    origin: 'test',
-    subject: { type: 'session', id: 'session-1' },
+    action: 'session.customer.created',
+    reasonCode: 'completed',
+    origin: 'internal',
+    subject: { type: 'customer-session', id: 'user-1' },
 });
 
 const sessionRevokedEvent = (eventId: string) => ({
     ...sessionEvent(eventId),
-    action: 'session.revoked',
+    action: 'session.customer.revoked',
 });
 
 const withRuntime = (run: (runtime: SqliteApplicationRuntime, filename: string) => void): void => {

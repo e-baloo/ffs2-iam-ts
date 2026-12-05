@@ -135,9 +135,9 @@ const append = (runtime: SqliteApplicationRuntime, eventId: string, occurredAtMs
             eventId,
             schemaVersion: 1,
             occurredAtMs,
-            action: 'audit.test',
-            reasonCode: 'test',
-            origin: 'test',
+            action: 'user.identity.provisioned',
+            reasonCode: 'completed',
+            origin: 'internal',
         })
     );
 };

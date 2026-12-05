@@ -137,9 +137,9 @@ const userCreatedEvent = (eventId: string) => ({
     eventId,
     schemaVersion: 1,
     occurredAtMs: 1_000,
-    action: 'user.created',
-    reasonCode: 'test-provisioned',
-    origin: 'test',
+    action: 'user.identity.provisioned',
+    reasonCode: 'completed',
+    origin: 'internal',
     subject: { type: 'user', id: 'user-1' },
 });
 

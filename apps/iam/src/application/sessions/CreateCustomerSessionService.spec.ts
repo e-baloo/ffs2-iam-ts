@@ -35,7 +35,7 @@ const sessionCommand = (overrides: Partial<Parameters<CreateCustomerSessionServi
     idleTimeoutMs: 2_000,
     absoluteExpiresAtMs: 5_000,
     auditContext: {
-        origin: 'test-session-creation',
+        origin: 'internal' as const,
         actor: { kind: 'platform-operator' as const, id: 'operator-1' },
         correlationId: 'session-creation-request-1',
     },
@@ -88,7 +88,7 @@ describe('CreateCustomerSessionService', () => {
             try {
                 expect(
                     reader.connectionForInfrastructure.prepare('SELECT action, reason_code FROM audit_events').all()
-                ).toEqual([{ action: 'test.customer-session.created', reason_code: 'created' }]);
+                ).toEqual([{ action: 'session.customer.created', reason_code: 'completed' }]);
                 expect(
                     reader.connectionForInfrastructure.prepare('SELECT count(*) AS count FROM outbox_events').get()
                 ).toEqual({ count: 1 });
@@ -162,11 +162,11 @@ const createService = (
     let eventNumber = 0;
     const auditEvents: CustomerSessionAuditEventFactoryPort = {
         customerSessionCreated: input =>
-            buildEvent(`customer-session-event-${++eventNumber}`, 'test.customer-session.created', 'created', input),
+            buildEvent(`customer-session-event-${++eventNumber}`, 'session.customer.created', 'completed', input),
         customerSessionCreationDenied: input =>
             buildEvent(
                 `customer-session-event-${++eventNumber}`,
-                'test.customer-session.denied',
+                'session.customer.creation_denied',
                 input.reasonCode,
                 input
             ),

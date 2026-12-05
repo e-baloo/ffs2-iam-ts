@@ -10,15 +10,22 @@
  * See LICENSE.md for the full license terms.
  */
 
-import type { AuditEvent } from './AuditOutboxPort';
+import type { AuditEvent, AuditOrigin } from './AuditOutboxPort';
+import type { UuidV7 } from '../../types/UuidV7';
+
+export type CustomerSessionCreationDenialReason =
+    | 'resolved-session-deadline-expired'
+    | 'customer-session-creation-unavailable'
+    | 'invalid-command';
 
 export interface CustomerSessionAuditContext {
-    readonly origin: string;
+    readonly origin: AuditOrigin;
     readonly actor?: AuditEvent['actor'];
     readonly correlationId?: string;
+    readonly coordinationId?: UuidV7;
 }
 
-/** Excludes session identifiers and credentials until the audit catalog/redaction contract is approved. */
+/** Excludes session identifiers and credentials under the approved initial redaction contract. */
 export interface CustomerSessionAuditInput {
     readonly userId: string;
     readonly customerId: string;
@@ -29,6 +36,6 @@ export interface CustomerSessionAuditInput {
 export interface CustomerSessionAuditEventFactoryPort {
     customerSessionCreated(input: CustomerSessionAuditInput): AuditEvent;
     customerSessionCreationDenied(
-        input: CustomerSessionAuditInput & { readonly reasonCode: string }
+        input: CustomerSessionAuditInput & { readonly reasonCode: CustomerSessionCreationDenialReason }
     ): AuditEvent;
 }

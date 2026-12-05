@@ -33,7 +33,7 @@ const command = (userId: string, identity = verifiedIdentity) => ({
     userId,
     identity,
     auditContext: {
-        origin: 'test-provisioning',
+        origin: 'internal' as const,
         actor: { kind: 'platform-operator' as const, id: 'operator-1' },
         correlationId: 'provisioning-request-1',
     },
@@ -70,7 +70,7 @@ describe('ProvisionUserIdentityService', () => {
             try {
                 expect(
                     reader.connectionForInfrastructure.prepare('SELECT action, reason_code FROM audit_events').all()
-                ).toEqual([{ action: 'test.user-identity.provisioned', reason_code: 'provisioned' }]);
+                ).toEqual([{ action: 'user.identity.provisioned', reason_code: 'completed' }]);
                 expect(
                     reader.connectionForInfrastructure.prepare('SELECT count(*) AS count FROM outbox_events').get()
                 ).toEqual({ count: 1 });
@@ -158,11 +158,11 @@ const createService = (runtime: SqliteApplicationRuntime): ProvisionUserIdentity
     let eventNumber = 0;
     const auditEvents: UserIdentityAuditEventFactoryPort = {
         userIdentityProvisioned: input =>
-            buildEvent(`user-identity-event-${++eventNumber}`, 'test.user-identity.provisioned', 'provisioned', input),
+            buildEvent(`user-identity-event-${++eventNumber}`, 'user.identity.provisioned', 'completed', input),
         userIdentityProvisioningDenied: input =>
             buildEvent(
                 `user-identity-event-${++eventNumber}`,
-                'test.user-identity.denied',
+                'user.identity.provision_denied',
                 input.reasonCode,
                 input
             ),
