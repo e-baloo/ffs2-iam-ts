@@ -21,6 +21,7 @@ import type { IamUnitOfWorkPort } from '../IamTransactionPort';
 import type { OutboxDeliveryPort } from '../OutboxDeliveryPort';
 import type { OutboxMetricsPort } from '../OutboxMetricsPort';
 import type { OutboxPublisherPort } from '../OutboxPublisherPort';
+import type { OrganizationDirectoryPort } from '../OrganizationDirectoryPort';
 
 /** Sole owner of shared technical token declarations in this application composition. */
 export const COMMON_DI_TOKENS = Object.freeze({
@@ -44,5 +45,9 @@ export const IAM_DI_TOKENS = Object.freeze({
     AUDIT_RETENTION_CLEANUP: createDiToken<AuditRetentionCleanupService>({
         bc: 'iam',
         binding: 'audit-retention-cleanup',
+    }),
+    ORGANIZATION_DIRECTORY: createDiToken<OrganizationDirectoryPort>({
+        bc: 'iam',
+        binding: 'organization-directory',
     }),
 });

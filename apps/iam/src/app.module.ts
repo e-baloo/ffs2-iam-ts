@@ -21,6 +21,7 @@ import {
     OpenTelemetryMetricsRuntime,
 } from './adapters/outbound/metrics/OpenTelemetryMetricsRuntime';
 import { LocalLoggingOutboxPublisherAdapter } from './adapters/outbound/fake/LocalLoggingOutboxPublisherAdapter';
+import { FakeOrganizationAdapter } from './adapters/outbound/fake/FakeOrganizationAdapter';
 import { SqliteApplicationRuntime } from './adapters/outbound/sqlite/SqliteApplicationRuntime';
 import { COMMON_DI_TOKENS, IAM_DI_TOKENS } from './application/ports/di/tokens';
 import { HealthController } from './health/HealthController';
@@ -58,6 +59,7 @@ const readSqliteDatabasePath = (): string => {
         { provide: COMMON_DI_TOKENS.CLOCK, useClass: SystemClockAdapter },
         { provide: COMMON_DI_TOKENS.DURATION_PARSER, useClass: Iso8601DurationParserAdapter },
         { provide: IAM_DI_TOKENS.CUSTOMER_CONFIG, useClass: DefaultConfigAdapter },
+        { provide: IAM_DI_TOKENS.ORGANIZATION_DIRECTORY, useClass: FakeOrganizationAdapter },
         {
             provide: OpenTelemetryMetricsRuntime,
             useFactory: (): OpenTelemetryMetricsRuntime =>

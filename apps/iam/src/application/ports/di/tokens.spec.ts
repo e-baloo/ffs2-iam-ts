@@ -20,6 +20,7 @@ describe('shared technical DI token declarations', () => {
         expect(Symbol.keyFor(COMMON_DI_TOKENS.DURATION_PARSER)).toBe('common:duration-parser');
         expect(Object.isFrozen(IAM_DI_TOKENS)).toBe(true);
         expect(Symbol.keyFor(IAM_DI_TOKENS.SQLITE_DATABASE_PATH)).toBe('iam:sqlite-database-path');
+        expect(Symbol.keyFor(IAM_DI_TOKENS.ORGANIZATION_DIRECTORY)).toBe('iam:organization-directory');
         expect(Symbol.keyFor(IAM_DI_TOKENS.SQLITE_RUNTIME)).toBe('iam:sqlite-runtime');
         expect(Symbol.keyFor(IAM_DI_TOKENS.OUTBOX_DELIVERY)).toBe('iam:outbox-delivery');
         expect(Symbol.keyFor(IAM_DI_TOKENS.OUTBOX_METRICS)).toBe('iam:outbox-metrics');

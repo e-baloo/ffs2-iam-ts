@@ -72,7 +72,7 @@ Infrastructure retention qualification confirms the single global `bc-audit` loo
 
 Depends on phases 1–2 and the source contract from phase 0.
 
-- P3.1: implement the application Customer/Tenant source port and integrated `FakeOrganizationAdapter` with the approved `1000000001` / Customer Alpha (Paris, Lyon) and `1000000002` / Customer Beta (Paris, Marseille) dataset, identifiers/labels/statuses and numbered-page directory methods. No separate service or implicit IAM grants.
+- P3.1: **delivered as an internal read-only source slice**: the application Customer/Tenant directory port and integrated `FakeOrganizationAdapter` serve the approved `1000000001` / Customer Alpha (Paris, Lyon) and `1000000002` / Customer Beta (Paris, Marseille) dataset, identifiers/labels/statuses and checked numbered-page methods. No HTTP directory, persistence, revision/replay semantics, separate service or implicit IAM grants; the adapter is not the real Organization projection.
 - P3.2: implement consumer/inbox/projection transactions and explicit acknowledgements.
 - P3.3: implement stale-revision rejection, tombstones, missing-parent handling, replay and schema rejection; reject/quarantine tenant rename/transfer attempts under the V1 immutability contract.
 - P3.4: implement consistent snapshot/bootstrap and reconciliation.
