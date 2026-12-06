@@ -1,11 +1,11 @@
 # Rauthy ceremony-bound authentication proof proposal
 
 Date: 2026-12-06.
-Status: **analysis and proposal only; implementation not approved; proof gate remains open**.
+Status: **proof contract frozen; isolated implementation authorized; qualification pending and proof gate closed**.
 
 ## Scope and recommendation
 
-The user approved analysis and a proposal, not a provider patch, new deployment, IAM authentication integration, or changes to the retained spike. This document proposes a small, upstream-first correction for an explicitly configured IAM OIDC client profile. All claim names, configuration identifiers and clock rules below are proposals, not approved contracts.
+The proof contract below is frozen, and implementation is authorized only in the isolated source copy at `/tmp/opencode/rauthy-patch-20261206`. This does not authorize deployment, production pinning, changes to the existing instance/Compose stack, IAM authentication integration, or changes to the retained spike. The isolated correction remains unqualified until the required tests and independent review pass. The IAM team owns upstream tracking, security review and requalification; no individual maintainer has been named.
 
 Recommend capturing the verified WebAuthn result at ceremony completion, binding its immutable snapshot to the exact authorization transaction/code, and signing that snapshot in the ID token. Do not reconstruct proof from User, passkey-registration metadata, provider-session activity, callback time or JWT issuance time. Keep passwords, WebAuthn verification and keys in Rauthy.
 
@@ -48,27 +48,28 @@ The additional read-only configuration review found the following:
 
 **Finding:** none of these examined standard mechanisms supplies the complete dynamic signed proof contract. This is a supported conclusion about the reviewed v0.38.0 data path, not an exhaustive claim about every route, extension or release. Before authorizing a patch, confirm upstream's preferred proof API/claims. If an upstream supported mechanism demonstrably supplies all required evidence, prefer it and repeat the isolated qualification instead of maintaining a local patch.
 
-## Proposed minimal correction boundary
+## Frozen minimal correction boundary
 
-Use an explicit, server-controlled client profile requiring a **fresh local WebAuthn login with UV for each authorization**. The initial correction deliberately does not implement general assurance policy, remote-provider proof translation, remembered-device strong-proof reuse or provider-refresh proof propagation.
+Use an explicit, server-controlled client profile requiring a **fresh local WebAuthn login with UV for each authorization**. The initial correction deliberately does not implement general assurance policy, remote-provider proof translation, remembered-device strong-proof reuse or provider-refresh proof propagation. SSO and provider refresh must not copy, renew or otherwise refresh this proof.
 
-This conservative proposed profile trades seamless SSO for a smaller auditable proof path. It is not a newly approved V1 business requirement or a claim that legitimate historical proof can never be reused; relaxing it would require separately specified provenance/freshness rules and additional qualification.
+This conservative profile trades seamless SSO for a smaller auditable proof path. It is not a new V1 business requirement or a claim that legitimate historical proof can never be reused; relaxing it would require separately specified provenance/freshness rules and additional qualification.
 
 1. **Bind authorization intent before the challenge.** Validate client, exact redirect, PKCE S256, nonce and session/browser context; retain an opaque internal authorization transaction. For Resident Key discovery, bind the challenge and one-use result ticket to this transaction, not just the browser/session. A browser echo cannot manufacture that binding. Retain existing WebAuthn challenge, RP/origin, signature, credential and principal checks.
 2. **Capture only after verified success.** Create an internal typed snapshot of the local WebAuthn method, actual `user_verified()` result, and provider UTC completion time. Record the bound principal, authorization transaction and session internally. No snapshot on registration, failed assertion, service/test verification, OTP, password, recovery, MFA cookie or upstream login.
-3. **Finalize the correct code once.** Model the protected authorization as pending → verified → consumable. For named-account flows, carry an explicit code/transaction reference in the server's pending WebAuthn request rather than parsing a redirect URL. For Resident Key, consume the intent-bound ticket carrying the exact snapshot. Snapshot finalization must be one-way, expiry-bounded and coordinated with code consumption; no replacement by a later ceremony on the same session.
+3. **Finalize the correct code once.** Model the protected authorization as pending → verified → consumable. For named-account flows, carry an explicit code/transaction reference in the server's pending WebAuthn request rather than parsing a redirect URL. For Resident Key, consume the intent-bound ticket carrying the exact snapshot. Rauthy must reject any snapshot whose binding does not match the exact authorization code being exchanged. Snapshot finalization must be one-way, expiry-bounded and coordinated with code consumption; no replacement by a later ceremony on the same session.
 4. **Fail closed on pending/missing proof.** Token exchange must reject pending, absent, incompatible, expired or wrong-binding proof before token issuance. An early exchange may fail and force a new login; it must never make a code reusable after consumption. If cache writes, one-use consumption or finalization fail, return failure and issue no qualifying token. Choose and test actual cache atomic primitives before implementation; the reviewed `get_remove` alone does not specify a multi-record transaction.
-5. **Sign from that snapshot.** Pass it explicitly to the ID-token builder. For this profile, standard `auth_time` is the snapshot time in NumericDate seconds, with no fallback. Add one reserved, versioned proof claim. Custom scope/User mappings must not override that claim, including nested/flattened claim paths. Do not expose an unsigned substitute endpoint.
+5. **Sign from that snapshot.** Pass it explicitly to the ID-token builder. For this profile, standard `auth_time` is `floor(authenticated_at_ms / 1000)`, with no fallback. Add the frozen reserved, versioned proof claim. Custom scope/User mappings must not override that claim, including nested/flattened claim paths. Do not expose an unsigned substitute endpoint.
 6. **Guard all alternate paths.** Protected-client SSO/authorization refresh must trigger a new bound WebAuthn ceremony, or return the appropriate OIDC error when interaction is forbidden. `prompt=none` cannot silently create fresh proof. A previously earned session MFA boolean cannot satisfy this profile. Disable other grant types for this client initially; do not add strong proof to machine or password grants. IAM's local refresh remains separate and cannot update proof freshness.
 
 The security boundary cannot be reduced to a one-line JWT change. Frontend request plumbing may be needed for intent-bound Resident Key discovery; actual schema/cache changes and all affected callers must be enumerated in the implementation review. Do not silently drop the Resident Key path merely to shrink the patch.
 
-## Proposed signed claim contract
+## Frozen signed claim contract
 
-Illustrative structure only; values below are placeholders, not captured credentials or timestamps:
+The claim shape and fixed values below are normative. The timestamp is ceremony data, not a
+sample credential or fixed timestamp:
 
 ```text
-ID token's proposed reserved claim: "urn:ffs2:iam:authn-proof"
+ID token's reserved claim: "urn:ffs2:iam:authn-proof"
   version: 1
   method: "webauthn"
   uv: true
@@ -76,10 +77,16 @@ ID token's proposed reserved claim: "urn:ffs2:iam:authn-proof"
 standard auth_time: floor(authenticated_at_ms / 1000)
 ```
 
-- The exact namespace, version, fields and timestamp precision need approval and upstream review. Preserve standard OIDC `iss`, opaque `sub`, `aud`/`azp`, nonce and signature binding. No separate signed JWT, extra proof credential, per-ceremony User identifier, credential ID, AAGUID or private key is required in the token.
+- The namespace, version, fields and timestamp precision are frozen as shown. Preserve standard OIDC `iss`, opaque `sub`, `aud`/`azp`, nonce and signature binding. No separate signed JWT, extra proof credential, per-ceremony User identifier, credential ID, AAGUID or private key is required in the token. Upstream review may recommend an equivalent supported mechanism, but any contract change requires a new decision and requalification.
 - `method=webauthn` means a local assertion verified under the approved RP/origin profile; `uv=true` means this assertion's authenticated UV result, not registration metadata or authenticator configuration. It does not assert a specific biometric or hardware protection.
 - Existing legacy `amr` must not be accepted by IAM as stronger evidence. The minimal extension may preserve legacy `amr` for compatibility while marking it non-authoritative for this profile; an upstream correction to standard actual-method `amr` semantics is preferable if agreed, but must not invent `hwk`, `swk` or `mfa` from insufficient evidence. No arbitrary `acr` value is needed as a workaround.
-- Precision is not clock accuracy. Proposed conservative freshness check uses measured/configured maximum provider↔IAM clock uncertainty: `worstCaseAge = iamNow - authenticatedAt + uncertainty`, then requires nonnegative sane timestamps and `worstCaseAge < PT5M`. Reject future timestamps outside the approved uncertainty and bound unreasonable ages. Exact skew, permitted near-future handling, arithmetic and precision contracts remain to freeze; no leeway may extend the strict five-minute maximum.
+- Precision is not clock accuracy. At the authoritative decision point for the sensitive effect,
+  IAM computes `worstCaseAge = iamNow - authenticatedAt + maxClockUncertainty`, using the
+  explicitly configured maximum provider↔IAM clock uncertainty. Require a sane positive timestamp,
+  reject timestamps further in the future than that uncertainty, and accept only when
+  `worstCaseAge >= 0` and `worstCaseAge < PT5M`. Uncertainty handling must never extend the strict
+  five-minute maximum. The configured uncertainty value is a deployment/qualification input, not
+  permission to relax the threshold.
 - Proof binding to an exact authorization intent/code is internal to Rauthy; IAM still validates its own single-use login/reauthentication state and nonce. For sensitive reauthentication, additionally bind the IAM flow to current User/session/context and expected purpose; recheck authorization/current epoch and the strict proof-freshness predicate at the authoritative decision point for the sensitive effect, not only at the OIDC callback. Waiting or deferred execution must not preserve an expired authorization decision. `coordinationId` stays correlation only.
 - Missing/unknown version, wrong type, ambiguous duplicate claim, mismatched standard `auth_time`, non-WebAuthn method or `uv != true` fails the strong-proof check. IAM must not substitute `iat`, callback time, session activity or token refresh time.
 
@@ -90,11 +97,11 @@ standard auth_time: floor(authenticated_at_ms / 1000)
 | Real positive flows | Named-account and Resident Key login, verified UV true, full PKCE/signature/issuer/audience/nonce/state validation; snapshot timestamp originates at verified completion, not exchange. |
 | Negative UV / assertion | UV false, missing/invalid UV, wrong challenge/RP/origin/signature, credential/User mismatch and wrong user handle: no qualifying code/token. Use a genuine supported negative harness; absence of a test is not a pass. |
 | Alternate factors | Password, OTP, MFA cookie, recovery, account with passkey enrolled but weaker login, trusted upstream generic MFA, service/test WebAuthn: cannot receive the protected proof. |
-| Authorization binding | Cross-client/redirect/nonce/PKCE/session/browser/intent substitutions and reuse of a Resident Key result for another flow fail; altering browser fields cannot alter the server snapshot. |
+| Authorization binding | Exact authorization-code mismatch, cross-client/redirect/nonce/PKCE/session/browser/intent substitutions and reuse of a Resident Key result for another flow fail; altering browser fields cannot alter the server snapshot. |
 | Concurrency | Ceremony A → code A; ceremony B on the same User/session before exchanging A; A retains A's time/method/UV. Concurrent A/B tabs do not swap snapshots. A's code exchanged before A's ceremony completes cannot later be resurrected. |
 | One use / storage failure | Duplicate code, ticket or challenge consumption, concurrent exchanges, failure/crash between verification/finalization/signing, missing/expired cache records: no double issuance or qualifying fallback. Preserve existing code/PKCE/client validation. |
 | Delayed exchange / consent | Wait after verification, update User login history, renew session activity or accept terms/consent: proof time remains unchanged. Code lifetime/terms acceptance must not extend proof age or finalize another flow. |
-| SSO / refresh | Existing strong or weak provider session, `prompt=none`, direct authorization-refresh requests, MFA renewal disabled and same-second `max_age=0`: cannot bypass fresh bound verification. Disallowed grants are rejected; IAM refresh preserves original proof age. |
+| SSO / refresh | Existing strong or weak provider session, `prompt=none`, direct authorization-refresh requests, MFA renewal disabled and same-second `max_age=0`: cannot bypass fresh bound verification. SSO and provider refresh do not copy or refresh the proof. Disallowed grants are rejected; IAM refresh preserves original proof age. |
 | Strict freshness | Deterministic clock tests below/at/above `PT5M`, timestamp units/precision mismatch, future/bad times and approved uncertainty boundaries. Exactly five minutes is rejected; no tolerance extends it. Proof accepted at callback but expired before the sensitive-effect decision is rejected. |
 | Claims / compatibility | Unknown/malformed/duplicate version/UV/time claims, mapping collisions, mismatched `auth_time`, unapproved algorithms/issuers and wrong audience/nonce fail. Legacy clients retain their explicitly tested behavior and cannot opt into proof via a User-supplied claim. |
 | Upgrade / privacy | Cache serialization changes, rolling version mismatch, outstanding pending codes and restart recovery fail closed without resurrecting proof. Logs/reports contain no codes, tokens, cookies, private keys or raw credential IDs. |
@@ -103,10 +110,10 @@ Use unit tests around snapshot provenance/serialization/claim validation, provid
 
 ## Delivery, maintenance and approval gates
 
-1. Review standard-configuration findings and the exact proposed proof/client/skew contracts. Confirm upstream's preferred extension or standard claim mapping. No issue/PR is published automatically.
-2. Obtain separate approval to patch a source copy pinned to an exact reviewed commit. Build/test outside the existing deployments, with a new synthetic instance/volume/port if runtime tests are approved. Preserve both original and retained spike data.
-3. Assign a named maintainer for the patch, upstream tracking, release/security review, reproducible image/commit/digest provenance, dependency/toolchain compatibility and rerunning the full qualification suite. A maintainer has not yet been assigned; this is a delivery blocker, not assumed ownership.
+1. The proof/client/freshness contract is frozen. The IAM team must track upstream's preferred extension or standard claim mapping and perform security review. No issue/PR is published automatically.
+2. Implement only in the authorized source copy pinned to the reviewed v0.38.0 commit. Build/test outside existing deployments and use only synthetic data. Preserve both original and retained spike data; do not alter the existing instance or Compose stack.
+3. The IAM team owns patch maintenance, upstream tracking, release/security review, reproducible image/commit/digest provenance, dependency/toolchain compatibility and rerunning the full qualification suite. No individual maintainer is named.
 4. Review cache-format/version rollout. Pending proof/code records may need expiry or explicit invalidation during upgrades; no rolling deployment or rollback compatibility is assumed. Rollback closes the IAM proof profile, never falls back to legacy MFA claims.
-5. Independently review the sanitized new runtime results. Only after qualification and approval may the selected provider release be pinned and a separate IAM proof adapter/login slice be implemented. No authenticated IAM endpoint or real MQ/NATS publisher is part of this proposal.
+5. Independently review the sanitized new runtime results. Only after qualification and separate approval may a provider release be pinned or a separate IAM proof adapter/login slice be implemented. No authenticated IAM endpoint or real MQ/NATS publisher is part of this work.
 
-**Decision requested:** accept or amend this design, freeze the proof/client/clock contracts, nominate maintenance ownership, then separately authorize isolated implementation and qualification. Until then, keep the proof gate closed.
+**Current state:** the proof/client/freshness contract is frozen, isolated implementation is authorized, and the IAM team owns maintenance and requalification. Until independent qualification and separate approval, keep the proof gate closed.
