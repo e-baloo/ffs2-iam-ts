@@ -17,6 +17,7 @@ import {
     type AuthorizationScope,
     type PermissionScopeLevel,
 } from './AuthorizationScope';
+import { permissionSelectorMatches } from './PermissionSelector';
 
 /** Declarative permission metadata; semantics remain owned by its business BC. */
 export interface PermissionDefinition<TPermissionId extends string = string> {
@@ -31,9 +32,9 @@ export interface ScopedRole<
 > {
     readonly id: TRoleId;
     readonly scope: AuthorizationScope;
-    /** Exact permission identifiers granted by this role. */
+    /** Permission selectors granted by this role; wildcards apply only after the BC namespace. */
     readonly permissionIds: readonly TPermissionId[];
-    /** Exact permission identifiers explicitly denied by this role; selectors are not interpreted here. */
+    /** Permission selectors explicitly denied by this role. */
     readonly deniedPermissionIds?: readonly TPermissionId[];
 }
 
@@ -121,8 +122,12 @@ export const evaluateScopedRolePermission = <
             return deny('invalid-role-assignment');
         }
 
-        permissionAssigned ||= role.permissionIds.includes(input.permissionId);
-        explicitlyDenied ||= role.deniedPermissionIds?.includes(input.permissionId) ?? false;
+        permissionAssigned ||= role.permissionIds.some(selector =>
+            permissionSelectorMatches(selector, input.permissionId)
+        );
+        explicitlyDenied ||= role.deniedPermissionIds?.some(selector =>
+            permissionSelectorMatches(selector, input.permissionId)
+        ) ?? false;
     }
 
     if (explicitlyDenied) {

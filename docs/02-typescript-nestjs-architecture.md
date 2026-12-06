@@ -159,7 +159,7 @@ The root `mise.toml` provides Node.js `26` and pnpm `12` pins. The workspace loc
 
 ## Workspace, build, and test toolchain
 
-- Manage the repository with pnpm workspaces. Keep the IAM service as one application package initially; use workspace filters/scripts for package-specific tasks rather than splitting the domain into packages.
+- Manage the repository with pnpm workspaces. Keep the IAM backend as one application package initially; keep the non-production React sample in its own package, and use workspace filters/scripts for package-specific tasks rather than splitting the IAM domain into packages.
 - Use Vite to produce the NestJS application build. Qualify its Node/server output, runtime dependency handling, and TypeScript transform for NestJS legacy decorators and `emitDecoratorMetadata` before relying on the build.
 - Use Vitest for unit, integration, and end-to-end test execution. Qualify its TypeScript transform against the same NestJS decorator/metadata requirements; tests must exercise the emitted/runtime behavior, not only pass through a transform that drops required metadata.
 - Run TypeScript type checking separately (for example, `tsc --noEmit`) in CI: Vite's transform/build is not a substitute for static type checking.
@@ -180,12 +180,12 @@ The root `mise.toml` provides Node.js `26` and pnpm `12` pins. The workspace loc
 | SQLite / PostgreSQL | Explicit SQL and mappings, versioned engine-specific migrations, no ORM or automatic schema synchronization |
 | In-process cache | Bounded memory cache with explicit TTL, capacity, and version fencing; the current standalone primitive uses native `Map`, while production integration and any external-library choice follow qualification |
 | NATS JetStream | Deferred: add a maintained Node.js client, durable acknowledgements, and bounded relay workers after the audit-event schema and subject ACL contract are frozen. The current local fake only logs and never marks events durably published. |
-| OIDC | Maintained OIDC/JOSE libraries; test Rauthy's actual signing algorithms, issuer/audience checks, PKCE, and key rotation |
+| OIDC | Maintained OIDC/JOSE libraries; Logto is the selected human provider. The initial Logto evidence adapter uses `jose`, an explicit ES384 allowlist, trusted issuer/client/JWKS configuration, nonce and claim validation; the full Authorization Code + PKCE/state flow and key-rotation qualification remain outstanding. |
 | Application JWT | Maintained JOSE library with an explicit algorithm allowlist, strict validation, and key rotation |
 | Future storage | PostgreSQL, Redis/Valkey, and SurrealDB only after the same invariant/transaction conformance proof; no placeholder adapters advertised as supported |
 | Test helpers | Nest testing utilities, deterministic clock/randomness, HTTP/provider fakes, and container-backed dependencies where required |
 
-The approved V1 provider remains Rauthy only. The architecture must preserve multiple approved connection records per customer. Entra/Google adapters and real sandbox qualification remain future work and are not V1 release gates.
+Logto is the selected target human provider for V1 under [ADR-047](09-decisions-open-questions.md#accepted-architecture-decisions) and its proof mapping is specified in [the adoption record](18-logto-provider-adoption.md). The repository still has no OIDC route/session flow; the Logto evidence adapter is not yet bound in NestJS. Preserve multiple approved connection records per customer. Entra/Google adapters and real sandbox qualification remain future work and are not V1 release gates.
 
 No ORM is approved. Keep queries and persistence mappings in outbound adapters; migrations, not domain entities, define the database schema. See [schema creation and versioned migrations](04-storage-consistency.md#schema-creation-and-versioned-migrations).
 
@@ -200,7 +200,7 @@ Use cohesive application ports instead of one oversized repository abstraction, 
 - Organization projection persistence and Customer/Tenant directory/snapshot source, with an integrated fake in V1.
 - Transaction/unit-of-work boundary shared by business state, required audit, and outbox writes.
 - Session/authorization cache.
-- OIDC authentication/token validation and bounded Rauthy human-account status reads/verified supported notifications.
+- OIDC authentication/token validation, Logto human-account status synchronization, and verified notifications only if Logto actually supports them. The current Logto evidence adapter is a standalone code slice, not a login integration.
 - Customer-scoped configuration lookup.
 - Application-token signing, clock, and secure randomness.
 - Message publication.
@@ -255,7 +255,7 @@ The separate less-than-`PT5M` qualifying-proof check applies only to the approve
 
 ### Provisioning and first-operator tools
 
-The semi-automatic provisioning tool is a controlled Node.js/TypeScript API client, not another identity server or a production UI. An operator creates the account in Rauthy; the tool reads authoritative identity and calls existing scoped IAM management APIs. Prove the provider directory-ID-to-OIDC-sub mapping. Use distinct least-privilege credentials, safe output, bounded batches, and a frozen idempotency/partial-failure policy. The tool never handles passwords or OTPs.
+The semi-automatic provisioning tool is a controlled Node.js/TypeScript API client, not another identity server or a production UI. An operator creates the account in Logto; the tool reads authoritative identity and calls existing scoped IAM management APIs. Prove the provider directory-ID-to-OIDC-sub mapping. Use distinct least-privilege credentials, safe output, bounded batches, and a frozen idempotency/partial-failure policy. The tool never handles passwords or factors.
 
 The first operator is initialized by a separate local command, not a public API or startup configuration grant. It persists the verified identity/operator binding, durable one-time completion marker, and required audit/outbox atomically. Concurrent retry is safe; completion does not reopen after revocation. No shared bootstrap secret or existing-operator prerequisite is introduced.
 
@@ -279,13 +279,13 @@ Required audit covers create/deny and the broader [security-mutation scope](06-a
 
 ## Composition, configuration, and runtime lifecycle
 
-The deployment routes SPA/IAM through one HTTPS origin behind a reverse proxy; Rauthy need not share it. Preserve Origin/CSRF checks, Secure/HttpOnly cookies, in-memory JWT storage, and protected Swagger API calls. Ops/Infra supplies production proxy certificates.
+The deployment routes SPA/IAM through one HTTPS origin behind a reverse proxy; Logto need not share it. Preserve Origin/CSRF checks, Secure/HttpOnly cookies, in-memory JWT storage, and protected Swagger API calls. Ops/Infra supplies production proxy certificates.
 
 The root NestJS module selects exactly one authoritative IAM storage adapter and one cache adapter. Unsupported or invalid combinations fail startup; do not fall back silently to RAM or another database. V1 profile: SQLite, in-process bounded cache, and NATS JetStream.
 
 Validate configuration at startup, including URLs, credentials, TLS, trusted issuers/audiences, signing keys, SQLite location/durability, cache capacity, NATS streams/subjects, Organization source mode, and degraded-audit policy. Production must not accept test identities or demo-provider bypasses. Global audit retention uses the one common `bc-audit` lookup for all event scopes; global NATS retention remains `P7D`.
 
-During Rauthy outage, existing valid reliably verifiable local sessions and normal durable refresh remain usable within current RBAC, epochs, and deadlines. New login/reauthentication and stale-proof sensitive operations do not. Verified supported notifications and bounded authoritative human-account status reads target nominal five-minute blocking while healthy; network I/O stays outside local transactions. Confirmed disabled identities stay blocked through later outage.
+During Logto outage, existing valid reliably verifiable local sessions and normal durable refresh remain usable within current RBAC, epochs, and deadlines. New login/reauthentication and stale-proof sensitive operations do not. Bounded authoritative human-account status reads target nominal five-minute blocking while healthy; add notifications only after Logto support and authenticity are qualified. Network I/O stays outside local transactions. Confirmed disabled identities stay blocked through later outage.
 
 Use bounded admission, worker concurrency, request sizes, provider timeouts, tenant batches, and queues. Under overload, reject quickly with a temporary technical failure before authorization evaluation; never fabricate a decision or silently drop required healthy audit. Supervise workers and implement graceful shutdown so accepted transactions finish or roll back predictably.
 

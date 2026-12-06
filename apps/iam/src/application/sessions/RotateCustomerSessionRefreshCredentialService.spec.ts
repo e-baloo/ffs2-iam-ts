@@ -55,6 +55,19 @@ describe('RotateCustomerSessionRefreshCredentialService', () => {
             }
 
             expect(rotated.value.refreshCredentialExpiresAtMs).toBe(10_000);
+            expect(
+                runtime.runInTransaction(transaction =>
+                    transaction.sessions.findCustomerSession(initial.sessionId)?.authenticationEvidence
+                )
+            ).toEqual({
+                proof: {
+                    version: 1,
+                    method: 'webauthn',
+                    uv: true,
+                    authenticated_at_ms: 1_000,
+                },
+                timestampPrecisionMs: 1_000,
+            });
 
             nowSeconds = 4;
             const peerRuntime = new SqliteApplicationRuntime(filename);
@@ -308,6 +321,17 @@ const createSession = (
         idleTimeoutMs: 7_000,
         refreshLifetimeMs: 20_000,
         absoluteExpiresAtMs: 10_000,
+        verifiedAuthenticationEvidence: {
+            issuer: 'https://logto.example.test/oidc',
+            subject: 'subject-user-refresh-1',
+            proof: {
+                version: 1,
+                method: 'webauthn',
+                uv: true,
+                authenticated_at_ms: 1_000,
+            },
+            timestampPrecisionMs: 1_000,
+        },
         auditContext: { origin: 'internal' },
     });
 
@@ -331,6 +355,8 @@ const withSeededRuntime = (
         bootstrap.connectionForInfrastructure.exec(`
             INSERT INTO users (user_id, status, created_at_ms, updated_at_ms)
             VALUES ('user-refresh-1', 'active', 1, 1);
+            INSERT INTO external_identities (issuer, subject, user_id, created_at_ms)
+            VALUES ('https://logto.example.test/oidc', 'subject-user-refresh-1', 'user-refresh-1', 1);
             INSERT INTO customer_refs (customer_id, label, status, source_revision, updated_at_ms)
             VALUES ('1000000001', 'Customer Alpha', 'active', 1, 1);
             INSERT INTO customer_memberships (user_id, customer_id, status, created_at_ms, updated_at_ms)

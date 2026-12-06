@@ -11,6 +11,13 @@
  */
 
 import type { RefreshCredentialDigest } from '../../types/RefreshCredentialDigest';
+import type { AuthenticationProofV1 } from '../authentication/AuthenticationProof';
+
+export interface CustomerSessionAuthenticationEvidence {
+    readonly proof: AuthenticationProofV1;
+    /** Provider timestamp source resolution; Logto `auth_time` is one second. */
+    readonly timestampPrecisionMs: number;
+}
 
 export interface CustomerSessionCreation {
     readonly sessionId: string;
@@ -19,6 +26,8 @@ export interface CustomerSessionCreation {
     readonly createdAtMs: number;
     readonly idleTimeoutMs: number;
     readonly absoluteExpiresAtMs: number;
+    /** Null means no verified provider evidence is available; protected effects must fail closed. */
+    readonly authenticationEvidence: CustomerSessionAuthenticationEvidence | null;
 }
 
 export interface CustomerSessionRecord extends CustomerSessionCreation {

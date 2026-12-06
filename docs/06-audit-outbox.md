@@ -13,7 +13,7 @@ IAM-observed denial of a sensitive administrative operation for missing/stale ph
 
 Excluded from this guarantee: identities/password failures handled entirely by external IdPs, business-only denials in other BCs, and traffic rejected before it reaches IAM, such as TLS/proxy drops. Those components need their own audit if an end-to-end audit requirement is added later.
 
-This also applies to local accounts hosted by Rauthy: account creation, password/OTP failures and recovery handled entirely there are not automatically exported by IAM's outbox. IAM still audits its observed callback/assurance denials and its User/membership/selection/session creations. No new IdP audit ingestion is implied by the local-account profile.
+This also applies to local accounts hosted by Logto: account creation, password/factor failures and recovery handled entirely there are not automatically exported by IAM's outbox. IAM still audits its observed callback/assurance denials and its User/membership/selection/session creations. No new IdP audit ingestion is implied by the local-account profile.
 
 Semi-automatic provisioning calls existing IAM management APIs, so successful IAM User/membership creations require the same committed audit/outbox evidence as manual administration. Failed/partial imports must not be reported as fully provisioned. Automatically confirming the only eligible customer also preserves selection/session creation audit and single transactional ticket consumption; removing the selection screen does not remove audit or assurance checks.
 
@@ -22,7 +22,7 @@ V1 also requires security-mutation audit for:
 - Role, role-permission and assignment changes/deletes, including grants, revocations, explicit self-assignment, and creation/modification/deletion of explicit `Deny` rules.
 - Customer/tenant membership changes/deletes and security-affecting status changes, including User/admin suspension or demotion and applied Organization status transitions.
 - Session/refresh-family revocations, logout and global customer switch.
-- Authoritatively observed Rauthy human-account disablement and resulting durable IAM session/epoch revocation; observation/revocation/audit/outbox share one local transaction. Reenablement never revives revoked sessions, and later provider outage never unblocks a confirmed disabled identity.
+- Authoritatively observed Logto human-account disablement and resulting durable IAM session/epoch revocation; observation/revocation/audit/outbox share one local transaction. Reenablement never revives revoked sessions, and later provider outage never unblocks a confirmed disabled identity.
 - Machine credential/client-binding registration, rotation, retirement and other binding changes.
 - Approved authentication connection and authentication-policy configuration.
 - Operator-imported permission catalog changes and explicit per-customer available-catalog/scope approval changes; technical sensitive-permission-effect classification also applies recent verified proof, not a blanket all-writes rule.
@@ -30,7 +30,7 @@ V1 also requires security-mutation audit for:
 
 This scope is broader than the less-than-`PT5M` proof requirement, which applies only to the [approved most-sensitive API classes](03-authentication-security.md#recent-authentication-for-sensitive-administration). Changes to role-attached `Deny` rules require this proof as role-permission changes. A membership/status change can require mutation audit without requiring recent proof unless it actually removes/demotes/suspends an admin or otherwise enters those classes. Record IAM-observed local changes, not external IdP operations that IAM never observes.
 
-Provider disablement detection is bounded to IAM human identities through verified actually supported notifications and periodic authoritative status reads, with network I/O outside transactions. The five-minute nominal detection/blocking target is unmeasured and suspended during provider/synchronization outage, not a lossless notification or five-second IdP promise. Do not claim every Rauthy administrative disable emits back-channel logout or silently extend human policy to machine clients. Ordinary valid local sessions/normal committed refresh remain available in provider outage within existing authorization/deadlines; outage does not generate qualifying proof.
+Provider disablement detection is bounded to IAM human identities through periodic authoritative status reads and verified notifications only if Logto supports them, with network I/O outside transactions. The five-minute nominal detection/blocking target is unmeasured and suspended during provider/synchronization outage, not a lossless notification or five-second IdP promise. Do not claim every Logto administrative disable emits back-channel logout or silently extend human policy to machine clients. Ordinary valid local sessions/normal committed refresh remain available in provider outage within existing authorization/deadlines; outage does not generate qualifying proof.
 
 Catalog import rejects the entire transaction if a removed permission remains role-referenced; no partial apply/disable/cascade or successful mutation receipt. Operator removes references first through normal authorized/audited flow. Per-customer catalog/scope approvals grant no User permissions automatically; manifest import cannot overwrite IAM administrative definitions or grant operator powers. Last-active-platform-operator API protection rejects removal/suspension/demotion with no approved exception, preserving normal denial audit; bootstrap does not reopen for recovery.
 
@@ -119,7 +119,7 @@ The relay must not hold a SQLite write transaction while waiting for NATS. Expir
 
 ## NATS setup
 
-The real NATS/JetStream publisher is deferred until the audit-event format and publish-subject ACL contract are known. Do not invent production subjects, payload schemas, or ACL rules. The NATS service remains available only through the optional `nats-integration` Compose profile; the default local IAM path uses the logging fake.
+NATS/JetStream is not part of the current IAM feature-development loop. First, every in-scope BC must define and produce its own versioned events through its local transactional outbox. IAM's internal audit envelope is not a substitute for the business-event contracts of the other BCs. Only after those BC event contracts and producers are complete should cross-BC NATS transport, subject mapping, broker ACLs, acknowledgement/retry behavior, and live qualification begin as a separate integration phase. Do not invent production subjects, payload schemas, or ACL rules. The NATS service remains available only through the optional `nats-integration` Compose profile; IAM does not connect to it, and the default local IAM path uses the logging fake.
 
 - Durable streams and explicit publish acknowledgements.
 - Separate organization input and audit output subjects/permissions.

@@ -31,6 +31,18 @@ import { SqliteMigrationRunner } from '../../adapters/outbound/sqlite/SqliteMigr
 import { SqliteUnitOfWorkAdapter } from '../../adapters/outbound/sqlite/SqliteUnitOfWorkAdapter';
 import { CreateCustomerSessionService } from './CreateCustomerSessionService';
 
+const verifiedEvidence = {
+    issuer: 'https://logto.example.test/oidc',
+    subject: 'subject-user-active',
+    proof: {
+        version: 1 as const,
+        method: 'webauthn' as const,
+        uv: true as const,
+        authenticated_at_ms: 1_250,
+    },
+    timestampPrecisionMs: 1_000,
+};
+
 const sessionCommand = (overrides: Partial<Parameters<CreateCustomerSessionService['execute']>[0]> = {}) => ({
     sessionId: 'session-new-1',
     userId: 'user-active',
@@ -38,6 +50,7 @@ const sessionCommand = (overrides: Partial<Parameters<CreateCustomerSessionServi
     idleTimeoutMs: 2_000,
     refreshLifetimeMs: 3_000,
     absoluteExpiresAtMs: 5_000,
+    verifiedAuthenticationEvidence: verifiedEvidence,
     auditContext: {
         origin: 'internal' as const,
         actor: { kind: 'platform-operator' as const, id: 'operator-1' },
@@ -88,6 +101,10 @@ describe('CreateCustomerSessionService', () => {
                 idleTimeoutMs: 2_000,
                 idleExpiresAtMs: 4_000,
                 absoluteExpiresAtMs: 5_000,
+                authenticationEvidence: {
+                    proof: verifiedEvidence.proof,
+                    timestampPrecisionMs: 1_000,
+                },
                 version: 0,
             });
 
@@ -137,6 +154,60 @@ describe('CreateCustomerSessionService', () => {
                 reader.close();
             }
         }, false);
+    });
+
+    it('binds persisted authentication proof to the exact pre-provisioned issuer and subject', () => {
+        withSeededRuntime(runtime => {
+            const service = createService(runtime);
+
+            expect(service.execute(sessionCommand())).toMatchObject({ status: 'completed' });
+            expect(
+                runtime.runInTransaction(transaction => transaction.sessions.findCustomerSession('session-new-1'))
+                    ?.authenticationEvidence
+            ).toEqual({ proof: verifiedEvidence.proof, timestampPrecisionMs: 1_000 });
+            expect(
+                runtime.runInTransaction(transaction =>
+                    transaction.sessions.recordAuthorizedActivity('session-new-1', 2_500)
+                )
+            ).toMatchObject({
+                status: 'recorded',
+                session: {
+                    authenticationEvidence: {
+                        proof: verifiedEvidence.proof,
+                        timestampPrecisionMs: 1_000,
+                    },
+                },
+            });
+
+            expect(
+                service.execute(
+                    sessionCommand({
+                        sessionId: 'session-wrong-identity',
+                        verifiedAuthenticationEvidence: { ...verifiedEvidence, subject: 'different-subject' },
+                    })
+                )
+            ).toMatchObject({ status: 'denied', reasonCode: 'customer-session-creation-unavailable' });
+            expect(
+                runtime.runInTransaction(transaction => transaction.sessions.findCustomerSession('session-wrong-identity'))
+            ).toBeUndefined();
+        });
+    });
+
+    it('rejects malformed or weak evidence before opening a transaction', () => {
+        const runInTransaction = vi.fn();
+        const service = createService({ runInTransaction } as unknown as IamUnitOfWorkPort);
+
+        expect(() =>
+            service.execute(
+                sessionCommand({
+                    verifiedAuthenticationEvidence: {
+                        ...verifiedEvidence,
+                        proof: { ...verifiedEvidence.proof, uv: false as never },
+                    },
+                })
+            )
+        ).toThrow('Customer session creation command is invalid.');
+        expect(runInTransaction).not.toHaveBeenCalled();
     });
 
     it('rolls back the session row when required success audit persistence fails', () => {
@@ -239,6 +310,8 @@ const withSeededRuntime = (
         bootstrap.connectionForInfrastructure.exec(`
             INSERT INTO users (user_id, status, created_at_ms, updated_at_ms)
             VALUES ('user-active', 'active', 1, 1);
+            INSERT INTO external_identities (issuer, subject, user_id, created_at_ms)
+            VALUES ('https://logto.example.test/oidc', 'subject-user-active', 'user-active', 1);
             INSERT INTO customer_refs (customer_id, label, status, source_revision, updated_at_ms)
             VALUES ('1000000001', 'Customer Alpha', 'active', 1, 1);
         `);

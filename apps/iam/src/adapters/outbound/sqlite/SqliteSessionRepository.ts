@@ -11,6 +11,7 @@
  */
 
 import type Database from 'better-sqlite3';
+import { AuthenticationProofV1Schema } from '../../../application/authentication/AuthenticationProof';
 import type {
     CustomerSessionCreation,
     CustomerSessionRecord,
@@ -23,7 +24,7 @@ import type {
     SessionRepositoryPort,
 } from '../../../application/ports/SessionRepositoryPort';
 
-interface SessionRow {
+interface SessionCoreRow {
     readonly session_id: string;
     readonly user_id: string;
     readonly customer_id: string;
@@ -37,9 +38,24 @@ interface SessionRow {
     readonly version: number;
 }
 
+interface SessionRow extends SessionCoreRow {
+    readonly authn_proof_version: number | null;
+    readonly authn_proof_method: string | null;
+    readonly authn_proof_uv: number | null;
+    readonly authn_authenticated_at_ms: number | null;
+    readonly authn_timestamp_precision_ms: number | null;
+}
+
 interface SessionWithUserRow extends SessionRow {
     readonly user_status: 'active' | 'suspended' | 'deleted';
     readonly current_user_security_epoch: number;
+}
+
+interface SessionWithUserContextRow extends SessionCoreRow {
+    readonly user_status: 'active' | 'suspended' | 'deleted';
+    readonly current_user_security_epoch: number;
+    readonly customer_status: 'active' | 'suspended' | 'deleted';
+    readonly membership_status: 'active' | 'suspended' | 'deleted';
 }
 
 interface RefreshCredentialRow extends SessionRow {
@@ -115,13 +131,46 @@ export class SqliteSessionRepository implements SessionRepositoryPort {
                 session.userId
             );
 
+        if (result.changes === 1 && session.authenticationEvidence !== null) {
+            this.connection
+                .prepare(`
+                    INSERT INTO session_authentication_evidence (
+                        session_id,
+                        proof_version,
+                        proof_method,
+                        proof_user_verified,
+                        authenticated_at_ms,
+                        timestamp_precision_ms
+                    ) VALUES (?, ?, ?, ?, ?, ?)
+                `)
+                .run(
+                    session.sessionId,
+                    session.authenticationEvidence.proof.version,
+                    session.authenticationEvidence.proof.method,
+                    session.authenticationEvidence.proof.uv ? 1 : 0,
+                    session.authenticationEvidence.proof.authenticated_at_ms,
+                    session.authenticationEvidence.timestampPrecisionMs
+                );
+        }
+
         return result.changes === 1;
     }
 
     findCustomerSession(sessionId: string): CustomerSessionRecord | undefined {
-        const row = this.connection.prepare('SELECT * FROM sessions WHERE session_id = ?').get(sessionId) as
-            | SessionRow
-            | undefined;
+        const row = this.connection
+            .prepare(`
+                SELECT sessions.*,
+                    evidence.proof_version AS authn_proof_version,
+                    evidence.proof_method AS authn_proof_method,
+                    evidence.proof_user_verified AS authn_proof_uv,
+                    evidence.authenticated_at_ms AS authn_authenticated_at_ms,
+                    evidence.timestamp_precision_ms AS authn_timestamp_precision_ms
+                FROM sessions
+                LEFT JOIN session_authentication_evidence AS evidence
+                    ON evidence.session_id = sessions.session_id
+                WHERE sessions.session_id = ?
+            `)
+            .get(sessionId) as SessionRow | undefined;
 
         return row === undefined ? undefined : mapSessionRow(row);
     }
@@ -133,9 +182,16 @@ export class SqliteSessionRepository implements SessionRepositoryPort {
             .prepare(`
                 SELECT
                     sessions.*,
+                    evidence.proof_version AS authn_proof_version,
+                    evidence.proof_method AS authn_proof_method,
+                    evidence.proof_user_verified AS authn_proof_uv,
+                    evidence.authenticated_at_ms AS authn_authenticated_at_ms,
+                    evidence.timestamp_precision_ms AS authn_timestamp_precision_ms,
                     users.status AS user_status,
                     users.security_epoch AS current_user_security_epoch
                 FROM sessions
+                LEFT JOIN session_authentication_evidence AS evidence
+                    ON evidence.session_id = sessions.session_id
                 INNER JOIN users ON users.user_id = sessions.user_id
                 WHERE sessions.session_id = ?
             `)
@@ -273,11 +329,8 @@ export class SqliteSessionRepository implements SessionRepositoryPort {
                     AND users.security_epoch = sessions.user_security_epoch
                     AND customer_refs.status = 'active'
                     AND customer_memberships.status = 'active'
-            `)
-            .get(input.sessionId) as SessionWithUserRow & {
-            readonly customer_status: 'active' | 'suspended' | 'deleted';
-            readonly membership_status: 'active' | 'suspended' | 'deleted';
-        } | undefined;
+        `)
+            .get(input.sessionId) as SessionWithUserContextRow | undefined;
 
         if (
             session === undefined ||
@@ -335,6 +388,11 @@ export class SqliteSessionRepository implements SessionRepositoryPort {
             .prepare(`
                 SELECT
                     sessions.*,
+                    evidence.proof_version AS authn_proof_version,
+                    evidence.proof_method AS authn_proof_method,
+                    evidence.proof_user_verified AS authn_proof_uv,
+                    evidence.authenticated_at_ms AS authn_authenticated_at_ms,
+                    evidence.timestamp_precision_ms AS authn_timestamp_precision_ms,
                     refresh_families.family_id,
                     refresh_families.created_at_ms AS family_created_at_ms,
                     refresh_families.absolute_expires_at_ms AS family_absolute_expires_at_ms,
@@ -350,6 +408,8 @@ export class SqliteSessionRepository implements SessionRepositoryPort {
                 FROM refresh_credentials
                 INNER JOIN refresh_families ON refresh_families.family_id = refresh_credentials.family_id
                 INNER JOIN sessions ON sessions.session_id = refresh_families.session_id
+                LEFT JOIN session_authentication_evidence AS evidence
+                    ON evidence.session_id = sessions.session_id
                 INNER JOIN users ON users.user_id = sessions.user_id
                 INNER JOIN customer_refs ON customer_refs.customer_id = sessions.customer_id
                 INNER JOIN customer_memberships
@@ -466,7 +526,49 @@ const mapSessionRow = (row: SessionRow): CustomerSessionRecord => ({
     absoluteExpiresAtMs: row.absolute_expires_at_ms,
     revokedAtMs: row.revoked_at_ms,
     version: row.version,
+    authenticationEvidence: mapAuthenticationEvidence(row),
 });
+
+const mapAuthenticationEvidence = (row: SessionRow): CustomerSessionRecord['authenticationEvidence'] => {
+    const storedValues = [
+        row.authn_proof_version,
+        row.authn_proof_method,
+        row.authn_proof_uv,
+        row.authn_authenticated_at_ms,
+        row.authn_timestamp_precision_ms,
+    ];
+    const allAbsent = storedValues.every(value => value === null);
+
+    if (allAbsent) {
+        return null;
+    }
+
+    if (storedValues.some(value => value === null)) {
+        throw new Error('Persisted session authentication evidence is incomplete.');
+    }
+
+    const timestampPrecisionMs = row.authn_timestamp_precision_ms;
+    const proof = AuthenticationProofV1Schema.safeParse({
+        version: row.authn_proof_version,
+        method: row.authn_proof_method,
+        uv: row.authn_proof_uv === 1,
+        authenticated_at_ms: row.authn_authenticated_at_ms,
+    });
+
+    if (
+        !proof.success ||
+        timestampPrecisionMs === null ||
+        !Number.isSafeInteger(timestampPrecisionMs) ||
+        timestampPrecisionMs < 1
+    ) {
+        throw new Error('Persisted session authentication evidence is invalid.');
+    }
+
+    return Object.freeze({
+        proof: Object.freeze(proof.data),
+        timestampPrecisionMs,
+    });
+};
 
 const validateSessionCreation = (session: CustomerSessionCreation): void => {
     if (session.sessionId.length === 0 || session.userId.length === 0 || session.customerId.length === 0) {
@@ -482,6 +584,18 @@ const validateSessionCreation = (session: CustomerSessionCreation): void => {
 
     if (session.absoluteExpiresAtMs <= session.createdAtMs) {
         throw new TypeError('Session absolute expiry must follow creation.');
+    }
+
+    if (session.authenticationEvidence !== null) {
+        const proof = AuthenticationProofV1Schema.safeParse(session.authenticationEvidence.proof);
+
+        if (
+            !proof.success ||
+            !Number.isSafeInteger(session.authenticationEvidence.timestampPrecisionMs) ||
+            session.authenticationEvidence.timestampPrecisionMs < 1
+        ) {
+            throw new TypeError('Session authentication evidence is invalid.');
+        }
     }
 };
 

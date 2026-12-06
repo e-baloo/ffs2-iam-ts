@@ -49,6 +49,7 @@ describe('SQLite application runtime and core schema', () => {
             expect(tables).toContain('customer_memberships');
             expect(tables).toContain('tenant_memberships');
             expect(tables).toContain('sessions');
+            expect(tables).toContain('session_authentication_evidence');
 
             expect(
                 unitOfWork.connectionForInfrastructure
@@ -97,6 +98,7 @@ describe('SQLite application runtime and core schema', () => {
                         createdAtMs: 1_000,
                         idleTimeoutMs: 500,
                         absoluteExpiresAtMs: 2_000,
+                        authenticationEvidence: null,
                     })
                 )
             ).toBe(true);
@@ -105,6 +107,49 @@ describe('SQLite application runtime and core schema', () => {
                     transaction.sessions.findCustomerSession('legacy-upgraded-session')?.userId
                 )
             ).toBe('legacy-user');
+        } finally {
+            runtime.onApplicationShutdown();
+            rmSync(directory, { recursive: true, force: true });
+        }
+    });
+
+    it('adds optional authentication evidence without changing existing session rows', () => {
+        const directory = mkdtempSync(join(tmpdir(), 'ffs2-iam-runtime-proof-upgrade-'));
+        const filename = join(directory, 'iam.sqlite');
+        const bootstrap = new SqliteUnitOfWorkAdapter(filename, () => undefined);
+
+        try {
+            const previousMigrations = IAM_SQLITE_MIGRATIONS.filter(migration => migration.version <= 5);
+            new SqliteMigrationRunner(bootstrap.connectionForInfrastructure, previousMigrations).migrate();
+            bootstrap.connectionForInfrastructure.exec(`
+                INSERT INTO users (user_id, status, created_at_ms, updated_at_ms)
+                VALUES ('legacy-session-user', 'active', 1, 1);
+                INSERT INTO customer_refs (customer_id, label, status, source_revision, updated_at_ms)
+                VALUES ('1000000001', 'Customer Alpha', 'active', 1, 1);
+                INSERT INTO customer_memberships (user_id, customer_id, status, created_at_ms, updated_at_ms)
+                VALUES ('legacy-session-user', '1000000001', 'active', 1, 1);
+                INSERT INTO sessions (
+                    session_id, user_id, customer_id, user_security_epoch,
+                    created_at_ms, last_activity_at_ms, idle_timeout_ms,
+                    idle_expires_at_ms, absolute_expires_at_ms
+                ) VALUES (
+                    'legacy-session', 'legacy-session-user', '1000000001', 0,
+                    1000, 1000, 500, 1500, 3000
+                );
+            `);
+        } finally {
+            bootstrap.close();
+        }
+
+        const runtime = new SqliteApplicationRuntime(filename);
+
+        try {
+            expect(
+                runtime.runInTransaction(transaction => transaction.sessions.findCustomerSession('legacy-session'))
+            ).toMatchObject({
+                userId: 'legacy-session-user',
+                authenticationEvidence: null,
+            });
         } finally {
             runtime.onApplicationShutdown();
             rmSync(directory, { recursive: true, force: true });

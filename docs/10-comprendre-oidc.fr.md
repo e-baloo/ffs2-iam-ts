@@ -2,11 +2,11 @@
 
 Ce guide explique l'architecture prévue, pas une solution déjà implémentée. Il complète le [plan d'authentification](03-authentication-security.md).
 
-**Périmètre décidé pour la V1 : seul Rauthy sera réellement intégré et testé.** Entra ID et Google restent des adaptateurs futurs et des exemples pédagogiques d'architecture ; leurs schémas ci-dessous ne décrivent pas une intégration livrée en V1 et leurs tests réels ne conditionnent pas cette release. La capacité d'approuver plusieurs connexions par customer reste prévue.
+**Décision fournisseur mise à jour le 6 décembre 2026 : Logto est le fournisseur OIDC humain cible de la V1.** Un POC isolé Logto OSS 1.46.0 a observé un ID token ES384 signé, `acr`, `amr` et `auth_time`; un adaptateur de validation/preuve IAM existe, mais il n'est pas relié à un flux de connexion, une session ou une route. Ce POC n'est pas une qualification de production. Entra ID et Google restent des adaptateurs futurs ; plusieurs connexions approuvées par customer restent prévues. Le service Rauthy de Compose demeure un environnement local historique inchangé, pas le fournisseur cible.
 
-**Pour les utilisateurs humains ordinaires des deux customers initiaux, Alpha `1000000001` et Beta `1000000002`, une passkey résistante au phishing et sa preuve vérifiée sont obligatoires par défaut.** Mot de passe et OTP email restent des capacités de Rauthy, mais ne suffisent pas à cette éligibilité. Les autres profils customer restent des possibilités conceptuelles futures ; le minimum obligatoire des opérateurs/administrateurs n'est pas abaissé.
+**Pour les utilisateurs humains ordinaires des deux customers initiaux, Alpha `1000000001` et Beta `1000000002`, une passkey résistante au phishing et sa preuve vérifiée sont obligatoires par défaut.** Mot de passe, OTP email ou MFA générique ne suffisent pas à cette éligibilité. Les autres profils customer restent des possibilités conceptuelles futures ; le minimum obligatoire des opérateurs/administrateurs n'est pas abaissé.
 
-**L'idée essentielle : Entra ID, Google ou Rauthy vérifient l'identité. Notre BC IAM décide à quels customers et tenants cette identité peut accéder. OIDC est le protocole utilisé entre eux, pas un serveur supplémentaire.**
+**L'idée essentielle : Logto (fournisseur humain sélectionné), Entra ID ou Google peuvent vérifier l'identité. Notre BC IAM décide à quels customers et tenants cette identité peut accéder. OIDC est le protocole utilisé entre eux, pas un serveur supplémentaire.**
 
 Les schémas utilisent Mermaid. Pour les afficher graphiquement, ouvrir ce fichier avec un lecteur Markdown compatible Mermaid. Chaque schéma est également expliqué dans le texte.
 
@@ -16,9 +16,9 @@ Les noms d'endpoints et de permissions des exemples sont illustratifs : ils ne f
 
 | Terme | Ce que c'est | Dans notre application |
 | --- | --- | --- |
-| **Authentification** | Vérifier « qui est cette personne ? ». | Entra ID, Google ou Rauthy vérifie le compte, éventuellement avec MFA/passkey. |
+| **Authentification** | Vérifier « qui est cette personne ? ». | Logto est le fournisseur humain cible ; Entra ID et Google sont des possibilités futures. |
 | **Autorisation** | Décider « a-t-elle le droit de faire cette action ? ». | IAM vérifie les appartenances/rôles ; le BC métier contrôle aussi ses ressources et règles métier. |
-| **IdP** — Identity Provider | Un fournisseur d'identité. | Entra ID, Google ou Rauthy. |
+| **IdP** — Identity Provider | Un fournisseur d'identité. | Logto pour la cible humaine V1 ; Entra ID/Google dans une intégration future. |
 | **OIDC** — OpenID Connect | Un protocole permettant à une application d'obtenir une preuve d'authentification d'un IdP. | Le BC IAM l'utilise pour connecter les utilisateurs. |
 | **OAuth 2.0** | Un cadre d'autorisation permettant d'obtenir des jetons d'accès à des API. OIDC s'appuie dessus pour l'authentification. | Utilisé sous OIDC et pour les intégrations machine. |
 | **BC IAM** | Notre service TypeScript/NestJS de gestion des accès applicatifs. | Identités internes, appartenances, rôles, sessions, vérification gRPC, audit. |
@@ -38,20 +38,20 @@ flowchart LR
     C["BC Core — TypeScript"]
     E["Microsoft Entra ID — futur / exemple"]
     G["Google — futur / exemple"]
-    R["Rauthy — fournisseur intégré/testé V1"]
+    L["Logto — fournisseur humain cible V1, intégration non achevée"]
 
     B -->|"Connexion et session — HTTPS"| I
     B -->|"Requête métier + JWT applicatif — HTTPS"| C
     C -->|"Vérifier l'accès — gRPC authentifié"| I
     I <-->|"OIDC — customer A"| E
     I <-->|"OIDC — customer B"| G
-    I <-->|"OIDC — customers A et C"| R
+    I <-->|"OIDC — customers A et C"| L
 ```
 
 Lecture :
 
 - Un opérateur configure les connexions OIDC approuvées de chaque customer ; un customer peut en accepter plusieurs.
-- Dans cet exemple d'architecture future, le customer A accepte Entra ID **et** Rauthy ; B accepte Google ; C accepte Rauthy. La V1 n'intègre réellement que Rauthy.
+- Dans cet exemple d'architecture, le customer A peut accepter Entra ID **et** Logto ; B peut accepter Google ; C Logto. Logto est sélectionné pour la V1, mais le flux IAM complet n'est pas encore implémenté.
 - Ce sont des **connexions alternatives approuvées**, pas trois passages successifs ni un broker obligatoire. Chacune doit satisfaire la politique du customer.
 - En V1, l'adaptateur fake intégré fournit les références Customer/Tenant derrière un port applicatif ; aucun service Organisation séparé n'est déployé.
 - Après la connexion, le BC Core interroge IAM pour les accès applicatifs, pas Entra ID pour chaque requête métier.
@@ -76,7 +76,7 @@ Entra ID peut gérer ses propres groupes et autorisations, mais il ne devient pa
 - nos rôles customer et tenant sont indépendants ;
 - changer de customer doit invalider toutes les sessions du User interne concerné.
 
-IAM fournit cette couche commune, que l'utilisateur se connecte avec Microsoft, Google ou Rauthy.
+IAM fournit cette couche commune, que l'utilisateur se connecte avec Logto (cible humaine V1) ou, dans le futur, Microsoft/Google.
 
 ## 2. Une connexion utilisateur, puis le choix du customer
 
@@ -219,7 +219,7 @@ Pour **exactement un customer éligible compatible au total, toutes pages confon
 2. Le navigateur transporte le **code de retour**, mais l'échange contre les jetons OIDC se fait **entre IAM et Entra ID**, côté serveur.
 3. IAM vérifie ensuite ses propres appartenances : une connexion Microsoft réussie n'accorde pas automatiquement un accès à l'application.
 4. IAM délivre d'abord un ticket limité à la sélection du customer, puis crée sa session et son JWT applicatif **après confirmation revérifiée**, automatique s'il n'y a qu'un customer éligible compatible.
-5. Avec Google ou Rauthy, le principe reste le même ; les paramètres et certaines validations changent selon le fournisseur.
+5. Avec Google ou Logto, le principe reste le même ; les paramètres et certaines validations changent selon le fournisseur.
 
 Si Alice possède déjà une session chez le fournisseur, celui-ci peut éviter une nouvelle saisie du mot de passe : c'est le **SSO**, selon sa politique de connexion.
 
@@ -227,15 +227,15 @@ Si Alice possède déjà une session chez le fournisseur, celui-ci peut éviter 
 
 Dans notre V1, il n'y a pas d'inscription libre : IAM refuse l'accès tant qu'un administrateur n'a pas provisionné l'identité et son appartenance. « Compte Google valide » ne signifie donc pas « utilisateur autorisé de notre application ».
 
-### Compte local Rauthy : défaut passkey et exemple futur avec code email
+### Compte local Logto : défaut passkey et exemple futur avec code email
 
-**Oui, un utilisateur peut se connecter sans compte Entra ou Google.** Il choisit une connexion approuvée « Compte local — Rauthy ». Son compte est local **à Rauthy**, pas à notre base IAM : Rauthy gère le mot de passe, sa récupération, la vérification de l'adresse et les facteurs d'authentification.
+**Oui, un utilisateur peut se connecter sans compte Entra ou Google.** Il choisit une connexion approuvée « Compte local — Logto ». Son compte est local **à Logto**, pas à notre base IAM : Logto gère le mot de passe, sa récupération, la vérification de l'adresse et les facteurs d'authentification.
 
 IAM reste un client OIDC. Il ne reçoit **ni le mot de passe ni le code email** ; il reçoit la preuve d'authentification vérifiée du fournisseur. Le ticket de sélection et la session métier fonctionnent exactement comme dans le parcours Entra.
 
 Le customer impose le profil de connexion autorisé. **Les défauts V1 d'Alpha et Beta exigent une passkey résistante au phishing vérifiée**, pas mot de passe + OTP email. Un futur profil customer approuvé pourrait exiger **mot de passe + OTP email** ; cet exemple de capacité n'est pas le profil livré par défaut. L'utilisateur ne décide pas à chaque login de désactiver un facteur exigé. Ni une autre connexion, ni le SSO, ni la sélection/switch/refresh ne doivent contourner la politique ou abaisser le minimum opérateur/administrateur.
 
-### Schéma 2 ter — Exemple de profil futur Rauthy avec code email
+### Schéma 2 ter — Exemple de profil futur avec code email
 
 Ce schéma pédagogique montre un **profil customer futur approuvé imposant mot de passe + code email**, sans exemption SSO/appareil mémorisé. Il ne décrit pas l'éligibilité par défaut d'Alpha/Beta en V1 : ce niveau y est insuffisant sans preuve passkey. Ce n'est pas une option laissée à Alice lors du login ; les customers compatibles de cet exemple nécessiteraient une politique explicite distincte.
 
@@ -245,19 +245,19 @@ sequenceDiagram
     actor U as Alice
     participant B as Navigateur / SPA
     participant I as BC IAM
-    participant R as Rauthy
+    participant R as Logto
     participant M as Service email / messagerie
     participant D as Base IAM
 
-    U->>B: Choisir Compte local — Rauthy
-    B->>I: Démarrer la connexion Rauthy approuvée
+    U->>B: Choisir Compte local — Logto
+    B->>I: Démarrer la connexion Logto approuvée
     I-->>B: Redirection OIDC avec state / nonce / PKCE
-    B->>R: Ouvrir la page de connexion Rauthy
+    B->>R: Ouvrir la page de connexion Logto
     U->>R: Saisir email et mot de passe sur cette page
     R->>R: Vérifier le mot de passe et la politique
     R->>M: Envoyer le code à l'adresse du compte
     M-->>U: Recevoir le code email
-    U->>R: Saisir le code sur la page Rauthy
+    U->>R: Saisir le code sur la page Logto
     R->>R: Vérifier le code et terminer l'authentification
     R-->>B: Redirection vers IAM avec code OIDC + state
     Note over B,R: Code email et code OIDC sont différents
@@ -277,7 +277,7 @@ sequenceDiagram
     I-->>B: JWT applicatif + cookie refresh<br/>Supprimer le cookie de sélection
 ```
 
-Si le mot de passe ou le code est incorrect, expiré ou refusé par Rauthy, ce parcours ne délivre pas de preuve d'authentification réussie à IAM. La session IAM n'est créée qu'après validation du customer ; aucun endpoint IAM de vérification de mot de passe/OTP n'est ajouté.
+Si le mot de passe ou le code est incorrect, expiré ou refusé par Logto, ce parcours ne délivre pas de preuve d'authentification réussie à IAM. La session IAM n'est créée qu'après validation du customer ; aucun endpoint IAM de vérification de mot de passe/OTP n'est ajouté.
 
 ### Code email, MFA et vérification d'adresse : ne pas les confondre
 
@@ -287,7 +287,7 @@ Si le mot de passe ou le code est incorrect, expiré ou refusé par Rauthy, ce p
 | Sans mot de passe | Un parcours passwordless, pas automatiquement MFA. Un login général par email seul n'est pas un profil V1 retenu. |
 | À l'activation du compte | Le contrôle de l'adresse à ce moment-là, pas l'utilisation d'un second facteur à chaque connexion. |
 
-La [release Rauthy v0.37.0](https://github.com/sebadob/rauthy/releases/tag/v0.37.0#otp) confirme les OTP email comme second facteur, **désactivés par défaut**. Il faut configurer SMTP, activer la fonction et vérifier l'enrôlement et l'application de la politique sur la version maintenue retenue. Activer une option ne prouve pas que chaque login utilise deux facteurs. Cette référence confirme une capacité, pas le choix de déployer cette version précise ; ses réglages préparatoires TOTP ne prouvent pas un support TOTP utilisable.
+Logto peut proposer des facteurs MFA selon sa configuration, mais leur disponibilité ne prouve pas quel facteur a été utilisé lors d'un login. Le pont IAM rejette un parcours OTP/générique MFA sans les marqueurs WebAuthn qualifiés. Qualifier les facteurs, la récupération et les politiques de la version Logto retenue avant production.
 
 **Ne pas présenter mot de passe + email comme une MFA forte ou conforme au NIST.** Le [NIST SP 800-63B-4](https://pages.nist.gov/800-63-4/sp800-63b.html#ooba) exclut l'email de l'authentification hors bande conforme à ses exigences, sans interdire ses usages distincts de vérification d'adresse/récupération. Les codes sont sensibles au phishing et à la compromission de la messagerie. Si cette même boîte permet de réinitialiser le mot de passe, sa compromission peut aussi contourner les deux vérifications.
 
@@ -314,39 +314,41 @@ Ces `PT5M` sont distincts des `PT5M` de validité du ticket global de sélection
 
 Le parcours approuvé utilise un **outil d'administration externe de confiance**, pas une interface de management de production ajoutée à IAM :
 
-1. L'opérateur crée le compte dans l'administration contrôlée de Rauthy.
-2. L'outil lit l'identité faisant autorité via l'API d'administration Rauthy. Avant tout provisionnement, il faut prouver sa correspondance avec le véritable `(issuer, sub)` émis pour le client OIDC configuré : un identifiant de l'API d'annuaire n'est pas supposé égal à `sub`, et l'email ne sert jamais à deviner ce lien.
+1. L'opérateur crée le compte dans l'administration contrôlée de Logto.
+2. L'outil lit l'identité faisant autorité via l'API d'administration Logto. Avant tout provisionnement, il faut prouver sa correspondance avec le véritable `(issuer, sub)` émis pour le client OIDC configuré : un identifiant de l'API d'annuaire n'est pas supposé égal à `sub`, et l'email ne sert jamais à deviner ce lien.
 3. L'outil appelle l'API de management IAM existante, avec les permissions de scope appropriées, pour provisionner le User et ses appartenances explicites. Création IAM, audit et outbox sont transactionnels dans la base IAM.
 
-Les deux bases restent indépendantes : pas de transaction globale. Les reprises doivent être idempotentes, avec un contrat défini en phase 0 ; un compte Rauthy orphelin sans provisionnement IAM ne donne aucun accès applicatif. Le credential de lecture seule de l'identité Rauthy est distinct du credential de management IAM ; aucun des deux ne doit aller dans le navigateur ou les logs.
+Les deux bases restent indépendantes : pas de transaction globale. Les reprises doivent être idempotentes, avec un contrat défini en phase 0 ; un compte Logto orphelin sans provisionnement IAM ne donne aucun accès applicatif. Le credential de lecture seule de l'identité Logto est distinct du credential de management IAM ; aucun des deux ne doit aller dans le navigateur ou les logs.
 
 Les appels IAM de l'outil utilisent le contexte opérateur approuvé après une authentification résistante au phishing. Une clé statique d'administrateur universel ne doit pas contourner cette obligation. Le mécanisme exact d'obtention de ce contexte par l'outil reste à définir.
 
 ### Premier opérateur IAM : commande locale explicite
 
-**Point bloquant de preuve Rauthy — sources inspectées le 4 décembre 2026 :** dans v0.38.0, [`amr: Mfa`](https://github.com/sebadob/rauthy/blob/v0.38.0/src/service/src/token_set.rs#L326-L390) provient de l'état WebAuthn du compte, pas du facteur réellement utilisé ; le [grant authorization code](https://github.com/sebadob/rauthy/blob/v0.38.0/src/service/src/oidc/grant_types/authorization_code.rs#L183-L199) lit `auth_time` depuis `user.last_login` mutable, avec repli sur l'heure courante à l'échange. Le spike isolé du 6 décembre a validé le flux Authorization Code + PKCE, la signature EdDSA, l'issuer, l'audience, `state` et `nonce`, mais **ne qualifie pas** la preuve : le jeton signé ne donne que `amr: [mfa]`, sans `acr` ni preuve UV, et `auth_time` est égal à `iat` (âge calculé nul à la validation). Il ne prouve donc ni le facteur réel ni l'heure liée à la cérémonie, conformément au risque identifié dans le code source. Le contrôle mot de passe seul a été refusé avant callback, sans jeton ; UV négative et SSO/appareil mémorisé n'ont pas été testés après le critère d'arrêt. Le résultat assaini est dans le [rapport du spike](16-rauthy-local-spike-plan.md). v0.38.0 reste un candidat de recherche, **pas un pin approuvé ni un profil de preuve qualifié**. La condition pour préparer une proposition séparée de correction Rauthy minimale et ciblée (preuve signée du facteur/UV/heure liés à la cérémonie, tests et maintenance) est remplie ; cela n'autorise aucun changement/fork/pin ou déploiement. Facteurs/mots de passe/OTP restent chez Rauthy, jamais IAM ; aucun downgrade ou repli MFA générique/`iat`/callback/attribut statique. Les IDs User Rauthy restent opaques, normalement 24 caractères aléatoires, pas des UUID : `(issuer, sub)` exact.
+**Décision Logto et pont de preuve IAM (ADR-047).** Après validation cryptographique de l'ID token Logto (algorithme ES384, issuer/audience attendus, nonce et claims standard), IAM accepte uniquement `acr=urn:logto:acr:mfa`, `amr` contenant `pop`, `user` et `mfa`, et un `auth_time` entier positif en secondes. Des marqueurs additionnels comme `pwd` sont admis; `acr=mfa` seul, un parcours OTP seul, ou un claim fourni par le navigateur ne suffisent pas. IAM mappe ces éléments vers la forme gelée `urn:ffs2:iam:authn-proof` v1 (`method=webauthn`, `uv=true`, `authenticated_at_ms=auth_time*1000`) et demeure propriétaire de la preuve émise/signée. La source `auth_time` n'a qu'une résolution d'une seconde : la conversion milliseconde ne crée pas de précision absente. La fraîcheur doit rester strictement `<300 000 ms`, avec résolution source et incertitude d'horloge prises en compte.
+
+L'adaptateur et les tests négatifs/positifs sont isolés : ils ne réalisent pas encore Authorization Code + PKCE/state, le jeton applicatif IAM, la persistance de session ou un contrôle de route. Le POC Logto utilisait un authentificateur virtuel; les cas OTP négatifs, appareils physiques et navigateurs pris en charge restent à qualifier. Le SSO silencieux et le refresh du POC ont avancé `iat` sans rajeunir `auth_time`; le test UV désactivée a échoué avant callback. Voir [la décision et les limites](18-logto-provider-adoption.md). L'analyse/spike Rauthy reste historique et la proposition de correction Rauthy est supersédée : aucun changement, pin ou déploiement Rauthy n'est autorisé dans cette voie.
 
 Le premier opérateur ne peut pas dépendre d'un opérateur déjà autorisé. Le parcours initial est donc une **commande locale contrôlée, exécutée explicitement**, pas une API publique :
 
-1. Créer le compte dans Rauthy et enrôler sa passkey.
+1. Créer le compte dans Logto et enrôler sa passkey.
 2. Vérifier la correspondance faisant autorité avec le véritable `(issuer, sub)` pour le client configuré ; ne pas la deviner à partir de l'email.
 3. Exécuter la commande locale, qui persiste atomiquement l'identité/binding opérateur, la marque de bootstrap terminé, l'audit et l'outbox.
 
 Cette opération initiale est **unique et idempotente**, y compris en cas de concurrence/reprise. Elle ne fournit aucun secret partagé/par défaut ni endpoint de bootstrap publiquement accessible. La configuration de démarrage ne réattribue pas le rôle ; une relance après révocation ne doit pas restaurer l'opérateur ni créer un nouveau « premier opérateur ». La récupération ultérieure est un parcours distinct contrôlé, pas une réouverture automatique du bootstrap. La connexion normale des opérateurs conserve son minimum résistant au phishing ; preuves exactes, contrôles locaux et récupération restent à valider techniquement.
 
-Les API ne peuvent **ni retirer, ni suspendre, ni rétrograder le dernier platform operator actif**, y compris indirectement via User/binding/rôle. Ce contrôle est transactionnel face à la concurrence, **sans exception approuvée**. Il protège l'état IAM, pas la disponibilité du compte ou des facteurs Rauthy : une désactivation IdP peut encore bloquer tous les opérateurs. Aucun mécanisme local de secours/break-glass ou de récupération n'est approuvé ; le bootstrap ne se rouvre jamais. L'exception existante permettant à un opérateur autorisé d'intervenir sur le dernier administrateur customer est inchangée.
+Les API ne peuvent **ni retirer, ni suspendre, ni rétrograder le dernier platform operator actif**, y compris indirectement via User/binding/rôle. Ce contrôle est transactionnel face à la concurrence, **sans exception approuvée**. Il protège l'état IAM, pas la disponibilité du compte ou des facteurs Logto : une désactivation IdP peut encore bloquer tous les opérateurs. Aucun mécanisme local de secours/break-glass ou de récupération n'est approuvé ; le bootstrap ne se rouvre jamais. L'exception existante permettant à un opérateur autorisé d'intervenir sur le dernier administrateur customer est inchangée.
 
-Rauthy gère l'initialisation/réinitialisation du mot de passe et l'enrôlement des facteurs ; **ni IAM ni l'outil ne reçoivent mots de passe ou OTP**. Le comportement réel d'activation de la version retenue doit être vérifié, sans supposer un endpoint ou un envoi d'email automatique. Un éventuel email d'initialisation de l'IdP n'est pas une invitation IAM et n'accorde aucun droit métier. Pas d'inscription publique, de workflow d'invitation IAM ni d'interface de management de production dans ce périmètre.
+Logto gère les mots de passe et l'enrôlement des facteurs ; **ni IAM ni l'outil ne reçoivent mots de passe ou OTP**. Le comportement réel d'activation de la version retenue doit être vérifié, sans supposer un endpoint ou un envoi d'email automatique. Un éventuel email d'initialisation de l'IdP n'est pas une invitation IAM et n'accorde aucun droit métier. Pas d'inscription publique, de workflow d'invitation IAM ni d'interface de management de production dans ce périmètre.
 
 ### Respect de la politique customer
 
 - Le compte local ne donne accès qu'aux customers acceptant **cette connexion et ce niveau d'authentification**, même si le User possède d'autres appartenances. Il ne contourne pas un customer exigeant Entra ID ou une passkey.
-- Le même email dans Rauthy et Entra/Google reste associé à des Users internes distincts si `(issuer, sub)` diffère.
-- L'expiration du code, les limites d'essais et le SSO/appareil mémorisé restent à fixer, ainsi que les règles de fraîcheur hors actions administratives sensibles déjà décidées. Rauthy v0.37.0 décrit un cookie OTP pouvant éviter une nouvelle saisie du mot de passe ; il faut contrôler ce comportement si la politique exige les deux à chaque nouveau login.
+- Le même email dans Logto et Entra/Google reste associé à des Users internes distincts si `(issuer, sub)` diffère.
+- L'expiration des facteurs, les limites d'essais et le SSO/appareil mémorisé restent à qualifier, ainsi que l'application de la fraîcheur hors actions administratives sensibles déjà décidées. Le SSO/refresh ne doit pas renouveler `auth_time` ni produire une nouvelle preuve.
 - Le refresh applicatif ne réalise pas une nouvelle MFA. Il ne doit pas prolonger indéfiniment une authentification lorsque la politique exige une reconnexion récente ; sélection et switch doivent aussi préserver cette règle.
-- Une panne SMTP bloque une nouvelle connexion nécessitant un code, sans autoriser un contournement par mot de passe seul. Elle ne révoque pas automatiquement les sessions IAM existantes ; la désactivation/récupération du compte Rauthy suit la politique de révocation IdP distincte.
+- Une panne du service email ou de récupération ne doit pas autoriser un contournement par un facteur plus faible. Elle ne révoque pas automatiquement les sessions IAM existantes ; la désactivation/récupération du compte Logto suit la politique de révocation IdP distincte.
 
-Les échecs mot de passe/OTP entièrement traités par Rauthy ne sont pas automatiquement dans l'audit IAM. IAM audite ses propres refus, créations et mutations de sécurité obligatoires ; aucun mot de passe, OTP ou code de récupération ne doit apparaître dans ses logs/outbox.
+Les échecs mot de passe/facteur entièrement traités par Logto ne sont pas automatiquement dans l'audit IAM. IAM audite ses propres refus, créations et mutations de sécurité obligatoires ; aucun mot de passe, OTP ou code de récupération ne doit apparaître dans ses logs/outbox.
 
 ### Audit V1 : créations, refus et mutations de sécurité
 
@@ -371,7 +373,7 @@ Un **jeton** est une valeur présentée pour prouver quelque chose. Tous les jet
 | Élément | Émis par | Destinataire / usage dans ce projet |
 | --- | --- | --- |
 | **Authorization code** | L'IdP | Code court et à usage unique qu'IAM échange au token endpoint. Ce n'est pas le jeton d'accès aux BC métier. |
-| **Code email OTP** | Rauthy, pour l'exemple de profil futur décrit | Code saisi uniquement sur la page Rauthy pour la vérification supplémentaire. Ce n'est ni le code OIDC, ni le ticket de sélection, ni un credential métier, et il ne suffit pas aux défauts Alpha/Beta V1. |
+| **Code email OTP** | Fournisseur d'identité, pour un profil futur | Code saisi uniquement sur la page de l'IdP pour une vérification supplémentaire. Ce n'est ni le code OIDC, ni le ticket de sélection, ni un credential métier, et il ne suffit pas aux défauts Alpha/Beta V1. |
 | **ID token OIDC** | L'IdP | Preuve d'authentification destinée au client OIDC IAM. Ne pas l'utiliser comme jeton d'accès général aux API métier. |
 | **Access token externe** | Le serveur OAuth du fournisseur | Accès à l'API pour laquelle il a été émis, par exemple UserInfo ou Microsoft Graph. Pas automatiquement valable pour notre BC Core. |
 | **Ticket opaque de sélection** | Notre IAM | Cookie temporaire permettant seulement de lister ses customers et d'en confirmer un après OIDC. Aucun accès métier, pas de refresh ; consommé à l'ouverture de la session. |
@@ -463,7 +465,7 @@ Le BC Core reste responsable de ses données. Un tenant envoyé par le navigateu
 
 Ops/Infra fournit les certificats de production et les éléments de confiance ; aucune automatisation d'autorité de certification IAM n'est prévue. La liaison exacte certificat/BC et les allowlists restent des contrats techniques. Cette identité de service est distincte du JWT utilisateur transmis et des machines métier customer utilisant OAuth2 `client_credentials`, dont le fonctionnement ne change pas.
 
-Le routage **SPA/IAM partage une seule origine HTTPS derrière un reverse proxy**, désormais approuvé. L'issuer Rauthy n'a pas besoin de partager cette origine. Aucun hostname réel n'est fourni ; exemples synthétiques et certificats proxy de production fournis par Ops/Infra. Conserver Origin/CSRF, cookies Secure/HttpOnly, JWT en mémoire et Swagger public avec appels API protégés.
+Le routage **SPA/IAM partage une seule origine HTTPS derrière un reverse proxy**, désormais approuvé. L'issuer Logto n'a pas besoin de partager cette origine. Aucun hostname réel n'est fourni ; exemples synthétiques et certificats proxy de production fournis par Ops/Infra. Conserver Origin/CSRF, cookies Secure/HttpOnly, JWT en mémoire et Swagger public avec appels API protégés.
 
 Pour une opération visant plusieurs tenants, notre règle est : permission sur **tous les tenants ciblés**, tous dans le même customer. Un seul tenant non autorisé fait refuser l'ensemble.
 
@@ -501,13 +503,13 @@ sequenceDiagram
 
 Ce refresh est **applicatif** : il ne nécessite pas automatiquement un appel à Entra ID ou Google. C'est pourquoi la désactivation d'un compte chez l'IdP doit avoir une politique distincte : un refresh local ne détecte pas, à lui seul, toutes les modifications externes.
 
-### Panne Rauthy et désactivation de comptes humains
+### Panne Logto et désactivation de comptes humains
 
-En panne Rauthy, **sessions IAM existantes valides et vérifiables et refresh IAM normal restent utilisables**, sous RBAC/appartenances/epoch courants, écritures durables et échéances déjà établies. Pas de prolongation absolue ni de nouvelle preuve forte. Nouveau login/réauthentification indisponibles ; une preuve périmée bloque les actions sensibles. Ne pas ajouter un probe Rauthy obligatoire à chaque requête métier uniquement pour vérifier sa disponibilité. La panne d'écriture IAM reste distincte : pas de refresh réussi sans rotation durable ni d'extension d'inactivité en RAM.
+En panne Logto, **sessions IAM existantes valides et vérifiables et refresh IAM normal restent utilisables**, sous RBAC/appartenances/epoch courants, écritures durables et échéances déjà établies. Pas de prolongation absolue ni de nouvelle preuve forte. Nouveau login/réauthentification indisponibles ; une preuve périmée bloque les actions sensibles. Ne pas ajouter un probe Logto obligatoire à chaque requête métier uniquement pour vérifier sa disponibilité. La panne d'écriture IAM reste distincte : pas de refresh réussi sans rotation durable ni d'extension d'inactivité en RAM.
 
-La désactivation d'un **compte humain Rauthy** est détectée activement par notifications vérifiées **lorsqu'elles sont réellement prises en charge**, plus **vérification périodique du statut faisant autorité chez le fournisseur**. L'objectif nominal bout en bout est un blocage des sessions IAM en **cinq minutes maximum lorsque IAM/Rauthy sont sains**, pas un résultat mesuré ni une garantie en panne fournisseur/synchronisation. Ne pas le confondre avec les cinq secondes IAM/Organisation, le ticket `PT5M` ou la preuve strictement âgée de moins de `PT5M`.
+La désactivation d'un **compte humain Logto** est détectée par vérification périodique du statut faisant autorité et notifications vérifiées seulement si Logto les prend en charge et si leur authenticité est qualifiée. L'objectif nominal bout en bout est un blocage des sessions IAM en **cinq minutes maximum lorsque IAM/Logto sont sains**, pas un résultat mesuré ni une garantie en panne fournisseur/synchronisation. Ne pas le confondre avec les cinq secondes IAM/Organisation, le ticket `PT5M` ou la preuve strictement âgée de moins de `PT5M`.
 
-Une identité confirmée désactivée reste bloquée même si Rauthy tombe ensuite en panne. Persister statut et révocation session/epoch avec audit/outbox obligatoires dans une transaction locale ; une réactivation ne ressuscite jamais les anciennes sessions révoquées. Scanner uniquement les identités humaines IAM enregistrées/actives, avec droits administratifs de lecture minimaux et mapping issuer/sub fiable, réseau **hors transactions**. Support/validation des notifications, API/scopes, fréquence et fencing de statut/version/cache restent techniques à qualifier. Ne pas supposer que toute désactivation administrative émet un back-channel logout, ni étendre ce choix aux clients machine ou à une garantie IdP de cinq secondes.
+Une identité confirmée désactivée reste bloquée même si Logto tombe ensuite en panne. Persister statut et révocation session/epoch avec audit/outbox obligatoires dans une transaction locale ; une réactivation ne ressuscite jamais les anciennes sessions révoquées. Scanner uniquement les identités humaines IAM enregistrées/actives, avec droits administratifs de lecture minimaux et mapping issuer/sub fiable, réseau **hors transactions**. Support/validation des notifications, API/scopes, fréquence et fencing de statut/version/cache restent techniques à qualifier. Ne pas supposer que toute désactivation administrative émet un back-channel logout, ni étendre ce choix aux clients machine ou à une garantie IdP de cinq secondes.
 
 Le JavaScript de la SPA :
 
@@ -552,7 +554,7 @@ Le ticket de présélection, sans customer de travail, utilise le **défaut glob
 | Session | Gérée par | Effet d'une déconnexion |
 | --- | --- | --- |
 | Session applicative | IAM | IAM invalide la session/refresh ; les BC refusent ses anciens JWT après vérification d'état. |
-| Session SSO du fournisseur | Entra ID, Google ou Rauthy | Le fournisseur gère sa propre session. Une déconnexion IAM ne la ferme pas automatiquement. |
+| Session SSO du fournisseur | Logto, Entra ID ou Google | Le fournisseur gère sa propre session. Une déconnexion IAM ne la ferme pas automatiquement. |
 
 Si Alice se déconnecte seulement d'IAM puis revient sur « Se connecter », l'IdP peut la reconnecter sans mot de passe grâce à son SSO. Fermer aussi la session fournisseur demande un mécanisme de logout adapté à ce fournisseur ; ne pas supposer un comportement identique partout.
 
@@ -646,7 +648,7 @@ Une connexion Entra et une connexion Google restent deux Users internes distinct
 
 `sub` est l'identifiant de l'utilisateur fourni pour ce contexte OIDC, pas nécessairement l'identifiant d'une API d'annuaire. Certains fournisseurs le rendent spécifique au client : ne pas supposer qu'il reste identique après un changement de configuration/client OIDC.
 
-## 7. Comment IAM « connaît » Entra ID, Google ou Rauthy
+## 7. Comment IAM « connaît » Logto, Entra ID ou Google
 
 Il faut d'abord **enregistrer IAM comme application cliente** auprès du fournisseur. Ce n'est pas la même opération que créer un utilisateur.
 
@@ -663,7 +665,7 @@ Il faut d'abord **enregistrer IAM comme application cliente** auprès du fournis
 
 Dans le flux décrit ici, **le client OIDC est le serveur IAM**, pas le JavaScript de la SPA. La SPA appelle directement les API métier, mais cela ne l'oblige pas à détenir le secret OIDC. Il ne faut jamais placer ce secret dans son bundle JavaScript.
 
-Un opérateur peut approuver **plusieurs connexions pour un même customer**, Rauthy en V1, puis par exemple Entra ID et Rauthy dans l'architecture future, sans broker obligatoire. Les appartenances restent explicites : deux couples `(issuer, sub)` différents désignent deux Users internes distincts, même avec le même email. Accepter les deux connexions ne fusionne pas leurs identités et ne dispense aucune des politiques requises.
+Un opérateur peut approuver **plusieurs connexions pour un même customer**, avec Logto comme fournisseur humain cible V1 puis, par exemple, Entra ID dans une intégration future, sans broker obligatoire. Les appartenances restent explicites : deux couples `(issuer, sub)` différents désignent deux Users internes distincts, même avec le même email. Accepter les deux connexions ne fusionne pas leurs identités et ne dispense aucune des politiques requises.
 
 Les scopes `openid profile email` ne sont pas nos permissions métier `invoice.read`. Les premiers demandent des informations au fournisseur ; les secondes sont évaluées dans IAM pour un customer/tenant.
 
@@ -717,7 +719,7 @@ Le flux retenu s'appelle **client_credentials** : le service s'authentifie aupr�
 ```mermaid
 sequenceDiagram
     participant M as Service d'import
-    participant P as Serveur OAuth2 approuvé<br/>Rauthy V1 / Entra futur
+    participant P as Serveur OAuth2 approuvé<br/>Autorité machine à décider
     participant C as BC Core
     participant I as BC IAM
 
@@ -739,7 +741,7 @@ Points importants :
 - Le secret du client reste dans le service qui demande le token, pas dans le navigateur et pas nécessairement dans IAM.
 - Un access token JWT est validé par signature et claims ; un token opaque nécessite un mécanisme de validation prévu avec son émetteur, par exemple une introspection si disponible. Les formats supportés doivent être précisés à l'implémentation.
 
-Dans l'architecture future, un customer peut utiliser **Google pour ses utilisateurs et Rauthy pour ses machines**. « Se connecter avec Google » ne signifie pas que Google fournit automatiquement un client_credentials adapté à nos API. La V1 qualifie ces deux chemins avec Rauthy seulement.
+Le choix de Logto pour l'authentification humaine ne décide pas de l'autorité `client_credentials` des machines. « Se connecter avec Google » ne signifie pas que Google fournit automatiquement un `client_credentials` adapté à nos API. L'autorité machine et sa qualification restent séparées et ouvertes.
 
 ### Rotation avec deux credentials
 
@@ -786,7 +788,7 @@ Ne pas confondre cette rotation avec celle des **clés de signature des JWT du f
 | Alice est Customer IAM Admin de deux customers. | Elle administre seulement celui de sa session ; aucun droit métier tenant automatique. Plusieurs administrateurs peuvent être affectés à chaque customer. |
 | Alice utilise le même email chez Google et Entra. | Pas de fusion automatique des deux Users internes. |
 | Alice présente seulement mot de passe + OTP email à Alpha ou Beta en V1. | Insuffisant : les deux politiques humaines ordinaires exigent une passkey résistante au phishing vérifiée. |
-| Dans un profil futur approuvé, Alice se connecte avec un compte Rauthy et un code email exigé. | Même protocole OIDC/ticket/sélection après preuve compatible ; ce profil ne décrit pas les défauts Alpha/Beta V1 et IAM ne reçoit pas le mot de passe/code. |
+| Dans un profil futur approuvé, Alice se connecte avec un compte Logto et un code email exigé. | Même protocole OIDC/ticket/sélection après preuve compatible ; ce profil ne décrit pas les défauts Alpha/Beta V1 et IAM ne reçoit pas le mot de passe/code. |
 | Alice veut désactiver le code email exigé par le customer au login. | Refus : le customer impose le profil, pas l'utilisateur à chaque connexion. |
 | Un administrateur customer présente seulement mot de passe + OTP email. | Insuffisant : authentification résistante au phishing obligatoire, sans possibilité de downgrade customer. |
 | Un administrateur modifie un rôle ou retire un administrateur avec une preuve résistante au phishing âgée de `PT5M` ou plus. | Réauthentification liée nécessaire ; la preuve doit avoir moins de `PT5M`. |
@@ -797,8 +799,8 @@ Ne pas confondre cette rotation avec celle des **clés de signature des JWT du f
 | Une relance du bootstrap intervient après révocation du premier opérateur. | Aucun regrant : commande initiale locale unique/idempotente, pas de restauration automatique par configuration. |
 | Core soumet une requête applicative protégée qu'IAM autorise, puis refuse l'opération pour une règle métier. | L'autorisation IAM compte pour l'inactivité ; IAM ne connaît pas le résultat métier ultérieur. |
 | La SPA effectue un refresh automatique, reçoit un deny ou consulte métadonnées/introspection/readiness. | Aucune de ces opérations ne repousse l'échéance d'inactivité ; un refresh ne repousse jamais l'échéance absolue existante. |
-| Le compte Rauthy est valide mais l'identité/appartenance IAM n'est pas provisionnée. | Pas d'accès applicatif. |
-| Alice présente mot de passe + OTP email Rauthy pour un customer exigeant Entra ou une preuve passkey. | Ce profil local ne satisfait pas la politique ; aucun contournement par sélection/switch/refresh. |
+| Le compte Logto est valide mais l'identité/appartenance IAM n'est pas provisionnée. | Pas d'accès applicatif. |
+| Alice présente mot de passe + OTP email Logto pour un customer exigeant Entra ou une preuve passkey. | Ce profil local ne satisfait pas la politique ; aucun contournement par sélection/switch/refresh. |
 | Alice a seulement validé son adresse email lors de l'activation. | Cela ne prouve pas une MFA lors de sa connexion. |
 | Un service présente un token Microsoft Graph à notre API. | Il n'est pas accepté simplement parce que Microsoft l'a signé : le destinataire n'est pas notre API. |
 | Un admin retire une appartenance dans IAM. | Objectif nominal de révocation bout en bout de cinq secondes, selon le plan. |
@@ -808,11 +810,11 @@ Ne pas confondre cette rotation avec celle des **clés de signature des JWT du f
 | L'audit obligatoire d'une suppression de rôle, d'un logout ou d'un changement de binding échoue. | Transaction locale annulée, aucun succès annoncé ; état métier, audit et outbox doivent être validés ensemble. |
 | Un refresh ordinaire rencontre une panne d'écriture. | Aucun succès malgré l'absence d'événement d'audit séparé pour le refresh normal : sa rotation modifie l'état durable. |
 
-Défauts/maxima, durées entières/calendrier UTC, activité durable, refresh strict/reprise sans ancienne session, mTLS, manifestes/approbations customer, dernier opérateur, cache BC/appel IAM systématique et rejet de surcharge sont décidés. Sont aussi approuvés : paramètre d'infrastructure de rétention d'audit global unique `bc-audit`, partagé par tous les BC/customers sans surcharge, lookup `"*"` pour tout l'audit IAM et maintenance technique contrôlée sans fonctionnalité de management ; origine HTTPS SPA/IAM commune, maintien des sessions/refresh valides en panne Rauthy, détection des comptes humains désactivés avec objectif nominal de cinq minutes et voie de correction Rauthy minimale conditionnelle après échec de la qualification standard. Le spike runtime standard a été exécuté mais reste **non qualifié** ; son résultat n'assure pas la preuve signée du facteur/UV/fraîcheur. Une proposition séparée peut être préparée pour revue, sans changement fournisseur autorisé. Restent techniques : DTO/noms/version/hash/retry, grammaires/Unicode/timing/cache/RPC, support notifications/API/scopes/cadence/fencing, preuve/fraîcheur/skew/bootstrap/récupération, contrats du futur adaptateur de configuration et effets d'une politique globale sur les événements existants. Aucun pin/changement fournisseur n'est livré ; le blocage de preuve reste jusqu'à qualification, sans downgrade. Voir le [registre](09-decisions-open-questions.md) ; pagination inchangée.
+Les défauts/maxima, durées entières/calendrier UTC, activité durable, refresh strict/reprise sans ancienne session, mTLS, manifestes/approbations customer, dernier opérateur, cache BC/appel IAM systématique et rejet de surcharge sont décidés. Sont aussi approuvés : le pont IAM Logto vers `urn:ffs2:iam:authn-proof` v1, avec mapping strict `acr`/`amr` et conversion de `auth_time` seconde→milliseconde sans fausse précision ; origine HTTPS SPA/IAM commune, maintien des sessions/refresh valides en panne IdP et détection des comptes humains désactivés avec objectif nominal de cinq minutes. Le POC Logto isolé a réussi son parcours limité, mais la preuve et l'intégration complète restent **non qualifiées** ; le vérificateur et le helper de fraîcheur ne sont pas reliés au flux de login, au jeton IAM ou aux routes. Une tranche interne conserve désormais la preuve et sa résolution temporelle en session après correspondance issuer/subject exacte, mais elle n'est pas encore alimentée par le callback OIDC. La correction Rauthy précédemment envisagée est supersédée. Restent à réaliser/qualifier : state/PKCE, échange code, signature/persistance IAM, cas OTP/SSO/récupération/UV, résolution d'une seconde et incertitude d'horloge, RP ID/domaine, support des notifications/API/scopes/cadence/fencing, ainsi que DTO/noms/version/hash/retry, grammaires/Unicode/timing/cache/RPC et les contrats du futur adaptateur de configuration. L'autorité machine `client_credentials` est distincte et non qualifiée. Aucun déploiement/pin Logto de production n'est approuvé par le POC. Voir le [registre](09-decisions-open-questions.md) et [la décision d'adoption](18-logto-provider-adoption.md) ; pagination inchangée.
 
 ## 10. Résumé en cinq phrases
 
-1. **OIDC est un protocole**, Entra ID/Google/Rauthy sont les fournisseurs qui le mettent en œuvre.
+1. **OIDC est un protocole** ; Logto est le fournisseur humain cible V1, Entra ID/Google restent futurs.
 2. **L'IdP authentifie ; IAM gère les accès applicatifs** et les BC métier font appliquer ces accès à leurs propres ressources.
 3. **Après OIDC, un ticket opaque permet de confirmer le customer, automatiquement s'il est le seul éligible compatible toutes pages confondues ; JWT applicatif et refresh viennent seulement après les mêmes contrôles atomiques.**
 4. **Une session IAM a un seul customer**, mais peut accéder à plusieurs de ses tenants avec des permissions explicites.
@@ -820,10 +822,15 @@ Défauts/maxima, durées entières/calendrier UTC, activité durable, refresh st
 
 ## Références
 
-Sources consultées le 4 décembre 2026 :
+Sources consultées le 4 décembre 2026, puis Logto le 6 décembre 2026 :
 
 - [Microsoft — OpenID Connect sur Microsoft identity platform](https://learn.microsoft.com/en-us/entra/identity-platform/v2-protocols-oidc)
 - [Google — OpenID Connect, notamment le flux serveur et la validation](https://developers.google.com/identity/openid-connect/openid-connect)
+- [Logto — step-up authentication et claims de contexte d'authentification](https://docs.logto.io/end-user-flows/step-up-authentication)
+- [Logto — passkeys/WebAuthn](https://docs.logto.io/end-user-flows/mfa/webauthn)
+- [Logto — paramètres d'authentification OIDC](https://docs.logto.io/end-user-flows/authentication-parameters)
+- Rapport assaini du POC Logto OSS 1.46.0 : `/tmp/opencode/logto-oss-poc-20261206/POC-RESULT.md` (fichier temporaire externe au dépôt ; voir [la décision d'adoption](18-logto-provider-adoption.md)).
+- Les références Rauthy ci-dessous sont conservées comme recherche historique uniquement ; elles ne désignent pas le fournisseur retenu et n'autorisent aucune correction Rauthy.
 - [Rauthy — documentation officielle](https://sebadob.github.io/rauthy/)
 - [Rauthy v0.38.0 — construction du `amr` depuis l'état WebAuthn du compte](https://github.com/sebadob/rauthy/blob/v0.38.0/src/service/src/token_set.rs#L326-L390)
 - [Rauthy v0.38.0 — lecture mutable du `auth_time` au grant code](https://github.com/sebadob/rauthy/blob/v0.38.0/src/service/src/oidc/grant_types/authorization_code.rs#L183-L199)

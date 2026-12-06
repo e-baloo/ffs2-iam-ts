@@ -6,9 +6,9 @@
     "node": ">=26 <27"
   },
   "scripts": {
-    "build": "pnpm --filter @ffs2/iam build",
-    "typecheck": "pnpm --filter @ffs2/iam typecheck",
-    "test": "pnpm --filter @ffs2/iam test",
+    "build": "pnpm --filter @ffs2/iam build && pnpm --filter @ffs2/admin-sample build",
+    "typecheck": "pnpm --filter @ffs2/iam typecheck && pnpm --filter @ffs2/admin-sample typecheck",
+    "test": "pnpm --filter @ffs2/iam test && pnpm --filter @ffs2/admin-sample test",
     "check": "pnpm typecheck && pnpm test && pnpm build",
     "compose:up": "docker compose up --build -d",
     "compose:down": "docker compose down"

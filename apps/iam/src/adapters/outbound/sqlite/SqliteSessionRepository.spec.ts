@@ -31,6 +31,7 @@ const defaultSession = {
     createdAtMs: 1_000,
     idleTimeoutMs: 1_000,
     absoluteExpiresAtMs: 3_000,
+    authenticationEvidence: null,
 };
 
 describe('SQLite customer session repository', () => {
@@ -158,6 +159,28 @@ describe('SQLite customer session repository', () => {
             expect(
                 runtime.runInTransaction(transaction => transaction.sessions.createCustomerSession(defaultSession))
             ).toBe(false);
+        });
+    });
+
+    it('rejects invalid proof metadata before writing a session', () => {
+        withRuntime(runtime => {
+            expect(() =>
+                runtime.runInTransaction(transaction =>
+                    transaction.sessions.createCustomerSession({
+                        ...defaultSession,
+                        authenticationEvidence: {
+                            proof: {
+                                version: 1,
+                                method: 'webauthn',
+                                uv: false,
+                                authenticated_at_ms: 1_250,
+                            } as never,
+                            timestampPrecisionMs: 1_000,
+                        },
+                    })
+                )
+            ).toThrow('Session authentication evidence is invalid.');
+            expect(readSession(runtime, defaultSession.sessionId)).toBeUndefined();
         });
     });
 

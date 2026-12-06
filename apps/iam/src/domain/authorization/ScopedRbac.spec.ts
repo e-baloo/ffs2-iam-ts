@@ -123,6 +123,66 @@ describe('scoped RBAC decision', () => {
         ).toEqual({ allowed: false, reason: 'explicit-deny' });
     });
 
+    it('matches role permission selectors against concrete catalog permissions', () => {
+        expect(
+            evaluate({
+                permissionId: 'orders:order.read',
+                permissions: [{ id: 'orders:order.read', allowedScopes: ['customer'] }],
+                roles: [{ id: roleId, scope: customerScope, permissionIds: ['orders:*.read'] }],
+            })
+        ).toEqual({ allowed: true });
+
+        expect(
+            evaluate({
+                permissionId: 'ci:aws-ec2-instance:fields:status.update',
+                permissions: [
+                    {
+                        id: 'ci:aws-ec2-instance:fields:status.update',
+                        allowedScopes: ['customer'],
+                    },
+                ],
+                roles: [
+                    {
+                        id: roleId,
+                        scope: customerScope,
+                        permissionIds: ['ci:aws-*:fields:status.update'],
+                    },
+                ],
+            })
+        ).toEqual({ allowed: true });
+    });
+
+    it('applies a matching Deny selector over an Allow selector from another assigned role', () => {
+        expect(
+            evaluate({
+                permissionId: 'ci:aws-ec2-instance:fields:status.update',
+                permissions: [
+                    {
+                        id: 'ci:aws-ec2-instance:fields:status.update',
+                        allowedScopes: ['customer'],
+                    },
+                ],
+                roles: [
+                    {
+                        id: 'reader',
+                        scope: customerScope,
+                        permissionIds: ['ci:*:*:*.update'],
+                    },
+                    {
+                        id: 'restricted',
+                        scope: customerScope,
+                        permissionIds: [],
+                        deniedPermissionIds: ['ci:aws-*:fields:status.update'],
+                    },
+                ],
+                assignments: [
+                    { principalId: 'principal-a', roleId: 'reader', scope: customerScope },
+                    { principalId: 'principal-a', roleId: 'restricted', scope: customerScope },
+                ],
+            })
+        ).toEqual({ allowed: false, reason: 'explicit-deny' });
+    });
+
     it('does not treat a Deny as a grant or match an unrelated exact permission identifier', () => {
         expect(
             evaluate({

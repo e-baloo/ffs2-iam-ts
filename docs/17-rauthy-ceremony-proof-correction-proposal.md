@@ -1,7 +1,9 @@
 # Rauthy ceremony-bound authentication proof proposal
 
+> **Superseded for provider implementation:** ADR-047 selects Logto and the IAM-side proof bridge. The earlier isolated Rauthy correction authorization is revoked for this delivery path; do not implement, pin, fork, or deploy a Rauthy correction under this proposal. Its source analysis remains historical evidence only. See [the Logto decision and proof bridge](18-logto-provider-adoption.md).
+
 Date: 2026-12-06.
-Status: **proof contract frozen; isolated implementation authorized; qualification pending and proof gate closed**.
+Status: **historical Rauthy proposal; superseded by the approved Logto/IAM bridge; no Rauthy implementation authorized**.
 
 ## Scope and recommendation
 

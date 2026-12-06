@@ -1,5 +1,7 @@
 # Rauthy local passkey qualification spike plan
 
+> **Historical record:** Logto was selected as the target human OIDC provider by ADR-047 after this isolated Rauthy spike. This Rauthy result remains evidence only; it does not authorize a Rauthy patch, pin, deployment, or IAM integration. See [the Logto decision and proof bridge](18-logto-provider-adoption.md).
+
 **Status: isolated spike completed on 2026-12-06 — NOT QUALIFIED.** The isolated service and volume remain available for review. The existing Compose configuration and volumes were not changed.
 
 ## Purpose and current boundary

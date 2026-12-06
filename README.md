@@ -1,6 +1,6 @@
 # FFS2 IAM
 
-TypeScript/NestJS IAM service. The current implementation is an initial development foundation, not a usable IAM service: it provides a health endpoint, validated configuration/domain contract primitives, and local development infrastructure. Authentication, persistence, authorization, audit, and gRPC flows are not implemented yet.
+TypeScript/NestJS IAM service. The current implementation is an initial development foundation, not a usable IAM service: it provides a health endpoint, validated configuration/domain contract primitives, and local development infrastructure. Authentication routes, session issuance, authorization, audit, and gRPC flows are not implemented yet. Logto is the selected target human OIDC provider; see the [provider decision and proof bridge](docs/18-logto-provider-adoption.md).
 
 ## Local development
 
@@ -17,7 +17,17 @@ The local IAM health endpoint is available at `https://localhost:8443/health/liv
 
 NATS JetStream is available on `127.0.0.1:4222` and persists data in a named volume. Its monitoring endpoint is not published to the host. The IAM process does not yet connect to NATS or write to the mounted SQLite volume.
 
-Rauthy is exposed at `https://localhost:8444` with `LOCAL_TEST=true`, bound to loopback only. This mode uses hard-coded demonstration secrets and is for local evaluation only; it is not a security or passkey qualification. The pinned `0.38.0` development volume is isolated from other projects; Rauthy documents this release as non-downgradable to 0.37. Do not reuse this local volume for another Rauthy instance or production data.
+The checked-in local Compose stack still exposes the legacy Rauthy `0.38.0` service at `https://localhost:8444` with `LOCAL_TEST=true`, bound to loopback only. This synthetic development service is retained unchanged and is not the selected V1 provider or a production configuration. Do not reuse its volume for another identity-provider instance or production data. The separate Logto POC and the limits of the current IAM code are documented in the [Logto decision](docs/18-logto-provider-adoption.md).
+
+## React administrator sample
+
+Run the sample UI separately from Compose:
+
+```sh
+pnpm --filter @ffs2/admin-sample dev
+```
+
+Open the local URL printed by Vite (by default `http://127.0.0.1:5173`). The sample shows an administrator console with synthetic users, customer access, roles, and audit entries. Its sign-in button only opens the local preview: it does **not** authenticate with Logto or call IAM. A persistent banner marks the session and data as simulated. This UI is a prototype for the future integration, not an IAM client or an authorization boundary.
 
 Stop the containers without deleting local state with:
 
@@ -25,4 +35,4 @@ Stop the containers without deleting local state with:
 docker compose down
 ```
 
-The Compose stack is local-development infrastructure, not a production deployment. It does not configure production secrets, external certificates, NATS authentication, operational backups, or a qualified Rauthy policy.
+The Compose stack is local-development infrastructure, not a production deployment. It does not configure production secrets, external certificates, NATS authentication, operational backups, or a qualified Logto deployment. The existing Compose file has not been migrated from its isolated Rauthy development service.

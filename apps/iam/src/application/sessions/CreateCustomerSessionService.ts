@@ -19,6 +19,8 @@ import type {
 } from '../ports/CustomerSessionAuditEventFactoryPort';
 import type { UuidV7Port } from '../ports/UuidV7Port';
 import type { RefreshCredentialPort } from '../ports/RefreshCredentialPort';
+import { AuthenticationProofV1Schema } from '../authentication/AuthenticationProof';
+import type { VerifiedAuthenticationEvidence } from '../authentication/AuthenticationEvidencePort';
 import { parseCustomerId } from '../../domain/identifiers';
 
 export interface CreateCustomerSessionCommand {
@@ -30,14 +32,18 @@ export interface CreateCustomerSessionCommand {
     readonly refreshLifetimeMs: number;
     /** Absolute deadline is resolved before the transaction and is never rebased here. */
     readonly absoluteExpiresAtMs: number;
+    /** Expected output of AuthenticationEvidencePort; never derive this from browser-provided claims. */
+    readonly verifiedAuthenticationEvidence: VerifiedAuthenticationEvidence;
     readonly auditContext: CustomerSessionAuditContext;
 }
 
 /**
  * Internal application slice for creating a customer session and its initial
- * opaque refresh family with already-resolved deadlines. It does not
- * authenticate/authorize its caller, validate OIDC/passkey proof, select a
- * customer, or issue an access token.
+ * opaque refresh family with already-resolved deadlines. The evidence must be
+ * the output of AuthenticationEvidencePort; this service checks its shape and its
+ * exact issuer/subject mapping, but does not validate OIDC state/nonce or
+ * independently verify the provider signature. It does not authenticate or
+ * authorize its caller, select a customer, or issue an access token.
  */
 export class CreateCustomerSessionService {
     constructor(
@@ -59,6 +65,7 @@ export class CreateCustomerSessionService {
             command.refreshLifetimeMs < 1 ||
             !Number.isSafeInteger(command.absoluteExpiresAtMs) ||
             command.absoluteExpiresAtMs < 0 ||
+            !isVerifiedEvidence(command.verifiedAuthenticationEvidence) ||
             command.auditContext.origin.length === 0 ||
             (command.auditContext.actor !== undefined &&
                 (command.auditContext.actor.kind.length === 0 || command.auditContext.actor.id.length === 0)) ||
@@ -68,6 +75,11 @@ export class CreateCustomerSessionService {
         }
 
         const customerId = parseCustomerId(command.customerId);
+        const verifiedEvidence = command.verifiedAuthenticationEvidence;
+        const sessionAuthenticationEvidence = Object.freeze({
+            proof: Object.freeze(AuthenticationProofV1Schema.parse(verifiedEvidence.proof)),
+            timestampPrecisionMs: verifiedEvidence.timestampPrecisionMs,
+        });
         const familyId = this.uuidV7.generate();
         const initialCredential = this.refreshCredentials.issue();
 
@@ -95,6 +107,19 @@ export class CreateCustomerSessionService {
                 );
             }
 
+            if (
+                transaction.identities.findUserIdByExternalIdentity(verifiedEvidence.issuer, verifiedEvidence.subject) !==
+                command.userId
+            ) {
+                throw new IamCommandDenied(
+                    'customer-session-creation-unavailable',
+                    this.auditEvents.customerSessionCreationDenied({
+                        ...auditInput,
+                        reasonCode: 'customer-session-creation-unavailable',
+                    })
+                );
+            }
+
             const created = transaction.sessions.createCustomerSession({
                 sessionId: command.sessionId,
                 userId: command.userId,
@@ -102,6 +127,7 @@ export class CreateCustomerSessionService {
                 createdAtMs: occurredAtMs,
                 idleTimeoutMs: command.idleTimeoutMs,
                 absoluteExpiresAtMs: command.absoluteExpiresAtMs,
+                authenticationEvidence: sessionAuthenticationEvidence,
             });
 
             if (!created) {
@@ -143,3 +169,20 @@ export class CreateCustomerSessionService {
         });
     }
 }
+
+const isVerifiedEvidence = (value: VerifiedAuthenticationEvidence): boolean => {
+    if (
+        value === null ||
+        typeof value !== 'object' ||
+        typeof value.issuer !== 'string' ||
+        value.issuer.length === 0 ||
+        typeof value.subject !== 'string' ||
+        value.subject.length === 0 ||
+        !Number.isSafeInteger(value.timestampPrecisionMs) ||
+        value.timestampPrecisionMs < 1
+    ) {
+        return false;
+    }
+
+    return AuthenticationProofV1Schema.safeParse(value.proof).success;
+};
