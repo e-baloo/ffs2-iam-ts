@@ -7,6 +7,10 @@ Status: **proof contract frozen; isolated implementation authorized; qualificati
 
 The proof contract below is frozen, and implementation is authorized only in the isolated source copy at `/tmp/opencode/rauthy-patch-20261206`. This does not authorize deployment, production pinning, changes to the existing instance/Compose stack, IAM authentication integration, or changes to the retained spike. The isolated correction remains unqualified until the required tests and independent review pass. The IAM team owns upstream tracking, security review and requalification; no individual maintainer has been named.
 
+The protected profile is selected by a server-side allowlist, `webauthn.proof_clients`, which is
+empty by default. Browser requests, scopes, User attributes and provider claims cannot opt a client
+in or out. Clients outside the allowlist retain their explicitly tested legacy behavior.
+
 Recommend capturing the verified WebAuthn result at ceremony completion, binding its immutable snapshot to the exact authorization transaction/code, and signing that snapshot in the ID token. Do not reconstruct proof from User, passkey-registration metadata, provider-session activity, callback time or JWT issuance time. Keep passwords, WebAuthn verification and keys in Rauthy.
 
 The [isolated spike](16-rauthy-local-spike-plan.md) validates one passkey OIDC code flow, not the V1 proof profile or every possible standard configuration. Its failure plus the source data path justify a targeted proposal; they do **not** establish experimentally that every standard configuration or newer release is insufficient. No newer release has been qualified by this analysis.
@@ -50,7 +54,7 @@ The additional read-only configuration review found the following:
 
 ## Frozen minimal correction boundary
 
-Use an explicit, server-controlled client profile requiring a **fresh local WebAuthn login with UV for each authorization**. The initial correction deliberately does not implement general assurance policy, remote-provider proof translation, remembered-device strong-proof reuse or provider-refresh proof propagation. SSO and provider refresh must not copy, renew or otherwise refresh this proof.
+For each configured protected client, require a **fresh local WebAuthn login with UV for every authorization**. The initial correction deliberately does not implement general assurance policy, remote-provider proof translation, remembered-device strong-proof reuse or provider-refresh proof propagation. SSO and provider refresh must not copy, renew or otherwise refresh this proof.
 
 This conservative profile trades seamless SSO for a smaller auditable proof path. It is not a new V1 business requirement or a claim that legitimate historical proof can never be reused; relaxing it would require separately specified provenance/freshness rules and additional qualification.
 
@@ -103,7 +107,7 @@ standard auth_time: floor(authenticated_at_ms / 1000)
 | Delayed exchange / consent | Wait after verification, update User login history, renew session activity or accept terms/consent: proof time remains unchanged. Code lifetime/terms acceptance must not extend proof age or finalize another flow. |
 | SSO / refresh | Existing strong or weak provider session, `prompt=none`, direct authorization-refresh requests, MFA renewal disabled and same-second `max_age=0`: cannot bypass fresh bound verification. SSO and provider refresh do not copy or refresh the proof. Disallowed grants are rejected; IAM refresh preserves original proof age. |
 | Strict freshness | Deterministic clock tests below/at/above `PT5M`, timestamp units/precision mismatch, future/bad times and approved uncertainty boundaries. Exactly five minutes is rejected; no tolerance extends it. Proof accepted at callback but expired before the sensitive-effect decision is rejected. |
-| Claims / compatibility | Unknown/malformed/duplicate version/UV/time claims, mapping collisions, mismatched `auth_time`, unapproved algorithms/issuers and wrong audience/nonce fail. Legacy clients retain their explicitly tested behavior and cannot opt into proof via a User-supplied claim. |
+| Claims / compatibility | Unknown/malformed/duplicate version/UV/time claims, mapping collisions, mismatched `auth_time`, unapproved algorithms/issuers and wrong audience/nonce fail. The server allowlist is empty by default; legacy clients retain explicitly tested behavior and client requests/User-supplied claims cannot opt in or bypass the profile. |
 | Upgrade / privacy | Cache serialization changes, rolling version mismatch, outstanding pending codes and restart recovery fail closed without resurrecting proof. Logs/reports contain no codes, tokens, cookies, private keys or raw credential IDs. |
 
 Use unit tests around snapshot provenance/serialization/claim validation, provider integration tests around the code state machine, and an independent OIDC/WebAuthn browser harness for both positive and negative flows. Existing successful OIDC signature tests alone do not qualify this correction. No new test result is claimed here.
