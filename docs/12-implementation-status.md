@@ -1,6 +1,6 @@
 # Implementation status
 
-Date: 2026-12-05.
+Date: 2026-12-06.
 Status: an initial TypeScript development foundation is implemented; **this is not yet a usable IAM service**.
 
 ## Repository state
@@ -9,7 +9,7 @@ The repository now has a pnpm workspace and one TypeScript/NestJS application pa
 
 The default Compose profile starts the IAM health-only process, Caddy HTTPS reverse proxy, and Rauthy `0.38.0` with `LOCAL_TEST=true`. NATS remains in an optional `nats-integration` profile and IAM does not connect to it; local outbox delivery uses the logging fake. Compose validation, container build, prior service startup, health routing, and the NATS health endpoint have been checked. The existing Compose stack was not recreated after the optional profile was added. The stack is development-only; Rauthy login/passkey policy, certificate trust, production secrets, and operational recovery have not been qualified.
 
-Current verification used Node.js `26.12.1` and pnpm `12.15.0`: TypeScript type-check passed, all 234 tests across 38 files passed, the Vite and Docker image builds passed, and `docker compose config --quiet` passed. The locally started Compose stack was smoke-tested; its containers remain running unless explicitly stopped.
+Current verification used Node.js `26.12.1` and pnpm `12.15.0`: TypeScript type-check passed, all 246 tests across 40 files passed, the Vite and Docker image builds passed, and `docker compose config --quiet` passed. The locally started Compose stack was smoke-tested; its containers remain running unless explicitly stopped.
 
 ## What is specified, not implemented
 
@@ -18,6 +18,7 @@ Current verification used Node.js `26.12.1` and pnpm `12.15.0`: TypeScript type-
 - Authentication/OIDC login, passkey proof qualification, authenticated account/session provisioning lifecycle, refresh rotation, authorization, scoped RBAC, machine principals, bootstrap, and end-to-end revocation behavior. Internal create-only User/identity and pre-resolved customer-session creation services exist but do not verify provider evidence, authenticate their caller or expose an API. Transaction-scoped SQLite repositories persist User/external identity and customer-session activity state, but no authenticated application use case or public API creates or validates sessions.
 - The complete production IAM schema/migrations, most transaction-scoped business repositories/use cases, full login/selection/session-deadline integration, refresh storage, remaining business audit/outbox use cases, scheduled audit cleanup, and a composed NATS background publisher/consumer. The relay core and local fake are not wired to a worker; no real NATS adapter, connection, or stream is present, and the HTTP process still performs no IAM business writes. Prometheus ingestion/routing and alert rules/notifications are owned by Infra/Operations, not this application implementation.
 - The full application/API contract, gRPC/Protobuf, public generated OpenAPI/Swagger UI, and provisioning tooling; the internal fake Organization source is not an API or synchronized projection.
+- `coordinationId` boundary helpers validate/preserve the selected `x-ffs2-coordination-id` header/metadata value or generate one when absent. They are not wired to a business HTTP controller or an actual gRPC transport. The canonical `sourceBc` value is selected as a trusted BC slug after verified mTLS mapping, but no certificate trust/mapping or mTLS transport is configured.
 - The real Organization projection, source revision/tombstone fencing and Unicode label validation, remaining membership management use cases, role/permission persistence and full authorization. Initial internal customer- and tenant-membership provisioners are not exposed and do not authenticate or authorize their caller; the tenant provisioner requires an active customer membership and active tenant projection. The tenant-membership predicate is exhaustively checked over 4,608 finite identity/status combinations; scope equality and role-owner matching are checked across 36 finite platform/customer/tenant pairs, and the scoped-role evaluator across 24,192 finite permission/scope/assignment combinations. The pure tenant-scoped evaluator combines supplied membership/lifecycle facts with RBAC, but does not check sessions, projection freshness, trusted resource ownership or audit, so it is not an end-to-end access decision.
 - The real Config BC integration; V1's `DefaultConfigAdapter` returns the supplied string unchanged. The pure session deadline plan is not session creation or lifecycle behavior.
 - Production deployment, Rauthy security/passkey qualification, trusted host/browser TLS, backups, RPO/RTO achievement, and performance or durability guarantees.
@@ -26,7 +27,7 @@ The Rauthy container's successful startup/HTTP redirect is not evidence that OID
 
 ## Next implementation gates
 
-1. Keep the initial User and customer/tenant membership provisioners non-HTTP until authoritative provider mapping and caller authentication/operator-RBAC are implemented; then extend the application flow without trusting directory data as a membership grant.
+1. Keep the initial User and customer/tenant membership provisioners non-HTTP until authoritative provider mapping and caller authentication/operator-RBAC are implemented; then extend the application flow without trusting directory data as a membership grant. Do not expose business HTTP routes or claim gRPC/mTLS support from the correlation-only adapters.
 2. Continue Phase 1 with test-only User/account use cases and integrate session activity into authorization; implement selection, refresh families and credentials only with the remaining proof/rotation contracts. Integrate the cache only after key, invalidation, and freshness contracts are qualified. Complete contract-gated audit/outbox operations before declaring phases complete. The real NATS adapter/ACL work waits for the event format. P2.5 has optional OTLP metrics export for Prometheus ingestion; deployment routing and alerting belong to Infra/Operations and are not IAM development gates.
 3. Freeze label Unicode and fake snapshot/revision/recreation semantics before Organization projection; keep the Rauthy proof gate and authentication/session claims blocked until qualified against the selected release.
 4. Continue vertical slices in the [roadmap](07-roadmap.md) order with acceptance tests; do not expose unauthenticated registration or provisioning shortcuts.
