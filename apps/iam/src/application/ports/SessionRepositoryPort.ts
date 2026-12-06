@@ -10,6 +10,8 @@
  * See LICENSE.md for the full license terms.
  */
 
+import type { RefreshCredentialDigest } from '../../types/RefreshCredentialDigest';
+
 export interface CustomerSessionCreation {
     readonly sessionId: string;
     readonly userId: string;
@@ -45,6 +47,30 @@ export type SessionRevocationOutcome =
     | { readonly status: 'already-revoked' }
     | { readonly status: 'not-found' };
 
+export interface CustomerRefreshFamilyCreation {
+    readonly familyId: string;
+    readonly sessionId: string;
+    readonly initialCredentialDigest: RefreshCredentialDigest;
+    readonly nowMs: number;
+    readonly credentialLifetimeMs: number;
+}
+
+export type CustomerRefreshFamilyCreationOutcome =
+    | { readonly status: 'created'; readonly credentialExpiresAtMs: number }
+    | { readonly status: 'session-unavailable' };
+
+export interface CustomerRefreshCredentialRotation {
+    readonly currentCredentialDigest: RefreshCredentialDigest;
+    readonly nextCredentialDigest: RefreshCredentialDigest;
+    readonly nowMs: number;
+    readonly credentialLifetimeMs: number;
+}
+
+export type CustomerRefreshCredentialRotationOutcome =
+    | { readonly status: 'rotated'; readonly session: CustomerSessionRecord; readonly credentialExpiresAtMs: number }
+    | { readonly status: 'replay-detected'; readonly userId: string; readonly customerId: string }
+    | { readonly status: 'credential-unavailable' };
+
 /**
  * Session persistence operations available only inside a local IAM transaction.
  * Callers must append required creation/revocation audit and outbox evidence in
@@ -67,4 +93,10 @@ export interface SessionRepositoryPort {
      * append success audit only for the `revoked` transition.
      */
     revokeCustomerSession(sessionId: string, revokedAtMs: number): SessionRevocationOutcome;
+    /** Creates the first digest-only refresh family for a newly-created session. */
+    createCustomerRefreshFamily(input: CustomerRefreshFamilyCreation): CustomerRefreshFamilyCreationOutcome;
+    /** Single-use rotation; replay atomically revokes only its family and session. */
+    rotateCustomerRefreshCredential(
+        input: CustomerRefreshCredentialRotation
+    ): CustomerRefreshCredentialRotationOutcome;
 }

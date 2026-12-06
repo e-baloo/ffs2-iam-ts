@@ -23,6 +23,8 @@ import type { OutboxMetricsPort } from '../OutboxMetricsPort';
 import type { OutboxPublisherPort } from '../OutboxPublisherPort';
 import type { OrganizationDirectoryPort } from '../OrganizationDirectoryPort';
 import type { UuidV7Port } from '../UuidV7Port';
+import type { RefreshCredentialPort } from '../RefreshCredentialPort';
+import type { AuditFailureLoggerPort } from '../AuditFailureLoggerPort';
 import type { UserIdentityAuditEventFactoryPort } from '../UserIdentityAuditEventFactoryPort';
 import type { MembershipAuditEventFactoryPort } from '../MembershipAuditEventFactoryPort';
 import type { CustomerSessionAuditEventFactoryPort } from '../CustomerSessionAuditEventFactoryPort';
@@ -32,6 +34,7 @@ export const COMMON_DI_TOKENS = Object.freeze({
     CLOCK: createDiToken<ClockPort>({ bc: 'common', binding: 'clock' }),
     DURATION_PARSER: createDiToken<DurationParserPort>({ bc: 'common', binding: 'duration-parser' }),
     UUID_V7: createDiToken<UuidV7Port>({ bc: 'common', binding: 'uuid-v7' }),
+    REFRESH_CREDENTIALS: createDiToken<RefreshCredentialPort>({ bc: 'common', binding: 'refresh-credentials' }),
 });
 
 /** IAM composition tokens; configuration does not widen business identifier types. */
@@ -43,6 +46,7 @@ export const IAM_DI_TOKENS = Object.freeze({
     OUTBOX_PUBLISHER: createDiToken<OutboxPublisherPort>({ bc: 'iam', binding: 'outbox-publisher' }),
     CUSTOMER_CONFIG: createDiToken<CustomerConfigPort>({ bc: 'iam', binding: 'customer-config' }),
     AUDIT_WRITE_METRICS: createDiToken<AuditWriteMetricsPort>({ bc: 'iam', binding: 'audit-write-metrics' }),
+    AUDIT_FAILURE_LOGGER: createDiToken<AuditFailureLoggerPort>({ bc: 'iam', binding: 'audit-failure-logger' }),
     AUDIT_RETENTION_MAINTENANCE: createDiToken<AuditRetentionMaintenancePort>({
         bc: 'iam',
         binding: 'audit-retention-maintenance',

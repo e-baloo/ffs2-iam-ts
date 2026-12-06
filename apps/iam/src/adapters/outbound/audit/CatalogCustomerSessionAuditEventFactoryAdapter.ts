@@ -75,4 +75,20 @@ export class CatalogCustomerSessionAuditEventFactoryAdapter implements CustomerS
             ...(input.context.coordinationId === undefined ? {} : { coordinationId: input.context.coordinationId }),
         });
     }
+
+    refreshCredentialReplayDetected(
+        input: Parameters<CustomerSessionAuditEventFactoryPort['refreshCredentialReplayDetected']>[0]
+    ) {
+        return createCatalogAuditEvent(this.uuidV7, {
+            occurredAtMs: input.occurredAtMs,
+            action: 'session.refresh.replay_detected',
+            reasonCode: 'refresh-credential-reuse',
+            origin: input.context.origin,
+            actor: { kind: 'system', id: 'iam' },
+            subject: { type: 'user', id: input.userId },
+            scope: { customerId: input.customerId },
+            ...(input.context.correlationId === undefined ? {} : { correlationId: input.context.correlationId }),
+            ...(input.context.coordinationId === undefined ? {} : { coordinationId: input.context.coordinationId }),
+        });
+    }
 }

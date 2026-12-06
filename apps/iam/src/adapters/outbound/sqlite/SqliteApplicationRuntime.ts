@@ -31,7 +31,12 @@ import { InMemoryAuditWriteMetricsAdapter } from '../metrics/InMemoryAuditWriteM
 import type { AuditWriteMetricsPort } from '../../../application/ports/AuditWriteMetricsPort';
 import { performance } from 'node:perf_hooks';
 import type { AuditEvent } from '../../../application/ports/AuditOutboxPort';
+import { isApprovedAuditEvent } from '../../../application/ports/AuditEventCatalog';
+import type { AuditAction, AuditReasonCode } from '../../../application/ports/AuditEventCatalog';
+import type { AuditFailureLoggerPort } from '../../../application/ports/AuditFailureLoggerPort';
+import { UuidV7Schema } from '../../../types/UuidV7';
 import { SqliteAuditRetentionMaintenanceAdapter } from './SqliteAuditRetentionMaintenanceAdapter';
+import { ConsoleAuditFailureLoggerAdapter } from '../logging/ConsoleAuditFailureLoggerAdapter';
 import type {
     AuditRetentionMaintenancePort,
     PublishedAuditCandidate,
@@ -44,10 +49,16 @@ export class SqliteApplicationRuntime
     private readonly unitOfWork: SqliteUnitOfWorkAdapter<IamTransactionPort>;
     private readonly outboxDelivery: SqliteOutboxDeliveryAdapter;
     private readonly auditRetention: SqliteAuditRetentionMaintenanceAdapter;
+    private readonly auditFailureLogger: AuditFailureLoggerPort;
     readonly auditWriteMetrics: AuditWriteMetricsPort;
 
-    constructor(filename: string, auditWriteMetrics: AuditWriteMetricsPort = new InMemoryAuditWriteMetricsAdapter()) {
+    constructor(
+        filename: string,
+        auditWriteMetrics: AuditWriteMetricsPort = new InMemoryAuditWriteMetricsAdapter(),
+        auditFailureLogger: AuditFailureLoggerPort = new ConsoleAuditFailureLoggerAdapter()
+    ) {
         this.auditWriteMetrics = auditWriteMetrics;
+        this.auditFailureLogger = auditFailureLogger;
         const unitOfWork = new SqliteUnitOfWorkAdapter(filename, connection =>
             Object.freeze({
                 auditOutbox: new SqliteAuditOutboxAdapter(connection),
@@ -77,6 +88,7 @@ export class SqliteApplicationRuntime
     ): T {
         const startedAt = performance.now();
         let auditAppendAttempted = false;
+        let failedAuditEvent: AuditEvent | undefined;
 
         try {
             const result = this.unitOfWork.runInTransaction(transaction =>
@@ -86,6 +98,7 @@ export class SqliteApplicationRuntime
                         auditOutbox: Object.freeze({
                             append: (event: AuditEvent): void => {
                                 auditAppendAttempted = true;
+                                failedAuditEvent = event;
                                 transaction.auditOutbox.append(event);
                             },
                         }),
@@ -101,6 +114,7 @@ export class SqliteApplicationRuntime
         } catch (error) {
             if (auditAppendAttempted) {
                 this.recordAuditTransaction(performance.now() - startedAt, false);
+                this.logAuditFailure(failedAuditEvent);
             }
 
             throw error;
@@ -141,6 +155,27 @@ export class SqliteApplicationRuntime
             this.auditWriteMetrics.recordWrite(durationMs, committed);
         } catch {
             // Operational telemetry must not alter committed transaction outcomes.
+        }
+    }
+
+    private logAuditFailure(event: AuditEvent | undefined): void {
+        const eventId = event === undefined ? undefined : UuidV7Schema.safeParse(event.eventId);
+        const hasApprovedCodes = event !== undefined && isApprovedAuditEvent(event.action, event.reasonCode);
+
+        try {
+            this.auditFailureLogger.log({
+                failureCode: 'audit-transaction-rolled-back',
+                operation: 'audit-outbox-append',
+                ...(eventId?.success === true ? { eventId: eventId.data } : {}),
+                ...(hasApprovedCodes && event !== undefined
+                    ? {
+                          action: event.action as AuditAction,
+                          reasonCode: event.reasonCode as AuditReasonCode,
+                      }
+                    : {}),
+            });
+        } catch {
+            // Console diagnostics are best-effort and never alter transaction outcomes.
         }
     }
 }

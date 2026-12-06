@@ -13,6 +13,8 @@
 import { Module } from '@nestjs/common';
 import { Iso8601DurationParserAdapter } from './adapters/outbound/durations/Iso8601DurationParserAdapter';
 import { NodeUuidV7Adapter } from './adapters/outbound/crypto/NodeUuidV7Adapter';
+import { NodeRefreshCredentialAdapter } from './adapters/outbound/crypto/NodeRefreshCredentialAdapter';
+import { ConsoleAuditFailureLoggerAdapter } from './adapters/outbound/logging/ConsoleAuditFailureLoggerAdapter';
 import { CatalogUserIdentityAuditEventFactoryAdapter } from './adapters/outbound/audit/CatalogUserIdentityAuditEventFactoryAdapter';
 import { CatalogMembershipAuditEventFactoryAdapter } from './adapters/outbound/audit/CatalogMembershipAuditEventFactoryAdapter';
 import { CatalogCustomerSessionAuditEventFactoryAdapter } from './adapters/outbound/audit/CatalogCustomerSessionAuditEventFactoryAdapter';
@@ -21,6 +23,7 @@ import { CreateCustomerMembershipService } from './application/memberships/Creat
 import { CreateTenantMembershipService } from './application/memberships/CreateTenantMembershipService';
 import { CreateCustomerSessionService } from './application/sessions/CreateCustomerSessionService';
 import { RevokeCustomerSessionService } from './application/sessions/RevokeCustomerSessionService';
+import { RotateCustomerSessionRefreshCredentialService } from './application/sessions/RotateCustomerSessionRefreshCredentialService';
 import { SystemClockAdapter } from './adapters/outbound/clock/SystemClockAdapter';
 import { DefaultConfigAdapter } from './adapters/outbound/config/DefaultConfigAdapter';
 import { OpenTelemetryAuditWriteMetricsAdapter } from './adapters/outbound/metrics/OpenTelemetryAuditWriteMetricsAdapter';
@@ -46,6 +49,8 @@ import type { UserIdentityAuditEventFactoryPort } from './application/ports/User
 import type { MembershipAuditEventFactoryPort } from './application/ports/MembershipAuditEventFactoryPort';
 import type { CustomerSessionAuditEventFactoryPort } from './application/ports/CustomerSessionAuditEventFactoryPort';
 import type { UuidV7Port } from './application/ports/UuidV7Port';
+import type { RefreshCredentialPort } from './application/ports/RefreshCredentialPort';
+import type { AuditFailureLoggerPort } from './application/ports/AuditFailureLoggerPort';
 
 const DEFAULT_SQLITE_DATABASE_PATH = '/var/lib/iam/iam.sqlite';
 const LOCAL_OUTBOX_PUBLISHER_PROVIDERS =
@@ -73,6 +78,8 @@ const readSqliteDatabasePath = (): string => {
         { provide: COMMON_DI_TOKENS.CLOCK, useClass: SystemClockAdapter },
         { provide: COMMON_DI_TOKENS.DURATION_PARSER, useClass: Iso8601DurationParserAdapter },
         { provide: COMMON_DI_TOKENS.UUID_V7, useClass: NodeUuidV7Adapter },
+        { provide: COMMON_DI_TOKENS.REFRESH_CREDENTIALS, useClass: NodeRefreshCredentialAdapter },
+        { provide: IAM_DI_TOKENS.AUDIT_FAILURE_LOGGER, useClass: ConsoleAuditFailureLoggerAdapter },
         {
             provide: IAM_DI_TOKENS.USER_IDENTITY_AUDIT_EVENTS,
             inject: [COMMON_DI_TOKENS.UUID_V7],
@@ -128,12 +135,16 @@ const readSqliteDatabasePath = (): string => {
                 IAM_DI_TOKENS.SQLITE_RUNTIME,
                 COMMON_DI_TOKENS.CLOCK,
                 IAM_DI_TOKENS.CUSTOMER_SESSION_AUDIT_EVENTS,
+                COMMON_DI_TOKENS.UUID_V7,
+                COMMON_DI_TOKENS.REFRESH_CREDENTIALS,
             ],
             useFactory: (
                 unitOfWork: IamUnitOfWorkPort,
                 clock: ClockPort,
-                auditEvents: CustomerSessionAuditEventFactoryPort
-            ) => new CreateCustomerSessionService(unitOfWork, clock, auditEvents),
+                auditEvents: CustomerSessionAuditEventFactoryPort,
+                uuidV7: UuidV7Port,
+                refreshCredentials: RefreshCredentialPort
+            ) => new CreateCustomerSessionService(unitOfWork, clock, auditEvents, uuidV7, refreshCredentials),
         },
         {
             provide: RevokeCustomerSessionService,
@@ -147,6 +158,30 @@ const readSqliteDatabasePath = (): string => {
                 clock: ClockPort,
                 auditEvents: CustomerSessionAuditEventFactoryPort
             ) => new RevokeCustomerSessionService(unitOfWork, clock, auditEvents),
+        },
+        {
+            provide: RotateCustomerSessionRefreshCredentialService,
+            inject: [
+                IAM_DI_TOKENS.SQLITE_RUNTIME,
+                COMMON_DI_TOKENS.CLOCK,
+                IAM_DI_TOKENS.CUSTOMER_SESSION_AUDIT_EVENTS,
+                COMMON_DI_TOKENS.REFRESH_CREDENTIALS,
+                IAM_DI_TOKENS.AUDIT_FAILURE_LOGGER,
+            ],
+            useFactory: (
+                unitOfWork: IamUnitOfWorkPort,
+                clock: ClockPort,
+                auditEvents: CustomerSessionAuditEventFactoryPort,
+                refreshCredentials: RefreshCredentialPort,
+                failureLogger: AuditFailureLoggerPort
+            ) =>
+                new RotateCustomerSessionRefreshCredentialService(
+                    unitOfWork,
+                    clock,
+                    auditEvents,
+                    refreshCredentials,
+                    failureLogger
+                ),
         },
         { provide: IAM_DI_TOKENS.CUSTOMER_CONFIG, useClass: DefaultConfigAdapter },
         { provide: IAM_DI_TOKENS.ORGANIZATION_DIRECTORY, useClass: FakeOrganizationAdapter },
@@ -164,9 +199,16 @@ const readSqliteDatabasePath = (): string => {
         { provide: IAM_DI_TOKENS.SQLITE_DATABASE_PATH, useFactory: readSqliteDatabasePath },
         {
             provide: IAM_DI_TOKENS.SQLITE_RUNTIME,
-            inject: [IAM_DI_TOKENS.SQLITE_DATABASE_PATH, IAM_DI_TOKENS.AUDIT_WRITE_METRICS],
-            useFactory: (filename: string, metrics: AuditWriteMetricsPort): SqliteApplicationRuntime =>
-                new SqliteApplicationRuntime(filename, metrics),
+            inject: [
+                IAM_DI_TOKENS.SQLITE_DATABASE_PATH,
+                IAM_DI_TOKENS.AUDIT_WRITE_METRICS,
+                IAM_DI_TOKENS.AUDIT_FAILURE_LOGGER,
+            ],
+            useFactory: (
+                filename: string,
+                metrics: AuditWriteMetricsPort,
+                failureLogger: AuditFailureLoggerPort
+            ): SqliteApplicationRuntime => new SqliteApplicationRuntime(filename, metrics, failureLogger),
         },
         { provide: IAM_DI_TOKENS.OUTBOX_DELIVERY, useExisting: IAM_DI_TOKENS.SQLITE_RUNTIME },
         { provide: IAM_DI_TOKENS.OUTBOX_METRICS, useExisting: IAM_DI_TOKENS.SQLITE_RUNTIME },

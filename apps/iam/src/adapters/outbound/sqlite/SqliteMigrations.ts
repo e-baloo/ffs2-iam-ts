@@ -14,6 +14,7 @@ import coreIdentityOrganizationSql from './migrations/001_core_identity_organiza
 import auditOutboxSql from './migrations/002_audit_outbox.sql?raw';
 import customerSessionsSql from './migrations/003_customer_sessions.sql?raw';
 import auditCoordinationSql from './migrations/004_audit_coordination_id.sql?raw';
+import customerRefreshSql from './migrations/005_customer_refresh_credentials.sql?raw';
 import type { SqliteMigrationDefinition } from './SqliteMigrationRunner';
 
 /** Persisted IAM slices; refresh/selection/operator sessions, RBAC, policies and machines remain outstanding. */
@@ -37,5 +38,10 @@ export const IAM_SQLITE_MIGRATIONS: readonly SqliteMigrationDefinition[] = Objec
         version: 4,
         name: 'audit-coordination-id',
         sql: auditCoordinationSql,
+    }),
+    Object.freeze({
+        version: 5,
+        name: 'customer-refresh-credentials',
+        sql: customerRefreshSql,
     }),
 ]);

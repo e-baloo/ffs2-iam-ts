@@ -17,6 +17,8 @@ import type {
     CustomerSessionAuditContext,
     CustomerSessionAuditEventFactoryPort,
 } from '../ports/CustomerSessionAuditEventFactoryPort';
+import type { UuidV7Port } from '../ports/UuidV7Port';
+import type { RefreshCredentialPort } from '../ports/RefreshCredentialPort';
 import { parseCustomerId } from '../../domain/identifiers';
 
 export interface CreateCustomerSessionCommand {
@@ -24,21 +26,26 @@ export interface CreateCustomerSessionCommand {
     readonly userId: string;
     readonly customerId: string;
     readonly idleTimeoutMs: number;
+    /** Resolved refresh lifetime; repository caps every credential at session absolute expiry. */
+    readonly refreshLifetimeMs: number;
     /** Absolute deadline is resolved before the transaction and is never rebased here. */
     readonly absoluteExpiresAtMs: number;
     readonly auditContext: CustomerSessionAuditContext;
 }
 
 /**
- * Internal application slice for creating a customer session with already
- * resolved deadlines. It does not authenticate/authorize its caller, validate
- * OIDC/passkey proof, select a customer, or issue any bearer/refresh token.
+ * Internal application slice for creating a customer session and its initial
+ * opaque refresh family with already-resolved deadlines. It does not
+ * authenticate/authorize its caller, validate OIDC/passkey proof, select a
+ * customer, or issue an access token.
  */
 export class CreateCustomerSessionService {
     constructor(
         private readonly unitOfWork: IamUnitOfWorkPort,
         private readonly clock: ClockPort,
-        private readonly auditEvents: CustomerSessionAuditEventFactoryPort
+        private readonly auditEvents: CustomerSessionAuditEventFactoryPort,
+        private readonly uuidV7: UuidV7Port,
+        private readonly refreshCredentials: RefreshCredentialPort
     ) {}
 
     execute(command: CreateCustomerSessionCommand) {
@@ -48,6 +55,8 @@ export class CreateCustomerSessionService {
             command.customerId.length === 0 ||
             !Number.isSafeInteger(command.idleTimeoutMs) ||
             command.idleTimeoutMs < 1 ||
+            !Number.isSafeInteger(command.refreshLifetimeMs) ||
+            command.refreshLifetimeMs < 1 ||
             !Number.isSafeInteger(command.absoluteExpiresAtMs) ||
             command.absoluteExpiresAtMs < 0 ||
             command.auditContext.origin.length === 0 ||
@@ -59,6 +68,8 @@ export class CreateCustomerSessionService {
         }
 
         const customerId = parseCustomerId(command.customerId);
+        const familyId = this.uuidV7.generate();
+        const initialCredential = this.refreshCredentials.issue();
 
         return executeAuditedCommand(this.unitOfWork, transaction => {
             const occurredAtMs = this.clock.now() * 1_000;
@@ -103,8 +114,30 @@ export class CreateCustomerSessionService {
                 );
             }
 
+            const family = transaction.sessions.createCustomerRefreshFamily({
+                familyId,
+                sessionId: command.sessionId,
+                initialCredentialDigest: initialCredential.digest,
+                nowMs: occurredAtMs,
+                credentialLifetimeMs: command.refreshLifetimeMs,
+            });
+
+            if (family.status !== 'created') {
+                throw new IamCommandDenied(
+                    'customer-session-creation-unavailable',
+                    this.auditEvents.customerSessionCreationDenied({
+                        ...auditInput,
+                        reasonCode: 'customer-session-creation-unavailable',
+                    })
+                );
+            }
+
             return {
-                value: Object.freeze({ sessionId: command.sessionId }),
+                value: Object.freeze({
+                    sessionId: command.sessionId,
+                    refreshCredential: initialCredential.value,
+                    refreshCredentialExpiresAtMs: family.credentialExpiresAtMs,
+                }),
                 auditEvent: this.auditEvents.customerSessionCreated(auditInput),
             };
         });

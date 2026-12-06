@@ -13,7 +13,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { AuditEvent } from '../ports/AuditOutboxPort';
 import type { IamTransactionPort, IamUnitOfWorkPort } from '../ports/IamTransactionPort';
 import type { SynchronousTransactionResult } from '../ports/UnitOfWorkPort';
@@ -21,6 +21,9 @@ import type {
     CustomerSessionAuditEventFactoryPort,
     CustomerSessionAuditInput,
 } from '../ports/CustomerSessionAuditEventFactoryPort';
+import { NodeUuidV7Adapter } from '../../adapters/outbound/crypto/NodeUuidV7Adapter';
+import { NodeRefreshCredentialAdapter } from '../../adapters/outbound/crypto/NodeRefreshCredentialAdapter';
+import type { AuditFailureLoggerPort } from '../ports/AuditFailureLoggerPort';
 import { parseUnixTimestampSeconds } from '../../domain/durations';
 import { SqliteApplicationRuntime } from '../../adapters/outbound/sqlite/SqliteApplicationRuntime';
 import { IAM_SQLITE_MIGRATIONS } from '../../adapters/outbound/sqlite/SqliteMigrations';
@@ -33,6 +36,7 @@ const sessionCommand = (overrides: Partial<Parameters<CreateCustomerSessionServi
     userId: 'user-active',
     customerId: '1000000001',
     idleTimeoutMs: 2_000,
+    refreshLifetimeMs: 3_000,
     absoluteExpiresAtMs: 5_000,
     auditContext: {
         origin: 'internal' as const,
@@ -68,7 +72,11 @@ describe('CreateCustomerSessionService', () => {
 
             expect(service.execute(sessionCommand())).toEqual({
                 status: 'completed',
-                value: { sessionId: 'session-new-1' },
+                value: {
+                    sessionId: 'session-new-1',
+                    refreshCredential: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/),
+                    refreshCredentialExpiresAtMs: 5_000,
+                },
             });
             expect(
                 runtime.runInTransaction(transaction => transaction.sessions.findCustomerSession('session-new-1'))
@@ -182,9 +190,22 @@ const createService = (
             ...(input.context.actor === undefined ? {} : { actor: input.context.actor }),
             ...(input.context.correlationId === undefined ? {} : { correlationId: input.context.correlationId }),
         }),
+        refreshCredentialReplayDetected: input =>
+            buildEvent(
+                `customer-session-event-${++eventNumber}`,
+                'session.refresh.replay_detected',
+                'refresh-credential-reuse',
+                input
+            ),
     };
 
-    return new CreateCustomerSessionService(unitOfWork, { now }, auditEvents);
+    return new CreateCustomerSessionService(
+        unitOfWork,
+        { now },
+        auditEvents,
+        new NodeUuidV7Adapter(),
+        new NodeRefreshCredentialAdapter()
+    );
 };
 
 const buildEvent = (
@@ -232,7 +253,8 @@ const withSeededRuntime = (
         bootstrap.close();
     }
 
-    const runtime = new SqliteApplicationRuntime(filename);
+    const failureLogger: AuditFailureLoggerPort = { log: vi.fn() };
+    const runtime = new SqliteApplicationRuntime(filename, undefined, failureLogger);
 
     try {
         run(runtime, filename);

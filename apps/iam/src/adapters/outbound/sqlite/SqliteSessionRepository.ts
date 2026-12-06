@@ -14,6 +14,10 @@ import type Database from 'better-sqlite3';
 import type {
     CustomerSessionCreation,
     CustomerSessionRecord,
+    CustomerRefreshFamilyCreation,
+    CustomerRefreshFamilyCreationOutcome,
+    CustomerRefreshCredentialRotation,
+    CustomerRefreshCredentialRotationOutcome,
     SessionActivityOutcome,
     SessionRevocationOutcome,
     SessionRepositoryPort,
@@ -36,6 +40,21 @@ interface SessionRow {
 interface SessionWithUserRow extends SessionRow {
     readonly user_status: 'active' | 'suspended' | 'deleted';
     readonly current_user_security_epoch: number;
+}
+
+interface RefreshCredentialRow extends SessionRow {
+    readonly family_id: string;
+    readonly family_created_at_ms: number;
+    readonly family_absolute_expires_at_ms: number;
+    readonly family_revoked_at_ms: number | null;
+    readonly family_version: number;
+    readonly credential_issued_at_ms: number;
+    readonly credential_expires_at_ms: number;
+    readonly credential_consumed_at_ms: number | null;
+    readonly user_status: 'active' | 'suspended' | 'deleted';
+    readonly current_user_security_epoch: number;
+    readonly customer_status: 'active' | 'suspended' | 'deleted';
+    readonly membership_status: 'active' | 'suspended' | 'deleted';
 }
 
 /** Explicit SQLite mapping for customer-bound session creation and activity. */
@@ -227,6 +246,212 @@ export class SqliteSessionRepository implements SessionRepositoryPort {
               ? { status: 'not-found' }
               : { status: 'already-revoked' };
     }
+
+    createCustomerRefreshFamily(
+        input: CustomerRefreshFamilyCreation
+    ): CustomerRefreshFamilyCreationOutcome {
+        validateTimestamp(input.nowMs, 'Refresh family creation timestamp');
+        validatePositiveDuration(input.credentialLifetimeMs, 'Refresh credential lifetime');
+        validateRefreshDigest(input.initialCredentialDigest);
+
+        const session = this.connection
+            .prepare(`
+                SELECT sessions.*,
+                    users.status AS user_status,
+                    users.security_epoch AS current_user_security_epoch,
+                    customer_refs.status AS customer_status,
+                    customer_memberships.status AS membership_status
+                FROM sessions
+                INNER JOIN users ON users.user_id = sessions.user_id
+                INNER JOIN customer_memberships
+                    ON customer_memberships.user_id = sessions.user_id
+                    AND customer_memberships.customer_id = sessions.customer_id
+                INNER JOIN customer_refs ON customer_refs.customer_id = sessions.customer_id
+                WHERE sessions.session_id = ?
+                    AND sessions.revoked_at_ms IS NULL
+                    AND users.status = 'active'
+                    AND users.security_epoch = sessions.user_security_epoch
+                    AND customer_refs.status = 'active'
+                    AND customer_memberships.status = 'active'
+            `)
+            .get(input.sessionId) as SessionWithUserRow & {
+            readonly customer_status: 'active' | 'suspended' | 'deleted';
+            readonly membership_status: 'active' | 'suspended' | 'deleted';
+        } | undefined;
+
+        if (
+            session === undefined ||
+            input.nowMs >= session.absolute_expires_at_ms ||
+            input.nowMs >= session.idle_expires_at_ms
+        ) {
+            return { status: 'session-unavailable' };
+        }
+
+        const credentialExpiresAtMs = Math.min(
+            session.absolute_expires_at_ms,
+            addDurationClamped(input.nowMs, input.credentialLifetimeMs)
+        );
+
+        if (credentialExpiresAtMs <= input.nowMs) {
+            return { status: 'session-unavailable' };
+        }
+
+        const familyInsert = this.connection
+            .prepare(`
+                INSERT OR IGNORE INTO refresh_families (
+                    family_id, session_id, created_at_ms, absolute_expires_at_ms
+                ) VALUES (?, ?, ?, ?)
+            `)
+            .run(input.familyId, input.sessionId, input.nowMs, session.absolute_expires_at_ms);
+
+        if (familyInsert.changes !== 1) {
+            return { status: 'session-unavailable' };
+        }
+
+        this.connection
+            .prepare(`
+                INSERT INTO refresh_credentials (
+                    credential_digest, family_id, issued_at_ms, expires_at_ms
+                ) VALUES (?, ?, ?, ?)
+            `)
+            .run(input.initialCredentialDigest, input.familyId, input.nowMs, credentialExpiresAtMs);
+
+        return { status: 'created', credentialExpiresAtMs };
+    }
+
+    rotateCustomerRefreshCredential(
+        input: CustomerRefreshCredentialRotation
+    ): CustomerRefreshCredentialRotationOutcome {
+        validateTimestamp(input.nowMs, 'Refresh credential rotation timestamp');
+        validatePositiveDuration(input.credentialLifetimeMs, 'Refresh credential lifetime');
+        validateRefreshDigest(input.currentCredentialDigest);
+        validateRefreshDigest(input.nextCredentialDigest);
+
+        if (input.currentCredentialDigest === input.nextCredentialDigest) {
+            throw new TypeError('Successor refresh credential must differ from its predecessor.');
+        }
+
+        const row = this.connection
+            .prepare(`
+                SELECT
+                    sessions.*,
+                    refresh_families.family_id,
+                    refresh_families.created_at_ms AS family_created_at_ms,
+                    refresh_families.absolute_expires_at_ms AS family_absolute_expires_at_ms,
+                    refresh_families.revoked_at_ms AS family_revoked_at_ms,
+                    refresh_families.version AS family_version,
+                    refresh_credentials.issued_at_ms AS credential_issued_at_ms,
+                    refresh_credentials.expires_at_ms AS credential_expires_at_ms,
+                    refresh_credentials.consumed_at_ms AS credential_consumed_at_ms,
+                    users.status AS user_status,
+                    users.security_epoch AS current_user_security_epoch,
+                    customer_refs.status AS customer_status,
+                    customer_memberships.status AS membership_status
+                FROM refresh_credentials
+                INNER JOIN refresh_families ON refresh_families.family_id = refresh_credentials.family_id
+                INNER JOIN sessions ON sessions.session_id = refresh_families.session_id
+                INNER JOIN users ON users.user_id = sessions.user_id
+                INNER JOIN customer_refs ON customer_refs.customer_id = sessions.customer_id
+                INNER JOIN customer_memberships
+                    ON customer_memberships.user_id = sessions.user_id
+                    AND customer_memberships.customer_id = sessions.customer_id
+                WHERE refresh_credentials.credential_digest = ?
+            `)
+            .get(input.currentCredentialDigest) as RefreshCredentialRow | undefined;
+
+        if (row === undefined) {
+            return { status: 'credential-unavailable' };
+        }
+
+        if (row.credential_consumed_at_ms !== null) {
+            if (input.nowMs < row.created_at_ms || input.nowMs < row.family_created_at_ms) {
+                throw new TypeError('Refresh replay timestamp precedes session creation.');
+            }
+
+            this.connection
+                .prepare(`
+                    UPDATE refresh_families
+                    SET revoked_at_ms = ?, version = version + 1
+                    WHERE family_id = ? AND revoked_at_ms IS NULL AND created_at_ms <= ?
+                `)
+                .run(input.nowMs, row.family_id, input.nowMs);
+            this.connection
+                .prepare(`
+                    UPDATE sessions
+                    SET revoked_at_ms = ?, version = version + 1
+                    WHERE session_id = ? AND revoked_at_ms IS NULL AND created_at_ms <= ?
+                `)
+                .run(input.nowMs, row.session_id, input.nowMs);
+
+            return { status: 'replay-detected', userId: row.user_id, customerId: row.customer_id };
+        }
+
+        if (
+            input.nowMs < row.created_at_ms ||
+            input.nowMs < row.family_created_at_ms ||
+            input.nowMs < row.credential_issued_at_ms ||
+            row.family_revoked_at_ms !== null ||
+            row.revoked_at_ms !== null ||
+            row.user_status !== 'active' ||
+            row.current_user_security_epoch !== row.user_security_epoch ||
+            row.customer_status !== 'active' ||
+            row.membership_status !== 'active' ||
+            input.nowMs >= row.credential_expires_at_ms ||
+            input.nowMs >= row.family_absolute_expires_at_ms ||
+            input.nowMs >= row.absolute_expires_at_ms ||
+            input.nowMs >= row.idle_expires_at_ms
+        ) {
+            return { status: 'credential-unavailable' };
+        }
+
+        const credentialExpiresAtMs = Math.min(
+            row.family_absolute_expires_at_ms,
+            row.absolute_expires_at_ms,
+            addDurationClamped(input.nowMs, input.credentialLifetimeMs)
+        );
+
+        if (credentialExpiresAtMs <= input.nowMs) {
+            return { status: 'credential-unavailable' };
+        }
+
+        const consume = this.connection
+            .prepare(`
+                UPDATE refresh_credentials
+                SET consumed_at_ms = ?, replaced_by_digest = ?
+                WHERE credential_digest = ? AND consumed_at_ms IS NULL AND expires_at_ms > ?
+            `)
+            .run(input.nowMs, input.nextCredentialDigest, input.currentCredentialDigest, input.nowMs);
+
+        if (consume.changes !== 1) {
+            return { status: 'credential-unavailable' };
+        }
+
+        const updateFamily = this.connection
+            .prepare(`
+                UPDATE refresh_families
+                SET version = version + 1
+                WHERE family_id = ? AND version = ? AND revoked_at_ms IS NULL
+            `)
+            .run(row.family_id, row.family_version);
+
+        if (updateFamily.changes !== 1) {
+            throw new Error('Refresh family changed during serialized rotation.');
+        }
+
+        this.connection
+            .prepare(`
+                INSERT INTO refresh_credentials (
+                    credential_digest, family_id, issued_at_ms, expires_at_ms
+                ) VALUES (?, ?, ?, ?)
+            `)
+            .run(input.nextCredentialDigest, row.family_id, input.nowMs, credentialExpiresAtMs);
+
+        return {
+            status: 'rotated',
+            session: mapSessionRow(row),
+            credentialExpiresAtMs,
+        };
+    }
 }
 
 const mapSessionRow = (row: SessionRow): CustomerSessionRecord => ({
@@ -263,6 +488,18 @@ const validateSessionCreation = (session: CustomerSessionCreation): void => {
 const validateTimestamp = (timestamp: number, label: string): void => {
     if (!Number.isSafeInteger(timestamp) || timestamp < 0) {
         throw new TypeError(`${label} is invalid.`);
+    }
+};
+
+const validatePositiveDuration = (duration: number, label: string): void => {
+    if (!Number.isSafeInteger(duration) || duration < 1) {
+        throw new TypeError(`${label} is invalid.`);
+    }
+};
+
+const validateRefreshDigest = (digest: string): void => {
+    if (!/^[0-9a-f]{64}$/.test(digest)) {
+        throw new TypeError('Refresh credential digest is invalid.');
     }
 };
 

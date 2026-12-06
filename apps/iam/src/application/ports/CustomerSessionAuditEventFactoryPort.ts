@@ -49,4 +49,5 @@ export interface CustomerSessionAuditEventFactoryPort {
     customerSessionRevocationDenied(
         input: CustomerSessionRevocationDenialAuditInput & { readonly reasonCode: CustomerSessionRevocationDenialReason }
     ): AuditEvent;
+    refreshCredentialReplayDetected(input: CustomerSessionAuditInput): AuditEvent;
 }

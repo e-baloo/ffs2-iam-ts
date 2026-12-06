@@ -12,6 +12,7 @@
 
 export * from './AuditOutboxPort';
 export * from './AuditEventCatalog';
+export * from './AuditFailureLoggerPort';
 export * from './AuditRetentionMaintenancePort';
 export * from './AuditWriteMetricsPort';
 export * from './ClockPort';
@@ -26,4 +27,5 @@ export * from './OutboxPublisherPort';
 export * from './SessionRepositoryPort';
 export * from './UnitOfWorkPort';
 export * from './UuidV7Port';
+export * from './RefreshCredentialPort';
 export * from './UserIdentityAuditEventFactoryPort';

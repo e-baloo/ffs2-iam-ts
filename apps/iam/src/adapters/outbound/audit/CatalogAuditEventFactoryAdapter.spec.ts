@@ -148,6 +148,31 @@ describe('approved catalog audit event factories', () => {
         expect(JSON.stringify(created)).not.toContain('session-secret');
     });
 
+    it('records refresh replay using the fixed IAM system actor and redacted User/customer context', () => {
+        const factory = new CatalogCustomerSessionAuditEventFactoryAdapter(uuidV7);
+        const replay = factory.refreshCredentialReplayDetected({
+            userId: 'user-1',
+            customerId: '1000000001',
+            occurredAtMs: 3_100,
+            context,
+        });
+
+        expect(replay).toEqual({
+            eventId,
+            schemaVersion: 1,
+            occurredAtMs: 3_100,
+            action: 'session.refresh.replay_detected',
+            reasonCode: 'refresh-credential-reuse',
+            origin: 'internal',
+            actor: { kind: 'system', id: 'iam' },
+            subject: { type: 'user', id: 'user-1' },
+            scope: { customerId: '1000000001' },
+            coordinationId,
+        });
+        expect(JSON.stringify(replay)).not.toContain('session-secret');
+        expect(JSON.stringify(replay)).not.toContain('refresh-token');
+    });
+
     it('rejects origins and reason codes outside the approved catalog', () => {
         expect(() =>
             createCatalogAuditEvent(uuidV7, {

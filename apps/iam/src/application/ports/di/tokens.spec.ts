@@ -19,6 +19,7 @@ describe('shared technical DI token declarations', () => {
         expect(Symbol.keyFor(COMMON_DI_TOKENS.CLOCK)).toBe('common:clock');
         expect(Symbol.keyFor(COMMON_DI_TOKENS.DURATION_PARSER)).toBe('common:duration-parser');
         expect(Symbol.keyFor(COMMON_DI_TOKENS.UUID_V7)).toBe('common:uuid-v7');
+        expect(Symbol.keyFor(COMMON_DI_TOKENS.REFRESH_CREDENTIALS)).toBe('common:refresh-credentials');
         expect(Object.isFrozen(IAM_DI_TOKENS)).toBe(true);
         expect(Symbol.keyFor(IAM_DI_TOKENS.SQLITE_DATABASE_PATH)).toBe('iam:sqlite-database-path');
         expect(Symbol.keyFor(IAM_DI_TOKENS.ORGANIZATION_DIRECTORY)).toBe('iam:organization-directory');
@@ -28,6 +29,7 @@ describe('shared technical DI token declarations', () => {
         expect(Symbol.keyFor(IAM_DI_TOKENS.OUTBOX_PUBLISHER)).toBe('iam:outbox-publisher');
         expect(Symbol.keyFor(IAM_DI_TOKENS.CUSTOMER_CONFIG)).toBe('iam:customer-config');
         expect(Symbol.keyFor(IAM_DI_TOKENS.AUDIT_WRITE_METRICS)).toBe('iam:audit-write-metrics');
+        expect(Symbol.keyFor(IAM_DI_TOKENS.AUDIT_FAILURE_LOGGER)).toBe('iam:audit-failure-logger');
         expect(Symbol.keyFor(IAM_DI_TOKENS.AUDIT_RETENTION_MAINTENANCE)).toBe('iam:audit-retention-maintenance');
         expect(Symbol.keyFor(IAM_DI_TOKENS.AUDIT_RETENTION_CLEANUP)).toBe('iam:audit-retention-cleanup');
         expect(Symbol.keyFor(IAM_DI_TOKENS.USER_IDENTITY_AUDIT_EVENTS)).toBe('iam:user-identity-audit-events');

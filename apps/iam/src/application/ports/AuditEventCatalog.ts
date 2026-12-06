@@ -44,6 +44,7 @@ export const AUDIT_EVENT_CATALOG = Object.freeze({
     ] as const),
     'session.customer.revoked': Object.freeze(['completed'] as const),
     'session.customer.revocation_denied': Object.freeze(['session-not-found', 'invalid-command'] as const),
+    'session.refresh.replay_detected': Object.freeze(['refresh-credential-reuse'] as const),
 } as const);
 
 export type AuditAction = keyof typeof AUDIT_EVENT_CATALOG;
