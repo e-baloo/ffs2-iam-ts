@@ -64,6 +64,8 @@ This is a **critical V1 release gate**, not a relaxation of verified phishing re
 
 The [latest-release endpoint](https://api.github.com/repos/sebadob/rauthy/releases/latest) identified v0.38.0 as latest stable on that date; it remains a research candidate, not an approved version pin. A local runtime spike was performed but **did not qualify** the passkey proof profile; see [the sanitized result](16-rauthy-local-spike-plan.md). Rauthy administrative User IDs are normally opaque 24-character random strings, not UUIDs: preserve exact opaque `(issuer, sub)` and verify client mapping, never impose a UUID parser on human subjects.
 
+The [separate ceremony-proof correction proposal](17-rauthy-ceremony-proof-correction-proposal.md) records the read-only standard-configuration review, verified WebAuthn-result capture points, exact authorization-code binding, proposed signed proof and qualification tests. It does not approve a patch or lift the gate. The runtime spike is not an exhaustive configuration search, and timestamp equality alone is not the defect; the reviewed initial `auth_time` provenance and missing signed actual-factor/UV evidence are the blockers.
+
 For a future profile requiring password plus OTP on every new login, account for remembered-device behavior: v0.37.0 documents an OTP cookie that can allow later logins without a new password. Its `otp.renew_exp` setting can disable that feature with zero; test any such configuration before enabling it. For V1 passkey defaults, remembered-device/SSO and recovery paths must not manufacture qualifying passkey evidence from a weaker ceremony.
 
 ## External identity rules

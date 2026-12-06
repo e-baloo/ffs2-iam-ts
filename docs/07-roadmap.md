@@ -12,6 +12,8 @@ Implementation has started: the workspace/toolchain, health-only NestJS process,
 
 ## Phase 0 — Contracts and risk reduction
 
+Rauthy proof follow-up: [the ceremony-bound correction proposal](17-rauthy-ceremony-proof-correction-proposal.md) now documents the standard-configuration review, immutable proof/code binding, candidate claim contract, test matrix and maintenance/approval gates. P0.9 remains blocked: no correction is implemented, contracts/maintenance ownership need approval, and independent runtime qualification is still required.
+
 Implementation update: [the configuration/duration contract](13-configuration-duration-contract.md) fixes the exact five keys, local typed port/default adapter and ordered integer UTC duration behavior. The initial local port, defaults-only adapter, duration parser/policies, deadline calculations, and tests are implemented. Historical “freeze keys/grammar” tasks below are partially satisfied, not grounds to declare Phase 0 complete; session activity linearization is now approved and has an initial persistence slice, while proof metadata and the real Config BC general namespace/transport remain open.
 
 - P0.1: approve the ADRs and failure policies in the decision register.
