@@ -183,7 +183,7 @@ describe('LogtoAuthenticationEvidenceAdapter', () => {
     it('rejects tampered signatures and does not include token data in errors', async () => {
         const token = await sign();
         const [header, payload, signature] = token.split('.');
-        const tampered = `${header}.${payload}.${signature?.slice(0, -1)}A`;
+        const tampered = `${header}.${payload}.${signature?.replace(/^./, character => (character === 'A' ? 'B' : 'A'))}`;
 
         await expect(adapter.verifyAndMapIdToken(tampered, EXPECTED_NONCE)).rejects.toMatchObject({
             name: 'LogtoAuthenticationEvidenceError',
@@ -191,7 +191,7 @@ describe('LogtoAuthenticationEvidenceAdapter', () => {
         });
     });
 
-    it('requires canonical HTTPS issuer and same-origin JWKS configuration', () => {
+    it('requires canonical secure issuer and same-origin JWKS configuration', () => {
         expect(
             () =>
                 new LogtoAuthenticationEvidenceAdapter({
@@ -199,7 +199,7 @@ describe('LogtoAuthenticationEvidenceAdapter', () => {
                     clientId: CLIENT_ID,
                     jwksUri: JWKS_URI,
                 })
-        ).toThrow(/HTTPS/);
+        ).toThrow(/secure URLs/);
 
         expect(
             () =>
@@ -209,5 +209,27 @@ describe('LogtoAuthenticationEvidenceAdapter', () => {
                     jwksUri: 'https://other.example.test/oidc/jwks',
                 })
         ).toThrow(/same origin/);
+    });
+
+    it('allows HTTP only for an explicitly opted-in loopback provider', () => {
+        expect(
+            () =>
+                new LogtoAuthenticationEvidenceAdapter({
+                    issuer: 'http://localhost:19401/oidc',
+                    clientId: CLIENT_ID,
+                    jwksUri: 'http://localhost:19401/oidc/jwks',
+                    allowInsecureLocalhost: true,
+                })
+        ).not.toThrow();
+
+        expect(
+            () =>
+                new LogtoAuthenticationEvidenceAdapter({
+                    issuer: 'http://logto.example.test/oidc',
+                    clientId: CLIENT_ID,
+                    jwksUri: 'http://logto.example.test/oidc/jwks',
+                    allowInsecureLocalhost: true,
+                })
+        ).toThrow(/secure URLs/);
     });
 });

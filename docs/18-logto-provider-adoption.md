@@ -1,13 +1,13 @@
 # Logto provider decision and IAM proof bridge
 
 Date: 2026-12-06.
-Status: **Logto selected for the V1 human OIDC provider; the proof bridge is implemented as an isolated code slice; login integration and release qualification are not complete.**
+Status: **Logto selected for the V1 human OIDC provider; a subject-bound local first-operator bootstrap callback is implemented but not live-qualified; ordinary login integration and release qualification are not complete.**
 
 ## Decision
 
 Use direct Logto OIDC for the target V1 human authentication provider. Do not fork or patch Rauthy as part of this path. Preserve the existing IAM proof claim shape, but make IAM—not Logto—the signer of the IAM-owned proof: after validating the Logto ID token and its authentication context, IAM maps the approved Logto evidence to `urn:ffs2:iam:authn-proof` version 1 for its own signed application-token/session context.
 
-This decision does not authorize exposing a login or business route, changing the existing Compose stack, enabling a real MQ/NATS publisher, or deploying/pinning Logto in production. The checked-in local Compose file still contains the legacy isolated Rauthy development service and is intentionally unchanged. The prior Rauthy correction proposal is superseded; no Rauthy source change, fork or release pin is part of this decision.
+This decision does not authorize exposing an ordinary login or business route, changing the existing Compose stack, enabling a real MQ/NATS publisher, or deploying/pinning Logto in production. The checked-in local Compose file still contains the legacy isolated Rauthy development service and is intentionally unchanged. The prior Rauthy correction proposal is superseded; no Rauthy source change, fork or release pin is part of this decision.
 
 ## Approved claim mapping
 
@@ -41,12 +41,14 @@ The sanitized local POC record is at `/tmp/opencode/logto-oss-poc-20261206/POC-R
 - `AuthenticationProofV1Schema` preserves the frozen claim shape; `isAuthenticationProofFreshAt` applies a strict five-minute test and requires explicit clock and timestamp-resolution uncertainty inputs.
 - Tests cover signature/issuer/audience/authorized-party/nonce/algorithm failures, weak or missing ACR/AMR, timestamp validation, whole-second mapping, freshness boundaries, and fail-closed errors.
 
-This adapter is not yet bound in NestJS and does not implement OIDC discovery or Authorization Code + PKCE/state, sign an IAM application JWT, or protect a route. A separate internal session-creation slice can persist typed proof metadata after exact issuer/subject mapping, but no callback orchestration yet feeds verified adapter output into it. No code in this document makes the current health-only HTTP process an IAM authentication service.
+The first-operator bootstrap path is now bound in NestJS through `GET /auth/oidc/start` and `GET /auth/oidc/callback`. It uses in-memory single-use state/nonce/PKCE/browser-binding transactions, a fixed localhost callback, the Logto `iss` authorization-response parameter, a confidential-client code exchange, and the evidence adapter above. It accepts an explicit loopback-only HTTP opt-in for the isolated local provider, disabled by default. Before this path can create an operator, runtime configuration must pin the exact expected OIDC `sub`; a valid passkey login by any other account is denied. Successful verified evidence feeds only the atomic audited one-time bootstrap: it creates no session, IAM JWT, or business authorization. Ordinary customer login still has no callback orchestration into the session proof-persistence slice, and no IAM application JWT or protected business route exists.
+
+Runtime configuration is all-or-nothing: `IAM_LOGTO_CONNECTION_ID`, `IAM_LOGTO_ISSUER`, `IAM_LOGTO_CLIENT_ID`, `IAM_LOGTO_CLIENT_SECRET`, `IAM_LOGTO_BOOTSTRAP_SUBJECT`, `IAM_LOGTO_AUTHORIZATION_ENDPOINT`, `IAM_LOGTO_TOKEN_ENDPOINT`, `IAM_LOGTO_JWKS_URI`, `IAM_LOGTO_REDIRECT_URI`, and `IAM_LOGTO_CLOCK_UNCERTAINTY_MS`. The redirect URI must exactly equal `https://localhost:8443/auth/oidc/callback`. The flow is forbidden in `NODE_ENV=production`. `IAM_LOGTO_ALLOW_INSECURE_LOCALHOST=true` is accepted only outside production for the isolated loopback POC; it is never allowed for non-loopback hosts. The client secret is read only from runtime configuration and must not be checked in or logged. The flow has unit and HTTP-boundary tests but has not yet been run against the live Logto POC, configured for the intended `marc` subject, or used to grant the first operator.
 
 ## Remaining release gates
 
 1. Freeze production Logto issuer/client configuration and the supported release/image digest; validate discovery and JWKS rotation without accepting arbitrary destinations.
-2. Implement the server-side Authorization Code + PKCE S256/state/nonce flow and bind the verified provider identity/proof to one single-use IAM login transaction.
+2. Verify the subject-bound local bootstrap callback against the running Logto POC, with state/cookie/replay and provider error cases; keep a disposable database for this qualification. Then separately implement the ordinary login transaction and bind verified identity/proof to session creation.
 3. Feed verified evidence through the one-use login transaction into IAM-owned session state (the isolated proof persistence slice exists), sign the IAM application token, and recheck strict freshness at every approved sensitive effect; OIDC SSO and provider refresh must not renew `auth_time`.
 4. Qualify positive and negative WebAuthn/UV/OTP/recovery/trusted-device/SSO cases on supported real browsers and authenticators, including the 300-second boundary and clock uncertainty.
 5. Complete identity provisioning and disablement/status synchronization with least-privilege Logto management access; prove `(issuer, sub)` mapping and keep email out of identity linking.

@@ -53,12 +53,14 @@ export const createCatalogAuditEvent = (uuidV7: UuidV7Port, input: CatalogAuditE
             : { subject: Object.freeze({ type: input.subject.type, id: input.subject.id }) }),
         ...(input.scope === undefined
             ? {}
-            : {
+            : 'kind' in input.scope
+              ? { scope: Object.freeze({ kind: input.scope.kind }) }
+              : {
                   scope: Object.freeze({
                       customerId: input.scope.customerId,
                       ...(input.scope.tenantId === undefined ? {} : { tenantId: input.scope.tenantId }),
                   }),
-              }),
+                }),
         ...(input.correlationId === undefined ? {} : { correlationId: input.correlationId }),
         ...(input.coordinationId === undefined ? {} : { coordinationId: input.coordinationId }),
     });

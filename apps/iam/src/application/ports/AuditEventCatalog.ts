@@ -45,6 +45,19 @@ export const AUDIT_EVENT_CATALOG = Object.freeze({
     'session.customer.revoked': Object.freeze(['completed'] as const),
     'session.customer.revocation_denied': Object.freeze(['session-not-found', 'invalid-command'] as const),
     'session.refresh.replay_detected': Object.freeze(['refresh-credential-reuse'] as const),
+    'iam.bootstrap.operator_created': Object.freeze(['completed'] as const),
+    'iam.bootstrap.operator_creation_denied': Object.freeze([
+        'bootstrap-already-completed',
+        'bootstrap-prerequisite-unavailable',
+        'invalid-command',
+    ] as const),
+    'iam.bootstrap.operator_role_assigned': Object.freeze(['completed'] as const),
+    'iam.bootstrap.operator_role_assignment_denied': Object.freeze([
+        'operator-not-found',
+        'role-not-found',
+        'assignment-already-exists',
+        'invalid-command',
+    ] as const),
 } as const);
 
 export type AuditAction = keyof typeof AUDIT_EVENT_CATALOG;

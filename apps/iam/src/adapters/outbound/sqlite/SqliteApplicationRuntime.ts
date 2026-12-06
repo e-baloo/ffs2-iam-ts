@@ -19,6 +19,7 @@ import type { SynchronousTransactionResult } from '../../../application/ports/Un
 import { SqliteMembershipRepository } from './SqliteMembershipRepository';
 import { SqliteUserIdentityRepository } from './SqliteUserIdentityRepository';
 import { SqliteSessionRepository } from './SqliteSessionRepository';
+import { SqlitePlatformOperatorRepository } from './SqlitePlatformOperatorRepository';
 import { SqliteOutboxDeliveryAdapter } from './SqliteOutboxDeliveryAdapter';
 import type {
     OutboxClaimRequest,
@@ -65,6 +66,7 @@ export class SqliteApplicationRuntime
                 identities: new SqliteUserIdentityRepository(connection),
                 memberships: new SqliteMembershipRepository(connection),
                 sessions: new SqliteSessionRepository(connection),
+                platformOperators: new SqlitePlatformOperatorRepository(connection),
             })
         );
 

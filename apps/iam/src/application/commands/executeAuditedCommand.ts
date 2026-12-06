@@ -29,6 +29,8 @@ export interface AuditedCommandSuccess<TValue> {
     readonly value: TValue;
     /** Omitted only for an idempotent no-op that makes no state transition. */
     readonly auditEvent?: AuditEvent;
+    /** Multiple required events produced by one atomic state transition. */
+    readonly auditEvents?: readonly AuditEvent[];
 }
 
 export type AuditedCommandResult<TValue> =
@@ -47,8 +49,14 @@ export const executeAuditedCommand = <TTransaction extends IamTransactionPort, T
         const result = unitOfWork.runInTransaction<TValue>(transaction => {
             const success = command(transaction);
 
-            if (success.auditEvent !== undefined) {
-                transaction.auditOutbox.append(success.auditEvent);
+            if (success.auditEvent !== undefined && success.auditEvents !== undefined) {
+                throw new TypeError('An audited command must use either auditEvent or auditEvents, not both.');
+            }
+
+            const auditEvents = success.auditEvents ?? (success.auditEvent === undefined ? [] : [success.auditEvent]);
+
+            for (const auditEvent of auditEvents) {
+                transaction.auditOutbox.append(auditEvent);
             }
 
             return success.value;

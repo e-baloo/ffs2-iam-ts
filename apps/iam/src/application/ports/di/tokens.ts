@@ -28,6 +28,7 @@ import type { AuditFailureLoggerPort } from '../AuditFailureLoggerPort';
 import type { UserIdentityAuditEventFactoryPort } from '../UserIdentityAuditEventFactoryPort';
 import type { MembershipAuditEventFactoryPort } from '../MembershipAuditEventFactoryPort';
 import type { CustomerSessionAuditEventFactoryPort } from '../CustomerSessionAuditEventFactoryPort';
+import type { LogtoBootstrapFlowPort } from '../../authentication/LogtoBootstrapFlowPort';
 
 /** Sole owner of shared technical token declarations in this application composition. */
 export const COMMON_DI_TOKENS = Object.freeze({
@@ -70,5 +71,9 @@ export const IAM_DI_TOKENS = Object.freeze({
     ORGANIZATION_DIRECTORY: createDiToken<OrganizationDirectoryPort>({
         bc: 'iam',
         binding: 'organization-directory',
+    }),
+    LOGTO_BOOTSTRAP_FLOW: createDiToken<LogtoBootstrapFlowPort>({
+        bc: 'iam',
+        binding: 'logto-bootstrap-flow',
     }),
 });

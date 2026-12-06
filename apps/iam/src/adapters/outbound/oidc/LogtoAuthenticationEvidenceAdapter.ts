@@ -28,7 +28,7 @@ const MAX_ID_TOKEN_AGE_SECONDS = 60 * 60;
 
 const LogtoIdTokenClaimsSchema = z.object({
     iss: z.string().url(),
-    sub: z.string().min(1),
+    sub: z.string().min(1).max(512),
     aud: z.union([z.string().min(1), z.array(z.string().min(1)).min(1)]),
     azp: z.string().min(1).optional(),
     exp: z.number().int().positive().safe(),
@@ -47,6 +47,8 @@ export interface LogtoAuthenticationEvidenceConfiguration {
     readonly clientId: string;
     /** Trusted JWKS URI from discovery; it must share the configured issuer origin. */
     readonly jwksUri: string;
+    /** Explicitly enabled only for an isolated loopback development provider. */
+    readonly allowInsecureLocalhost?: boolean;
 }
 
 export class LogtoAuthenticationEvidenceError extends Error {
@@ -175,8 +177,8 @@ const assertTrustedProviderConfiguration = (configuration: LogtoAuthenticationEv
     }
 
     if (
-        issuer.protocol !== 'https:' ||
-        jwksUri.protocol !== 'https:' ||
+        !isAllowedProviderUrl(issuer, configuration.allowInsecureLocalhost === true) ||
+        !isAllowedProviderUrl(jwksUri, configuration.allowInsecureLocalhost === true) ||
         issuer.username.length > 0 ||
         issuer.password.length > 0 ||
         issuer.search.length > 0 ||
@@ -188,6 +190,20 @@ const assertTrustedProviderConfiguration = (configuration: LogtoAuthenticationEv
         issuer.origin !== jwksUri.origin ||
         configuration.issuer !== issuer.toString().replace(/\/$/, '')
     ) {
-        throw new Error('Logto issuer and JWKS URI must be trusted, canonical HTTPS URLs on the same origin.');
+        throw new Error('Logto issuer and JWKS URI must be trusted, canonical secure URLs on the same origin.');
     }
+};
+
+const isAllowedProviderUrl = (url: URL, allowInsecureLocalhost: boolean): boolean => {
+    if (url.protocol === 'https:') {
+        return true;
+    }
+
+    const hostname = url.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+
+    return (
+        allowInsecureLocalhost &&
+        url.protocol === 'http:' &&
+        (hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1')
+    );
 };

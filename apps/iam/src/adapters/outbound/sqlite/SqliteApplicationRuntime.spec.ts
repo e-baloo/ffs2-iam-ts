@@ -183,12 +183,13 @@ describe('SQLite application runtime and core schema', () => {
             try {
                 expect(
                     reader.connectionForInfrastructure
-                        .prepare('SELECT event_id, action, coordination_id FROM audit_events WHERE event_id = ?')
+                        .prepare('SELECT event_id, action, coordination_id, platform_scope FROM audit_events WHERE event_id = ?')
                         .get('legacy-event')
                 ).toEqual({
                     event_id: 'legacy-event',
                     action: 'user.identity.provisioned',
                     coordination_id: null,
+                    platform_scope: 0,
                 });
             } finally {
                 reader.close();

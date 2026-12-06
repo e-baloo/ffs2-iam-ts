@@ -16,6 +16,7 @@ import { NodeUuidV7Adapter } from './adapters/outbound/crypto/NodeUuidV7Adapter'
 import { NodeRefreshCredentialAdapter } from './adapters/outbound/crypto/NodeRefreshCredentialAdapter';
 import { ConsoleAuditFailureLoggerAdapter } from './adapters/outbound/logging/ConsoleAuditFailureLoggerAdapter';
 import { CatalogUserIdentityAuditEventFactoryAdapter } from './adapters/outbound/audit/CatalogUserIdentityAuditEventFactoryAdapter';
+import { CatalogPlatformOperatorBootstrapAuditEventFactoryAdapter } from './adapters/outbound/audit/CatalogPlatformOperatorBootstrapAuditEventFactoryAdapter';
 import { CatalogMembershipAuditEventFactoryAdapter } from './adapters/outbound/audit/CatalogMembershipAuditEventFactoryAdapter';
 import { CatalogCustomerSessionAuditEventFactoryAdapter } from './adapters/outbound/audit/CatalogCustomerSessionAuditEventFactoryAdapter';
 import { ProvisionUserIdentityService } from './application/identities/ProvisionUserIdentityService';
@@ -35,8 +36,18 @@ import {
 import { LocalLoggingOutboxPublisherAdapter } from './adapters/outbound/fake/LocalLoggingOutboxPublisherAdapter';
 import { FakeOrganizationAdapter } from './adapters/outbound/fake/FakeOrganizationAdapter';
 import { SqliteApplicationRuntime } from './adapters/outbound/sqlite/SqliteApplicationRuntime';
+import { InMemoryOidcLoginTransactionAdapter } from './adapters/outbound/oidc/InMemoryOidcLoginTransactionAdapter';
+import { LogtoAuthenticationEvidenceAdapter } from './adapters/outbound/oidc/LogtoAuthenticationEvidenceAdapter';
+import { LogtoAuthorizationCodeExchangeAdapter } from './adapters/outbound/oidc/LogtoAuthorizationCodeExchangeAdapter';
+import { readLogtoBootstrapConfiguration } from './adapters/outbound/config/LogtoBootstrapConfiguration';
 import { COMMON_DI_TOKENS, IAM_DI_TOKENS } from './application/ports/di/tokens';
 import { HealthController } from './health/HealthController';
+import { LogtoBootstrapController } from './adapters/inbound/http/LogtoBootstrapController';
+import { BootstrapFirstPlatformOperatorService } from './application/bootstrap/BootstrapFirstPlatformOperatorService';
+import { CompleteLogtoAuthorizationCallbackService } from './application/authentication/CompleteLogtoAuthorizationCallbackService';
+import { LogtoBootstrapFlow } from './application/authentication/LogtoBootstrapFlow';
+import type { LogtoBootstrapFlowPort } from './application/authentication/LogtoBootstrapFlowPort';
+import { StartLogtoAuthorizationService } from './application/authentication/StartLogtoAuthorizationService';
 import { AuditRetentionCleanupService } from './application/maintenance/AuditRetentionCleanupService';
 import type { AuditRetentionMaintenancePort } from './application/ports/AuditRetentionMaintenancePort';
 import type { AuditWriteMetricsPort } from './application/ports/AuditWriteMetricsPort';
@@ -58,6 +69,79 @@ const LOCAL_OUTBOX_PUBLISHER_PROVIDERS =
         ? []
         : [{ provide: IAM_DI_TOKENS.OUTBOX_PUBLISHER, useClass: LocalLoggingOutboxPublisherAdapter }];
 
+const LOGTO_BOOTSTRAP_FLOW_PROVIDER = {
+    provide: IAM_DI_TOKENS.LOGTO_BOOTSTRAP_FLOW,
+    inject: [
+        IAM_DI_TOKENS.SQLITE_RUNTIME,
+        COMMON_DI_TOKENS.CLOCK,
+        COMMON_DI_TOKENS.UUID_V7,
+        IAM_DI_TOKENS.USER_IDENTITY_AUDIT_EVENTS,
+    ],
+    useFactory: (
+        unitOfWork: IamUnitOfWorkPort,
+        clock: ClockPort,
+        uuidV7: UuidV7Port,
+        identityAuditEvents: UserIdentityAuditEventFactoryPort
+    ): LogtoBootstrapFlowPort => {
+        const configuration = readLogtoBootstrapConfiguration();
+
+        if (configuration === undefined) {
+            return new LogtoBootstrapFlow();
+        }
+
+        const transactions = new InMemoryOidcLoginTransactionAdapter(128);
+        const startService = new StartLogtoAuthorizationService(
+            {
+                connectionId: configuration.connectionId,
+                issuer: configuration.issuer,
+                clientId: configuration.clientId,
+                authorizationEndpoint: configuration.authorizationEndpoint,
+                redirectUri: configuration.redirectUri,
+                allowInsecureLocalhost: configuration.allowInsecureLocalhost,
+            },
+            transactions,
+            clock
+        );
+        const codeExchange = new LogtoAuthorizationCodeExchangeAdapter({
+            issuer: configuration.issuer,
+            tokenEndpoint: configuration.tokenEndpoint,
+            clientId: configuration.clientId,
+            clientSecret: configuration.clientSecret,
+            redirectUri: configuration.redirectUri,
+            allowInsecureLocalhost: configuration.allowInsecureLocalhost,
+        });
+        const authenticationEvidence = new LogtoAuthenticationEvidenceAdapter({
+            issuer: configuration.issuer,
+            clientId: configuration.clientId,
+            jwksUri: configuration.jwksUri,
+            allowInsecureLocalhost: configuration.allowInsecureLocalhost,
+        });
+        const bootstrap = new BootstrapFirstPlatformOperatorService(
+            unitOfWork,
+            clock,
+            uuidV7,
+            identityAuditEvents,
+            new CatalogPlatformOperatorBootstrapAuditEventFactoryAdapter(uuidV7),
+            configuration.clockUncertaintyMs
+        );
+        const callbackService = new CompleteLogtoAuthorizationCallbackService(
+            {
+                issuer: configuration.issuer,
+                clientId: configuration.clientId,
+                redirectUri: configuration.redirectUri,
+                expectedSubject: configuration.expectedSubject,
+            },
+            transactions,
+            codeExchange,
+            authenticationEvidence,
+            bootstrap,
+            clock
+        );
+
+        return new LogtoBootstrapFlow(startService, callbackService);
+    },
+};
+
 const readSqliteDatabasePath = (): string => {
     const configuredPath = process.env.IAM_DATABASE_PATH;
 
@@ -73,7 +157,7 @@ const readSqliteDatabasePath = (): string => {
 };
 
 @Module({
-    controllers: [HealthController],
+    controllers: [HealthController, LogtoBootstrapController],
     providers: [
         { provide: COMMON_DI_TOKENS.CLOCK, useClass: SystemClockAdapter },
         { provide: COMMON_DI_TOKENS.DURATION_PARSER, useClass: Iso8601DurationParserAdapter },
@@ -184,6 +268,7 @@ const readSqliteDatabasePath = (): string => {
                 ),
         },
         { provide: IAM_DI_TOKENS.CUSTOMER_CONFIG, useClass: DefaultConfigAdapter },
+        LOGTO_BOOTSTRAP_FLOW_PROVIDER,
         { provide: IAM_DI_TOKENS.ORGANIZATION_DIRECTORY, useClass: FakeOrganizationAdapter },
         {
             provide: OpenTelemetryMetricsRuntime,
