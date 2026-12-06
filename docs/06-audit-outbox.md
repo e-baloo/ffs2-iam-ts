@@ -103,6 +103,14 @@ Production processing loop once the real destination adapter is approved:
 4. Mark published only after acknowledgement, with lease/version fencing.
 5. Retry failed or expired leases with bounded backoff and jitter.
 
+### MQ adapter and Anti-Corruption Layer
+
+Audit-producing use cases append the internal, fixed-shape IAM `AuditEvent` and its outbox row; they do not depend on MQ clients, subjects, or transport DTOs. `OutboxRelayService` delivers a leased internal outbox record through `OutboxPublisherPort`. The future outbound MQ adapter implements that port and owns an explicit Anti-Corruption Layer (ACL): validate the stored internal event version, map only approved fields/actions into the separately versioned MQ audit message, select only approved subjects, publish, and translate a durable broker acknowledgement into the relay receipt.
+
+Do not treat the SQLite `payloadJson` as the final MQ wire contract or pass it through blindly. The current `LocalLoggingOutboxPublisherAdapter` is only a development fake and logs the internal payload verbatim; it is not the ACL or a real MQ publisher. Do not put an MQ envelope, subject, SDK type, or transport-specific field in an application use case or domain entity. Preserve `eventId` for consumer idempotency and preserve approved correlation fields. A future `sourceBc` value may be mapped only when it was derived from a verified peer identity; the adapter must not trust a payload/header value as proof of the publisher's identity.
+
+The Anti-Corruption Layer is separate from the broker's access-control list (also abbreviated ACL). The MQ ACL must independently restrict the publisher credential to the approved audit publish subject(s); neither a catalog approval nor the mapper implementation alone grants that broker permission. Freeze the internal event families, MQ envelope/version, field mapping, subject naming, publish permissions, acknowledgement semantics, and failure behavior before implementing or enabling the real publisher. Test the mapping and rejection of unsupported versions/actions using synthetic fixtures; do not connect to a real broker as part of this proposal.
+
 A crash after broker acceptance but before the local published mark causes replay. Delivery is at-least-once, not exactly-once. Use the stable event ID for broker deduplication where available and durable consumer-side idempotence; broker deduplication windows alone are not a permanent exactly-once guarantee.
 
 **Current local-only mode:** `LocalLoggingOutboxPublisherAdapter` logs the event payload for development and returns a `local-only` receipt. The relay deliberately does not mark the outbox row as published for that receipt; the lease expires and the durable SQLite evidence remains available for a later real publisher. The fake logs the current payload verbatim, so use synthetic data only. Do not bind it in production or treat process logs as durable export.

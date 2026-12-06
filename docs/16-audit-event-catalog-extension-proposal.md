@@ -11,6 +11,7 @@
 - Prefer the narrowest concrete subject and customer/tenant scope. Omit attempted identifiers when the target was not resolved, unless a separate privacy decision approves them.
 - Never record credentials, tokens, token hashes, passkeys, recovery/OTP values, client secrets, private keys, certificate contents/fingerprints, raw configuration values, full request bodies, labels as authority evidence, IP addresses, or user-agent strings.
 - Exact state-transition rules, identifier formats, maximum lengths, privacy/access controls, retention, and any extra typed fields must be approved per family. A candidate field is not part of the current event schema.
+- Event-family approval is separate from MQ transport approval. Use cases write the internal audit envelope/outbox; a future outbound MQ adapter must contain an Anti-Corruption Layer that maps validated internal events to an independently versioned MQ contract. Do not publish the internal `payloadJson` blindly, put MQ details in application/domain code, or enable a real publisher before subject and broker access-control rules are frozen.
 
 ## Candidate families
 
@@ -49,6 +50,8 @@ Open decisions: whether to expose distinct create/update/delete actions for role
 The already-approved `session.customer.revoked` event covers the first transition in the existing internal service. Candidate causes such as user logout, operator action, status change, epoch invalidation, or replay response would alter that contract. Decide whether to add one fixed enumerated `revocationCause` field or to define separately named actions; do not silently change the approved event or overload `reasonCode` before review.
 
 Ordinary successful refresh is not proposed as a separate audit event. Refresh rotation still requires durable transactional state, and replay detection requires its own approved response, redaction, and audit-failure behavior.
+
+**Recommended first family for review — refresh replay (not approved):** emit `session.refresh.replay_detected` with `reasonCode: refresh-credential-reuse` when a previously consumed credential is presented again. If the stored digest resolves safely, use the affected User as subject and its concrete customer as scope; otherwise omit unresolved context. Do not include the refresh value, its digest, cookie, session ID, refresh-family ID, IP address, or user-agent. The proposed state effect is revocation of only the affected refresh family and its session, never every session of the User. The detection event and that state change should share one local transaction and outbox write; a failed write must never mint/accept a refresh credential. **Approval is still needed on the audit-outage edge:** atomic rollback also leaves the family/session unrevoked. The request remains denied, but the system cannot claim that the replay-driven revocation committed; define the degraded-mode effect on the existing session and subsequent protected calls before implementation. Also confirm the safe system-actor representation, whether each replay attempt is separately recorded, and the denial response that avoids credential/account enumeration.
 
 ### 4. Machine-principal bindings
 
@@ -101,6 +104,6 @@ Approve or reject each family separately. Approval must freeze:
 3. Actor derivation, subject type/identifier, concrete scope, and any action-specific typed fields.
 4. Redaction, privacy classification, retention/access requirements, and behavior when a target is unresolved.
 5. Transaction boundary, idempotency, audit-write failure behavior, and whether denial is persisted after rollback.
-6. Required migration/versioning and tests. Transport, NATS subject/ACL, replay, or source-identity contracts require separate approval and are not implied by approval of an event table.
+6. Required migration/versioning and tests. The outbound MQ adapter/Anti-Corruption Layer mapping, MQ envelope version, subject selection, broker access-control list, acknowledgement/retry behavior, and source-identity contract require separate approval; approving an event family does not authorize real MQ/NATS publication.
 
 Until these decisions are approved, the production catalog remains limited to the existing approved actions documented in [the initial catalog proposal](15-audit-event-catalog-proposal.md).
