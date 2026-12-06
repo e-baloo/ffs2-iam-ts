@@ -19,45 +19,44 @@ import {
 } from 'jose';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
-    LOGTO_AUTH_TIME_PRECISION_MS,
-    LOGTO_WEBAUTHN_MFA_ACR,
-    LogtoAuthenticationEvidenceAdapter,
-    LogtoAuthenticationEvidenceError,
-    type LogtoAuthenticationEvidenceConfiguration,
-} from './LogtoAuthenticationEvidenceAdapter';
+    KEYCLOAK_AUTH_TIME_PRECISION_MS,
+    KEYCLOAK_WEBAUTHN_UV_AMR,
+    KeycloakAuthenticationEvidenceAdapter,
+    KeycloakAuthenticationEvidenceError,
+    type KeycloakAuthenticationEvidenceConfiguration,
+} from './KeycloakAuthenticationEvidenceAdapter';
 
-const ISSUER = 'https://logto.example.test/oidc';
+const ISSUER = 'https://keycloak.example.test/realms/ffs2';
 const CLIENT_ID = 'iam-test-client';
-const JWKS_URI = 'https://logto.example.test/oidc/jwks';
+const JWKS_URI = 'https://keycloak.example.test/realms/ffs2/protocol/openid-connect/certs';
 const EXPECTED_NONCE = 'nonce-value-for-this-transaction';
-const SUBJECT = 'opaque-logto-subject';
+const SUBJECT = 'opaque-keycloak-subject';
 const AUTH_TIME = 1_796_557_125;
-const KEY_ID = 'logto-test-key';
+const KEY_ID = 'keycloak-test-key';
 
-describe('LogtoAuthenticationEvidenceAdapter', () => {
-    let adapter: LogtoAuthenticationEvidenceAdapter;
+describe('KeycloakAuthenticationEvidenceAdapter', () => {
+    let adapter: KeycloakAuthenticationEvidenceAdapter;
     let sign: (overrides?: Record<string, unknown>, algorithm?: string) => Promise<string>;
 
     beforeAll(async () => {
-        const { privateKey, publicKey } = await generateKeyPair('ES384');
+        const { privateKey, publicKey } = await generateKeyPair('RS256');
         const publicJwk = await exportJWK(publicKey);
         const keyResolver: JWTVerifyGetKey = createLocalJWKSet({
-            keys: [{ ...publicJwk, kid: KEY_ID, alg: 'ES384', use: 'sig' }],
+            keys: [{ ...publicJwk, kid: KEY_ID, alg: 'RS256', use: 'sig' }],
         });
-        const configuration: LogtoAuthenticationEvidenceConfiguration = {
+        const configuration: KeycloakAuthenticationEvidenceConfiguration = {
             issuer: ISSUER,
             clientId: CLIENT_ID,
             jwksUri: JWKS_URI,
         };
 
-        adapter = new LogtoAuthenticationEvidenceAdapter(configuration, keyResolver);
-        sign = async (overrides = {}, algorithm = 'ES384') => {
+        adapter = new KeycloakAuthenticationEvidenceAdapter(configuration, keyResolver);
+        sign = async (overrides = {}, algorithm = 'RS256') => {
             const now = Math.floor(Date.now() / 1_000);
             return new SignJWT({
                 nonce: EXPECTED_NONCE,
                 auth_time: AUTH_TIME,
-                acr: LOGTO_WEBAUTHN_MFA_ACR,
-                amr: ['pwd', 'pop', 'user', 'mfa'],
+                amr: ['pwd', KEYCLOAK_WEBAUTHN_UV_AMR],
                 iss: ISSUER,
                 sub: SUBJECT,
                 aud: CLIENT_ID,
@@ -70,7 +69,7 @@ describe('LogtoAuthenticationEvidenceAdapter', () => {
         };
     });
 
-    it('verifies a Logto ID token and maps only the documented UV WebAuthn evidence', async () => {
+    it('verifies a Keycloak ID token and maps its configured WebAuthn AMR marker', async () => {
         const token = await sign();
 
         await expect(adapter.verifyAndMapIdToken(token, EXPECTED_NONCE)).resolves.toEqual({
@@ -80,14 +79,14 @@ describe('LogtoAuthenticationEvidenceAdapter', () => {
                 version: 1,
                 method: 'webauthn',
                 uv: true,
-                authenticated_at_ms: AUTH_TIME * LOGTO_AUTH_TIME_PRECISION_MS,
+                authenticated_at_ms: AUTH_TIME * KEYCLOAK_AUTH_TIME_PRECISION_MS,
             },
-            timestampPrecisionMs: LOGTO_AUTH_TIME_PRECISION_MS,
+            timestampPrecisionMs: KEYCLOAK_AUTH_TIME_PRECISION_MS,
         });
     });
 
-    it('accepts a user-verified passkey interaction even when the first factor is also present', async () => {
-        const token = await sign({ amr: ['pwd', 'pop', 'user', 'mfa'] });
+    it('accepts the configured WebAuthn marker when the flow also records password', async () => {
+        const token = await sign({ amr: ['pwd', KEYCLOAK_WEBAUTHN_UV_AMR] });
 
         await expect(adapter.verifyAndMapIdToken(token, EXPECTED_NONCE)).resolves.toMatchObject({
             proof: { method: 'webauthn', uv: true },
@@ -96,16 +95,14 @@ describe('LogtoAuthenticationEvidenceAdapter', () => {
 
     it.each([
         ['non-WebAuthn MFA', { amr: ['pwd', 'otp', 'mfa'] }],
-        ['missing user-verification method marker', { amr: ['pwd', 'pop', 'mfa'] }],
-        ['missing MFA marker', { amr: ['pwd', 'pop', 'user'] }],
-        ['lower ACR', { acr: 'urn:logto:acr:1fa' }],
-        ['missing ACR', { acr: undefined }],
+        ['password only', { amr: ['pwd'] }],
+        ['unrelated WebAuthn marker', { amr: ['pwd', 'hwk'] }],
         ['missing AMR', { amr: undefined }],
     ])('rejects %s instead of manufacturing WebAuthn proof', async (_caseName, overrides) => {
         const token = await sign(overrides);
 
         await expect(adapter.verifyAndMapIdToken(token, EXPECTED_NONCE)).rejects.toBeInstanceOf(
-            LogtoAuthenticationEvidenceError
+            KeycloakAuthenticationEvidenceError
         );
     });
 
@@ -113,22 +110,22 @@ describe('LogtoAuthenticationEvidenceAdapter', () => {
         const token = await sign();
 
         await expect(adapter.verifyAndMapIdToken(token, 'another-transaction')).rejects.toBeInstanceOf(
-            LogtoAuthenticationEvidenceError
+            KeycloakAuthenticationEvidenceError
         );
     });
 
     it('fails closed for malformed runtime inputs', async () => {
         await expect(adapter.verifyAndMapIdToken('', EXPECTED_NONCE)).rejects.toBeInstanceOf(
-            LogtoAuthenticationEvidenceError
+            KeycloakAuthenticationEvidenceError
         );
         await expect(adapter.verifyAndMapIdToken('x'.repeat(32_769), EXPECTED_NONCE)).rejects.toBeInstanceOf(
-            LogtoAuthenticationEvidenceError
+            KeycloakAuthenticationEvidenceError
         );
         await expect(adapter.verifyAndMapIdToken(null as unknown as string, EXPECTED_NONCE)).rejects.toBeInstanceOf(
-            LogtoAuthenticationEvidenceError
+            KeycloakAuthenticationEvidenceError
         );
         await expect(adapter.verifyAndMapIdToken('', null as unknown as string)).rejects.toBeInstanceOf(
-            LogtoAuthenticationEvidenceError
+            KeycloakAuthenticationEvidenceError
         );
     });
 
@@ -146,17 +143,17 @@ describe('LogtoAuthenticationEvidenceAdapter', () => {
         const token = await sign(overrides);
 
         await expect(adapter.verifyAndMapIdToken(token, EXPECTED_NONCE)).rejects.toBeInstanceOf(
-            LogtoAuthenticationEvidenceError
+            KeycloakAuthenticationEvidenceError
         );
     });
 
-    it('rejects algorithms outside the qualified ES384 allowlist', async () => {
+    it('rejects algorithms outside the pinned RS256 allowlist', async () => {
         const { privateKey, publicKey } = await generateKeyPair('ES256');
         const publicJwk = await exportJWK(publicKey);
         const keyResolver: JWTVerifyGetKey = createLocalJWKSet({
             keys: [{ ...publicJwk, kid: KEY_ID, alg: 'ES256', use: 'sig' }],
         });
-        const unapprovedAlgorithmAdapter = new LogtoAuthenticationEvidenceAdapter(
+        const unapprovedAlgorithmAdapter = new KeycloakAuthenticationEvidenceAdapter(
             { issuer: ISSUER, clientId: CLIENT_ID, jwksUri: JWKS_URI },
             keyResolver
         );
@@ -164,8 +161,7 @@ describe('LogtoAuthenticationEvidenceAdapter', () => {
         const token = await new SignJWT({
             nonce: EXPECTED_NONCE,
             auth_time: AUTH_TIME,
-            acr: LOGTO_WEBAUTHN_MFA_ACR,
-            amr: ['pwd', 'pop', 'user', 'mfa'],
+            amr: ['pwd', KEYCLOAK_WEBAUTHN_UV_AMR],
             iss: ISSUER,
             sub: SUBJECT,
             aud: CLIENT_ID,
@@ -176,38 +172,60 @@ describe('LogtoAuthenticationEvidenceAdapter', () => {
             .sign(privateKey);
 
         await expect(unapprovedAlgorithmAdapter.verifyAndMapIdToken(token, EXPECTED_NONCE)).rejects.toBeInstanceOf(
-            LogtoAuthenticationEvidenceError
+            KeycloakAuthenticationEvidenceError
         );
     });
 
     it('rejects tampered signatures and does not include token data in errors', async () => {
         const token = await sign();
         const [header, payload, signature] = token.split('.');
-        const tampered = `${header}.${payload}.${signature?.slice(0, -1)}A`;
+        const tampered = `${header}.${payload}.${signature?.replace(/^./, character => (character === 'A' ? 'B' : 'A'))}`;
 
         await expect(adapter.verifyAndMapIdToken(tampered, EXPECTED_NONCE)).rejects.toMatchObject({
-            name: 'LogtoAuthenticationEvidenceError',
+            name: 'KeycloakAuthenticationEvidenceError',
             message: expect.not.stringContaining(token),
         });
     });
 
-    it('requires canonical HTTPS issuer and same-origin JWKS configuration', () => {
+    it('requires canonical secure issuer and same-origin JWKS configuration', () => {
         expect(
             () =>
-                new LogtoAuthenticationEvidenceAdapter({
-                    issuer: 'http://logto.example.test/oidc',
+                new KeycloakAuthenticationEvidenceAdapter({
+                    issuer: 'http://keycloak.example.test/oidc',
                     clientId: CLIENT_ID,
                     jwksUri: JWKS_URI,
                 })
-        ).toThrow(/HTTPS/);
+        ).toThrow(/secure URLs/);
 
         expect(
             () =>
-                new LogtoAuthenticationEvidenceAdapter({
+                new KeycloakAuthenticationEvidenceAdapter({
                     issuer: ISSUER,
                     clientId: CLIENT_ID,
                     jwksUri: 'https://other.example.test/oidc/jwks',
                 })
         ).toThrow(/same origin/);
+    });
+
+    it('allows HTTP only for an explicitly opted-in loopback provider', () => {
+        expect(
+            () =>
+                new KeycloakAuthenticationEvidenceAdapter({
+                    issuer: 'http://localhost:19401/oidc',
+                    clientId: CLIENT_ID,
+                    jwksUri: 'http://localhost:19401/oidc/jwks',
+                    allowInsecureLocalhost: true,
+                })
+        ).not.toThrow();
+
+        expect(
+            () =>
+                new KeycloakAuthenticationEvidenceAdapter({
+                    issuer: 'http://keycloak.example.test/oidc',
+                    clientId: CLIENT_ID,
+                    jwksUri: 'http://keycloak.example.test/oidc/jwks',
+                    allowInsecureLocalhost: true,
+                })
+        ).toThrow(/secure URLs/);
     });
 });

@@ -1,6 +1,6 @@
 # Rauthy ceremony-bound authentication proof proposal
 
-> **Superseded for provider implementation:** ADR-047 selects Logto and the IAM-side proof bridge. The earlier isolated Rauthy correction authorization is revoked for this delivery path; do not implement, pin, fork, or deploy a Rauthy correction under this proposal. Its source analysis remains historical evidence only. See [the Logto decision and proof bridge](18-logto-provider-adoption.md).
+> **Superseded for provider implementation:** ADR-048 selects Keycloak. The earlier isolated Rauthy correction authorization is revoked for this delivery path; do not implement, pin, fork, or deploy a Rauthy correction under this proposal. Its source analysis remains historical evidence only. See [the Keycloak decision and integration boundary](19-keycloak-provider-adoption.md).
 
 Date: 2026-12-06.
 Status: **historical Rauthy proposal; superseded by the approved Logto/IAM bridge; no Rauthy implementation authorized**.

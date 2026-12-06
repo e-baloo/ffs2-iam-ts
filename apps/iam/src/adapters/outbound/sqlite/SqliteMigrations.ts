@@ -16,9 +16,11 @@ import customerSessionsSql from './migrations/003_customer_sessions.sql?raw';
 import auditCoordinationSql from './migrations/004_audit_coordination_id.sql?raw';
 import customerRefreshSql from './migrations/005_customer_refresh_credentials.sql?raw';
 import sessionAuthenticationEvidenceSql from './migrations/006_session_authentication_evidence.sql?raw';
+import initialPlatformOperatorBootstrapSql from './migrations/007_initial_platform_operator_bootstrap.sql?raw';
+import auditPlatformScopeSql from './migrations/008_audit_platform_scope.sql?raw';
 import type { SqliteMigrationDefinition } from './SqliteMigrationRunner';
 
-/** Persisted IAM slices; refresh/selection/operator sessions, RBAC, policies and machines remain outstanding. */
+/** Persisted IAM slices; customer selection, full RBAC, provider policies and machines remain outstanding. */
 export const IAM_SQLITE_MIGRATIONS: readonly SqliteMigrationDefinition[] = Object.freeze([
     Object.freeze({
         version: 1,
@@ -49,5 +51,15 @@ export const IAM_SQLITE_MIGRATIONS: readonly SqliteMigrationDefinition[] = Objec
         version: 6,
         name: 'session-authentication-evidence',
         sql: sessionAuthenticationEvidenceSql,
+    }),
+    Object.freeze({
+        version: 7,
+        name: 'initial-platform-operator-bootstrap',
+        sql: initialPlatformOperatorBootstrapSql,
+    }),
+    Object.freeze({
+        version: 8,
+        name: 'audit-platform-scope',
+        sql: auditPlatformScopeSql,
     }),
 ]);

@@ -55,7 +55,7 @@ describe('isAuthenticationProofFreshAt', () => {
         ).toBe(false);
     });
 
-    it('accounts conservatively for Logto whole-second auth_time precision', () => {
+    it('accounts conservatively for Keycloak whole-second auth_time precision', () => {
         expect(
             isAuthenticationProofFreshAt(
                 proof,

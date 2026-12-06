@@ -23,14 +23,16 @@ export class SqliteAuditOutboxAdapter implements AuditOutboxPort {
         validateAuditEvent(event);
 
         const snapshot = snapshotAuditEvent(event);
+        const customerScope =
+            snapshot.scope === undefined || 'kind' in snapshot.scope ? undefined : snapshot.scope;
         const insertAudit = this.connection.prepare(`
             INSERT INTO audit_events (
                 event_id, schema_version, occurred_at_ms, action, reason_code, origin,
-                actor_kind, actor_id, subject_type, subject_id, customer_id, tenant_id, correlation_id,
+                actor_kind, actor_id, subject_type, subject_id, customer_id, tenant_id, platform_scope, correlation_id,
                 coordination_id
             ) VALUES (
                 @eventId, @schemaVersion, @occurredAtMs, @action, @reasonCode, @origin,
-                @actorKind, @actorId, @subjectType, @subjectId, @customerId, @tenantId, @correlationId,
+                @actorKind, @actorId, @subjectType, @subjectId, @customerId, @tenantId, @platformScope, @correlationId,
                 @coordinationId
             )
         `);
@@ -51,8 +53,9 @@ export class SqliteAuditOutboxAdapter implements AuditOutboxPort {
             actorId: snapshot.actor?.id ?? null,
             subjectType: snapshot.subject?.type ?? null,
             subjectId: snapshot.subject?.id ?? null,
-            customerId: snapshot.scope?.customerId ?? null,
-            tenantId: snapshot.scope?.tenantId ?? null,
+            customerId: customerScope?.customerId ?? null,
+            tenantId: customerScope?.tenantId ?? null,
+            platformScope: snapshot.scope !== undefined && 'kind' in snapshot.scope ? 1 : 0,
             correlationId: snapshot.correlationId ?? null,
             coordinationId: snapshot.coordinationId ?? null,
         });
@@ -77,9 +80,7 @@ const validateAuditEvent = (event: AuditEvent): void => {
         !isAuditOrigin(event.origin) ||
         (event.actor !== undefined && (event.actor.id.length === 0 || event.actor.kind.length === 0)) ||
         (event.subject !== undefined && (event.subject.type.length === 0 || event.subject.id.length === 0)) ||
-        (event.scope !== undefined &&
-            (event.scope.customerId.length === 0 ||
-                (event.scope.tenantId !== undefined && event.scope.tenantId.length === 0))) ||
+        !isValidAuditScope(event.scope) ||
         (event.correlationId !== undefined && event.correlationId.length === 0) ||
         (event.coordinationId !== undefined && !UuidV7Schema.safeParse(event.coordinationId).success)
     ) {
@@ -103,12 +104,31 @@ const snapshotAuditEvent = (event: AuditEvent): AuditEvent =>
             : { subject: Object.freeze({ type: event.subject.type, id: event.subject.id }) }),
         ...(event.scope === undefined
             ? {}
-            : {
+            : 'kind' in event.scope
+              ? { scope: Object.freeze({ kind: event.scope.kind }) }
+              : {
                   scope: Object.freeze({
                       customerId: event.scope.customerId,
                       ...(event.scope.tenantId === undefined ? {} : { tenantId: event.scope.tenantId }),
                   }),
-              }),
+                }),
         ...(event.correlationId === undefined ? {} : { correlationId: event.correlationId }),
         ...(event.coordinationId === undefined ? {} : { coordinationId: event.coordinationId }),
     });
+
+const isValidAuditScope = (scope: AuditEvent['scope']): boolean => {
+    if (scope === undefined) {
+        return true;
+    }
+
+    if ('kind' in scope) {
+        return scope.kind === 'platform' && Object.keys(scope).length === 1;
+    }
+
+    return (
+        typeof scope.customerId === 'string' &&
+        scope.customerId.length > 0 &&
+        (scope.tenantId === undefined || (typeof scope.tenantId === 'string' && scope.tenantId.length > 0)) &&
+        Object.keys(scope).every(key => key === 'customerId' || key === 'tenantId')
+    );
+};

@@ -50,17 +50,6 @@ services:
     networks:
       - iam-dev
 
-  rauthy:
-    image: ghcr.io/sebadob/rauthy:0.38.0
-    environment:
-      LOCAL_TEST: "true"
-    ports:
-      - "127.0.0.1:${RAUTHY_HTTPS_PORT:-8444}:8443"
-    volumes:
-      - rauthy-data:/app/data
-    networks:
-      - iam-dev
-
 networks:
   iam-dev:
     driver: bridge
@@ -68,6 +57,5 @@ networks:
 volumes:
   iam-data:
   nats-data:
-  rauthy-data:
   caddy-data:
   caddy-config:

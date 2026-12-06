@@ -19,53 +19,60 @@ import {
     type AuthenticationProofV1,
 } from '../../../application/authentication/AuthenticationProof';
 
-export const LOGTO_WEBAUTHN_MFA_ACR = 'urn:logto:acr:mfa';
-export const LOGTO_WEBAUTHN_AMR_VALUES = Object.freeze(['mfa', 'pop', 'user'] as const);
-export const LOGTO_AUTH_TIME_PRECISION_MS = 1_000;
+/**
+ * Private AMR value configured on Keycloak's required WebAuthn Passwordless execution.
+ * Its mapping to UV=true is valid only with the separately qualified realm policy.
+ */
+export const KEYCLOAK_WEBAUTHN_UV_AMR = 'urn:ffs2:iam:amr:webauthn-uv';
+export const KEYCLOAK_AUTH_TIME_PRECISION_MS = 1_000;
 
 const MAX_ID_TOKEN_LENGTH = 32_768;
 const MAX_ID_TOKEN_AGE_SECONDS = 60 * 60;
 
-const LogtoIdTokenClaimsSchema = z.object({
+const KeycloakIdTokenClaimsSchema = z.object({
     iss: z.string().url(),
-    sub: z.string().min(1),
+    sub: z.string().min(1).max(512),
     aud: z.union([z.string().min(1), z.array(z.string().min(1)).min(1)]),
     azp: z.string().min(1).optional(),
     exp: z.number().int().positive().safe(),
     iat: z.number().int().positive().safe(),
     nonce: z.string().min(1),
     auth_time: z.number().int().positive().safe(),
-    acr: z.string().optional(),
     amr: z.array(z.string().min(1)).optional(),
 });
 
-type LogtoIdTokenClaims = z.infer<typeof LogtoIdTokenClaimsSchema>;
+type KeycloakIdTokenClaims = z.infer<typeof KeycloakIdTokenClaimsSchema>;
 
-export interface LogtoAuthenticationEvidenceConfiguration {
-    /** Exact trusted issuer from the approved Logto OIDC discovery document. */
+export interface KeycloakAuthenticationEvidenceConfiguration {
+    /** Exact trusted issuer from the approved Keycloak OIDC discovery document. */
     readonly issuer: string;
     readonly clientId: string;
     /** Trusted JWKS URI from discovery; it must share the configured issuer origin. */
     readonly jwksUri: string;
+    /** Explicitly enabled only for an isolated loopback development provider. */
+    readonly allowInsecureLocalhost?: boolean;
 }
 
-export class LogtoAuthenticationEvidenceError extends Error {
+export class KeycloakAuthenticationEvidenceError extends Error {
     constructor() {
-        super('The Logto ID token did not provide valid, qualifying authentication evidence.');
-        this.name = 'LogtoAuthenticationEvidenceError';
+        super('The Keycloak ID token did not provide valid, qualifying authentication evidence.');
+        this.name = 'KeycloakAuthenticationEvidenceError';
     }
 }
 
 /**
- * Verifies a Logto ID token and maps only Logto's documented UV WebAuthn profile
- * into the IAM-owned v1 proof payload. This adapter does not perform authorization,
- * persist sessions, create an application JWT, or expose an HTTP endpoint.
+ * Verifies a Keycloak ID token and maps the configured Keycloak WebAuthn AMR marker
+ * into the IAM-owned v1 proof payload. The marker alone does not establish UV: the
+ * Keycloak realm must enforce a required passwordless WebAuthn execution with UV
+ * required, and this mapping remains release-gated until positive/negative flows pass.
+ * This adapter does not authorize, persist sessions, create an application JWT, or
+ * expose an HTTP endpoint.
  */
-export class LogtoAuthenticationEvidenceAdapter implements AuthenticationEvidencePort {
+export class KeycloakAuthenticationEvidenceAdapter implements AuthenticationEvidencePort {
     private readonly keyResolver: JWTVerifyGetKey;
 
     constructor(
-        private readonly configuration: LogtoAuthenticationEvidenceConfiguration,
+        private readonly configuration: KeycloakAuthenticationEvidenceConfiguration,
         keyResolver?: JWTVerifyGetKey
     ) {
         assertTrustedProviderConfiguration(configuration);
@@ -80,58 +87,57 @@ export class LogtoAuthenticationEvidenceAdapter implements AuthenticationEvidenc
             idToken.length > MAX_ID_TOKEN_LENGTH ||
             expectedNonce.length === 0
         ) {
-            throw new LogtoAuthenticationEvidenceError();
+            throw new KeycloakAuthenticationEvidenceError();
         }
 
         try {
             const { payload, protectedHeader } = await jwtVerify(idToken, this.keyResolver, {
                 issuer: this.configuration.issuer,
                 audience: this.configuration.clientId,
-                algorithms: ['ES384'],
+                algorithms: ['RS256'],
                 requiredClaims: ['iss', 'sub', 'aud', 'exp', 'iat', 'nonce', 'auth_time'],
                 maxTokenAge: MAX_ID_TOKEN_AGE_SECONDS,
                 clockTolerance: 0,
             });
 
-            if (protectedHeader.alg !== 'ES384') {
-                throw new LogtoAuthenticationEvidenceError();
+            if (protectedHeader.alg !== 'RS256') {
+                throw new KeycloakAuthenticationEvidenceError();
             }
 
-            const parsedClaims = LogtoIdTokenClaimsSchema.safeParse(payload);
+            const parsedClaims = KeycloakIdTokenClaimsSchema.safeParse(payload);
 
             if (!parsedClaims.success || parsedClaims.data.nonce !== expectedNonce) {
-                throw new LogtoAuthenticationEvidenceError();
+                throw new KeycloakAuthenticationEvidenceError();
             }
 
             assertAuthorizedParty(parsedClaims.data, this.configuration.clientId);
             return mapQualifyingClaims(parsedClaims.data);
         } catch {
             // Do not leak tokens, provider responses, key material, or raw JOSE errors.
-            throw new LogtoAuthenticationEvidenceError();
+            throw new KeycloakAuthenticationEvidenceError();
         }
     }
 }
 
-const mapQualifyingClaims = (claims: LogtoIdTokenClaims): VerifiedAuthenticationEvidence => {
+const mapQualifyingClaims = (claims: KeycloakIdTokenClaims): VerifiedAuthenticationEvidence => {
     if (
-        claims.acr !== LOGTO_WEBAUTHN_MFA_ACR ||
         !Array.isArray(claims.amr) ||
         claims.auth_time > claims.iat ||
         claims.exp <= claims.iat
     ) {
-        throw new LogtoAuthenticationEvidenceError();
+        throw new KeycloakAuthenticationEvidenceError();
     }
 
     const amr = new Set(claims.amr);
 
-    if (!LOGTO_WEBAUTHN_AMR_VALUES.every((value) => amr.has(value))) {
-        throw new LogtoAuthenticationEvidenceError();
+    if (!amr.has(KEYCLOAK_WEBAUTHN_UV_AMR)) {
+        throw new KeycloakAuthenticationEvidenceError();
     }
 
-    const authenticatedAtMs = claims.auth_time * LOGTO_AUTH_TIME_PRECISION_MS;
+    const authenticatedAtMs = claims.auth_time * KEYCLOAK_AUTH_TIME_PRECISION_MS;
 
     if (!Number.isSafeInteger(authenticatedAtMs)) {
-        throw new LogtoAuthenticationEvidenceError();
+        throw new KeycloakAuthenticationEvidenceError();
     }
 
     const proof: AuthenticationProofV1 = AuthenticationProofV1Schema.parse({
@@ -145,23 +151,23 @@ const mapQualifyingClaims = (claims: LogtoIdTokenClaims): VerifiedAuthentication
         issuer: claims.iss,
         subject: claims.sub,
         proof: Object.freeze(proof),
-        timestampPrecisionMs: LOGTO_AUTH_TIME_PRECISION_MS,
+        timestampPrecisionMs: KEYCLOAK_AUTH_TIME_PRECISION_MS,
     });
 };
 
-const assertAuthorizedParty = (claims: LogtoIdTokenClaims, clientId: string): void => {
+const assertAuthorizedParty = (claims: KeycloakIdTokenClaims, clientId: string): void => {
     if (claims.azp !== undefined && claims.azp !== clientId) {
-        throw new LogtoAuthenticationEvidenceError();
+        throw new KeycloakAuthenticationEvidenceError();
     }
 
     if (Array.isArray(claims.aud) && claims.aud.length > 1 && claims.azp !== clientId) {
-        throw new LogtoAuthenticationEvidenceError();
+        throw new KeycloakAuthenticationEvidenceError();
     }
 };
 
-const assertTrustedProviderConfiguration = (configuration: LogtoAuthenticationEvidenceConfiguration): void => {
+const assertTrustedProviderConfiguration = (configuration: KeycloakAuthenticationEvidenceConfiguration): void => {
     if (configuration.clientId.trim().length === 0 || configuration.clientId !== configuration.clientId.trim()) {
-        throw new Error('LOGTO_CLIENT_ID must be non-empty and contain no surrounding whitespace.');
+        throw new Error('KEYCLOAK_CLIENT_ID must be non-empty and contain no surrounding whitespace.');
     }
 
     let issuer: URL;
@@ -171,12 +177,12 @@ const assertTrustedProviderConfiguration = (configuration: LogtoAuthenticationEv
         issuer = new URL(configuration.issuer);
         jwksUri = new URL(configuration.jwksUri);
     } catch {
-        throw new Error('Logto issuer and JWKS URI must be absolute HTTPS URLs.');
+        throw new Error('Keycloak issuer and JWKS URI must be absolute HTTPS URLs.');
     }
 
     if (
-        issuer.protocol !== 'https:' ||
-        jwksUri.protocol !== 'https:' ||
+        !isAllowedProviderUrl(issuer, configuration.allowInsecureLocalhost === true) ||
+        !isAllowedProviderUrl(jwksUri, configuration.allowInsecureLocalhost === true) ||
         issuer.username.length > 0 ||
         issuer.password.length > 0 ||
         issuer.search.length > 0 ||
@@ -188,6 +194,20 @@ const assertTrustedProviderConfiguration = (configuration: LogtoAuthenticationEv
         issuer.origin !== jwksUri.origin ||
         configuration.issuer !== issuer.toString().replace(/\/$/, '')
     ) {
-        throw new Error('Logto issuer and JWKS URI must be trusted, canonical HTTPS URLs on the same origin.');
+        throw new Error('Keycloak issuer and JWKS URI must be trusted, canonical secure URLs on the same origin.');
     }
+};
+
+const isAllowedProviderUrl = (url: URL, allowInsecureLocalhost: boolean): boolean => {
+    if (url.protocol === 'https:') {
+        return true;
+    }
+
+    const hostname = url.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+
+    return (
+        allowInsecureLocalhost &&
+        url.protocol === 'http:' &&
+        (hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1')
+    );
 };

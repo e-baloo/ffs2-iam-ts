@@ -322,7 +322,7 @@ const createSession = (
         refreshLifetimeMs: 20_000,
         absoluteExpiresAtMs: 10_000,
         verifiedAuthenticationEvidence: {
-            issuer: 'https://logto.example.test/oidc',
+            issuer: 'https://keycloak.example.test/oidc',
             subject: 'subject-user-refresh-1',
             proof: {
                 version: 1,
@@ -356,7 +356,7 @@ const withSeededRuntime = (
             INSERT INTO users (user_id, status, created_at_ms, updated_at_ms)
             VALUES ('user-refresh-1', 'active', 1, 1);
             INSERT INTO external_identities (issuer, subject, user_id, created_at_ms)
-            VALUES ('https://logto.example.test/oidc', 'subject-user-refresh-1', 'user-refresh-1', 1);
+            VALUES ('https://keycloak.example.test/oidc', 'subject-user-refresh-1', 'user-refresh-1', 1);
             INSERT INTO customer_refs (customer_id, label, status, source_revision, updated_at_ms)
             VALUES ('1000000001', 'Customer Alpha', 'active', 1, 1);
             INSERT INTO customer_memberships (user_id, customer_id, status, created_at_ms, updated_at_ms)

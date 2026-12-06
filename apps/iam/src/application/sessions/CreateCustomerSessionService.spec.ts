@@ -32,7 +32,7 @@ import { SqliteUnitOfWorkAdapter } from '../../adapters/outbound/sqlite/SqliteUn
 import { CreateCustomerSessionService } from './CreateCustomerSessionService';
 
 const verifiedEvidence = {
-    issuer: 'https://logto.example.test/oidc',
+    issuer: 'https://keycloak.example.test/oidc',
     subject: 'subject-user-active',
     proof: {
         version: 1 as const,
@@ -311,7 +311,7 @@ const withSeededRuntime = (
             INSERT INTO users (user_id, status, created_at_ms, updated_at_ms)
             VALUES ('user-active', 'active', 1, 1);
             INSERT INTO external_identities (issuer, subject, user_id, created_at_ms)
-            VALUES ('https://logto.example.test/oidc', 'subject-user-active', 'user-active', 1);
+            VALUES ('https://keycloak.example.test/oidc', 'subject-user-active', 'user-active', 1);
             INSERT INTO customer_refs (customer_id, label, status, source_revision, updated_at_ms)
             VALUES ('1000000001', 'Customer Alpha', 'active', 1, 1);
         `);

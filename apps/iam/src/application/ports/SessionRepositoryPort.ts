@@ -15,7 +15,7 @@ import type { AuthenticationProofV1 } from '../authentication/AuthenticationProo
 
 export interface CustomerSessionAuthenticationEvidence {
     readonly proof: AuthenticationProofV1;
-    /** Provider timestamp source resolution; Logto `auth_time` is one second. */
+    /** Provider timestamp source resolution; Keycloak `auth_time` is one second. */
     readonly timestampPrecisionMs: number;
 }
 

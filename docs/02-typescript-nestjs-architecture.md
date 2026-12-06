@@ -180,12 +180,12 @@ The root `mise.toml` provides Node.js `26` and pnpm `12` pins. The workspace loc
 | SQLite / PostgreSQL | Explicit SQL and mappings, versioned engine-specific migrations, no ORM or automatic schema synchronization |
 | In-process cache | Bounded memory cache with explicit TTL, capacity, and version fencing; the current standalone primitive uses native `Map`, while production integration and any external-library choice follow qualification |
 | NATS JetStream | Deferred: add a maintained Node.js client, durable acknowledgements, and bounded relay workers after the audit-event schema and subject ACL contract are frozen. The current local fake only logs and never marks events durably published. |
-| OIDC | Maintained OIDC/JOSE libraries; Logto is the selected human provider. The initial Logto evidence adapter uses `jose`, an explicit ES384 allowlist, trusted issuer/client/JWKS configuration, nonce and claim validation; the full Authorization Code + PKCE/state flow and key-rotation qualification remain outstanding. |
+| OIDC/OAuth | Maintained OIDC/JOSE libraries; Keycloak is selected for human OIDC and machine `client_credentials`. The initial Keycloak verifier uses `jose`, a pinned RS256 allowlist, trusted issuer/client/JWKS configuration, nonce and claims; only a bootstrap callback is wired. The ordinary login/session flow, machine flow and provider qualification remain outstanding. |
 | Application JWT | Maintained JOSE library with an explicit algorithm allowlist, strict validation, and key rotation |
 | Future storage | PostgreSQL, Redis/Valkey, and SurrealDB only after the same invariant/transaction conformance proof; no placeholder adapters advertised as supported |
 | Test helpers | Nest testing utilities, deterministic clock/randomness, HTTP/provider fakes, and container-backed dependencies where required |
 
-Logto is the selected target human provider for V1 under [ADR-047](09-decisions-open-questions.md#accepted-architecture-decisions) and its proof mapping is specified in [the adoption record](18-logto-provider-adoption.md). The repository still has no OIDC route/session flow; the Logto evidence adapter is not yet bound in NestJS. Preserve multiple approved connection records per customer. Entra/Google adapters and real sandbox qualification remain future work and are not V1 release gates.
+Keycloak is the selected human and machine authority under [ADR-048](09-decisions-open-questions.md#accepted-architecture-decisions); see [the adoption record](19-keycloak-provider-adoption.md). The isolated POC has no application realm/client and no provider flow has been qualified. IAM has a bootstrap-only OIDC callback, not an ordinary login/session flow or machine-token integration. Its custom AMR marker maps to UV only after a required WebAuthn Passwordless realm flow and mapper are positively and negatively qualified. Preserve multiple approved connection records per customer. Entra/Google adapters and real sandbox qualification remain future work and are not V1 release gates.
 
 No ORM is approved. Keep queries and persistence mappings in outbound adapters; migrations, not domain entities, define the database schema. See [schema creation and versioned migrations](04-storage-consistency.md#schema-creation-and-versioned-migrations).
 
@@ -200,7 +200,7 @@ Use cohesive application ports instead of one oversized repository abstraction, 
 - Organization projection persistence and Customer/Tenant directory/snapshot source, with an integrated fake in V1.
 - Transaction/unit-of-work boundary shared by business state, required audit, and outbox writes.
 - Session/authorization cache.
-- OIDC authentication/token validation, Logto human-account status synchronization, and verified notifications only if Logto actually supports them. The current Logto evidence adapter is a standalone code slice, not a login integration.
+- OIDC authentication/token validation, Keycloak human-account status synchronization, and verified notifications only if Keycloak actually supports them. The current Keycloak callback is bootstrap-only, not an ordinary login/session integration.
 - Customer-scoped configuration lookup.
 - Application-token signing, clock, and secure randomness.
 - Message publication.
@@ -255,9 +255,9 @@ The separate less-than-`PT5M` qualifying-proof check applies only to the approve
 
 ### Provisioning and first-operator tools
 
-The semi-automatic provisioning tool is a controlled Node.js/TypeScript API client, not another identity server or a production UI. An operator creates the account in Logto; the tool reads authoritative identity and calls existing scoped IAM management APIs. Prove the provider directory-ID-to-OIDC-sub mapping. Use distinct least-privilege credentials, safe output, bounded batches, and a frozen idempotency/partial-failure policy. The tool never handles passwords or factors.
+The semi-automatic provisioning tool is a controlled Node.js/TypeScript API client, not another identity server or a production UI. An operator creates the account in Keycloak; the tool reads authoritative identity and calls existing scoped IAM management APIs. Prove the provider directory-ID-to-OIDC-sub mapping. Use distinct least-privilege credentials, safe output, bounded batches, and a frozen idempotency/partial-failure policy. The tool never handles passwords or factors.
 
-The first operator is initialized by a separate local command, not a public API or startup configuration grant. It persists the verified identity/operator binding, durable one-time completion marker, and required audit/outbox atomically. Concurrent retry is safe; completion does not reopen after revocation. No shared bootstrap secret or existing-operator prerequisite is introduced.
+The first operator is initialized by the dedicated local Keycloak start/callback flow, not public registration or startup configuration grant. It requires the complete runtime configuration and exact approved subject; the current callback is not live-qualified. It persists the verified identity/operator binding, durable one-time completion marker, and required audit/outbox atomically. Completion does not reopen after revocation. No shared bootstrap secret or existing-operator prerequisite is introduced.
 
 ## Transaction design: mandatory early spike
 
@@ -285,7 +285,7 @@ The root NestJS module selects exactly one authoritative IAM storage adapter and
 
 Validate configuration at startup, including URLs, credentials, TLS, trusted issuers/audiences, signing keys, SQLite location/durability, cache capacity, NATS streams/subjects, Organization source mode, and degraded-audit policy. Production must not accept test identities or demo-provider bypasses. Global audit retention uses the one common `bc-audit` lookup for all event scopes; global NATS retention remains `P7D`.
 
-During Logto outage, existing valid reliably verifiable local sessions and normal durable refresh remain usable within current RBAC, epochs, and deadlines. New login/reauthentication and stale-proof sensitive operations do not. Bounded authoritative human-account status reads target nominal five-minute blocking while healthy; add notifications only after Logto support and authenticity are qualified. Network I/O stays outside local transactions. Confirmed disabled identities stay blocked through later outage.
+During Keycloak outage, existing valid reliably verifiable local sessions and normal durable refresh remain usable within current RBAC, epochs, and deadlines. New login/reauthentication and stale-proof sensitive operations do not. Bounded authoritative human-account status reads target nominal five-minute blocking while healthy; add notifications only after Keycloak support and authenticity are qualified. Network I/O stays outside local transactions. Confirmed disabled identities stay blocked through later outage.
 
 Use bounded admission, worker concurrency, request sizes, provider timeouts, tenant batches, and queues. Under overload, reject quickly with a temporary technical failure before authorization evaluation; never fabricate a decision or silently drop required healthy audit. Supervise workers and implement graceful shutdown so accepted transactions finish or roll back predictably.
 

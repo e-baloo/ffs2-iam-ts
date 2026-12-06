@@ -14,6 +14,9 @@ import type { UuidV7 } from '../../types/UuidV7';
 
 export type AuditActorKind = 'user' | 'platform-operator' | 'machine-principal' | 'system';
 export type AuditOrigin = 'http' | 'grpc' | 'local-bootstrap' | 'organization-consumer' | 'internal';
+export type AuditScope =
+    | Readonly<{ kind: 'platform' }>
+    | Readonly<{ customerId: string; tenantId?: string }>;
 
 /** Fixed-shape audit data; intentionally has no arbitrary metadata or credential field. */
 export interface AuditEvent {
@@ -25,7 +28,7 @@ export interface AuditEvent {
     readonly origin: string;
     readonly actor?: Readonly<{ kind: AuditActorKind; id: string }>;
     readonly subject?: Readonly<{ type: string; id: string }>;
-    readonly scope?: Readonly<{ customerId: string; tenantId?: string }>;
+    readonly scope?: AuditScope;
     readonly correlationId?: string;
     readonly coordinationId?: UuidV7;
 }
