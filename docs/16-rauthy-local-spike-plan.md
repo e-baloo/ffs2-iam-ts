@@ -1,6 +1,6 @@
 # Rauthy local passkey qualification spike plan
 
-**Status: proposal only — no Rauthy configuration, account, passkey, volume, or test data was changed for this plan. Do not run the spike before explicit approval.**
+**Status: isolated spike completed on 2026-12-06 — NOT QUALIFIED.** The isolated service and volume remain available for review. The existing Compose configuration and volumes were not changed.
 
 ## Purpose and current boundary
 
@@ -51,4 +51,26 @@ Stop and report **not qualified** if a claim is missing, ambiguous, account-deri
 
 ## Result record
 
-After the approved run, report the exact tested image digest/version, isolated Compose project and port, synthetic policy/client settings, test cases completed/skipped, sanitized claim observations, limitations, and a pass/fail/not-qualified conclusion against each criterion. Keep secrets and raw tokens out of the report. The external passkey qualification gate remains open until the evidence is independently reviewed and accepted.
+### Environment and configuration
+
+- Tested image: `ghcr.io/sebadob/rauthy:0.38.0`, local image digest `sha256:decf4815b13a253221000ad640e80ed2ccdecae6168e1a4a33666f37d0b9f2e5`. This is a tested research candidate, not an approved production pin.
+- Isolated Compose project: `ffs2-rauthy-spike-20261206`; Rauthy only; loopback port `127.0.0.1:18444`; retained named volume `ffs2-rauthy-spike-20261206_rauthy-data`.
+- `LOCAL_TEST=true`; isolated override advertises `PUB_URL=localhost:18444`, `RP_ID=localhost`, `RP_ORIGIN=https://localhost:18444`. The existing Compose file, its service, and its volumes were not modified or restarted for this spike.
+- Synthetic client `ffs2-spike-client`: public (`Confidential=false`), `authorization_code` enabled, PKCE S256 enabled and plain disabled, exact callback `http://localhost:18989/callback`, no client secret, no allowed origins or post-logout redirect URIs. Client `Force MFA` was false; the password, device-code, client-credentials, refresh-token and token-exchange grants were disabled. The request used `openid profile email`, `prompt=login`, `max_age=0`, fresh state/nonce and PKCE S256.
+- One synthetic verified account was used. A Resident Key passkey was explicitly selected; the virtual authenticator was CTAP2/internal with resident-key support and user verification set true. No real person, SMTP, or production credential was used. The private local configuration/credential file is outside the repository and mode `0600`; it contains no authorization code, token, cookie, PKCE verifier, state, nonce, or virtual private key.
+
+### Sanitized observations and outcomes
+
+| Case | Outcome | Observation |
+| --- | --- | --- |
+| Fresh passkey ceremony | **OIDC protocol pass; proof qualification fail** | A virtual WebAuthn assertion was observed and its signature counter advanced from 1 to 2. Authorization Code + PKCE S256 completed. The ID-token signature verified with the discovered JWKS using `EdDSA`; issuer, audience, authorized party, state, nonce, `iat` and `exp` checks passed. Sanitized signed claims: `iss=https://localhost:18444/auth/v1/`, `aud=[ffs2-spike-client]`, `azp=ffs2-spike-client`, `amr=[mfa]`, `acr` absent, `auth_time=2026-12-06T10:33:56Z`, `iat=2026-12-06T10:33:56Z`; calculated `auth_time` age was 0 seconds at validation. The subject was present but its value was not recorded. The virtual authenticator was configured for UV, but the ID token contained no signed UV-specific evidence. Generic `amr=mfa` does not identify the factor used, and `auth_time==iat` does not bind time to the ceremony; prior source review identifies account-derived `amr` and mutable last-login `auth_time` semantics.
+| Weaker-factor negative control | **Rejected before password entry; no token** | The provider displayed “Expecting Passkey Authentication” after account selection, offered no password field, and returned no OIDC callback. No weaker-factor ID token was obtained, so this is not a token-claim comparison. Client `Force MFA` was false; this observation is limited to this account and tested configuration.
+| Missing or ambiguous UV | **Not tested** | The signed token already lacked UV evidence, meeting the stop condition; no claim was made that account enrollment or the virtual-authenticator setting proves provider-attested UV.
+| Remembered-device / existing SSO | **Not tested** | The run stopped after the signed factor/UV/ceremony evidence failed the required criteria. No remembered-device behavior is qualified.
+| Freshness boundary | **Not qualified** | `auth_time` matched `iat` and was recent at validation, but no evidence ties it to the actual ceremony or establishes strict `< PT5M` behavior, timestamp precision, or clock handling.
+
+### Conclusion
+
+**NOT QUALIFIED for the V1 passkey proof profile.** The OIDC code flow, PKCE, signature, issuer, audience, state and nonce were validated, but the signed claims do not prove the actual factor, UV, or an immutable ceremony-bound authentication time. A successful passkey assertion/redirect and a recent `auth_time` are not substitutes. The external proof gate remains open; IAM authentication is not unblocked.
+
+No Rauthy source, tracked Compose configuration, release pin, fork, IAM route, or authentication implementation was changed. The outcome satisfies the prerequisite for preparing a separate, narrowly scoped signed ceremony-proof correction proposal with tests and maintenance ownership; it does not authorize implementation or deployment. Preserve the isolated volume and synthetic data until review. Never copy secrets or raw tokens into this report.
