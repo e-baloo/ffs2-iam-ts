@@ -234,4 +234,95 @@ describe('scoped RBAC decision', () => {
 
         expect(combinations).toBe(24_192);
     });
+
+    it('preserves explicit-Deny precedence under seeded role permutations and unrelated grants', () => {
+        const scopes = [
+            { kind: 'platform' },
+            { kind: 'customer', customerId: customerAlpha },
+            { kind: 'customer', customerId: customerBeta },
+            { kind: 'tenant', tenantKey: createTenantKey(customerAlpha, tenantParis) },
+            { kind: 'tenant', tenantKey: createTenantKey(customerAlpha, tenantLyon) },
+            { kind: 'tenant', tenantKey: createTenantKey(customerBeta, tenantParis) },
+        ] as const;
+        let seed = 0x5eed_2026;
+        const random = () => {
+            seed = (Math.imul(seed, 1_664_525) + 1_013_904_223) >>> 0;
+            return seed / 0x1_0000_0000;
+        };
+        const pick = <T>(values: readonly T[]): T => {
+            const value = values[Math.floor(random() * values.length)];
+
+            if (value === undefined) {
+                throw new Error('Cannot pick a value from an empty collection.');
+            }
+
+            return value;
+        };
+        const shuffle = <T>(values: readonly T[]): T[] => {
+            const result = [...values];
+
+            for (let index = result.length - 1; index > 0; index -= 1) {
+                const otherIndex = Math.floor(random() * (index + 1));
+                [result[index], result[otherIndex]] = [result[otherIndex]!, result[index]!];
+            }
+
+            return result;
+        };
+
+        for (let sample = 0; sample < 512; sample += 1) {
+            const requestedScope = pick(scopes);
+            const matchingRoleCount = 1 + Math.floor(random() * 12);
+            const roleFlags = Array.from({ length: matchingRoleCount }, () => ({
+                grants: random() < 0.5,
+                denies: random() < 0.25,
+            }));
+            const matchingRoles = roleFlags.map((flags, index) => ({
+                id: `matching-${sample}-${index}`,
+                scope: requestedScope,
+                permissionIds: flags.grants ? [permissionId] : [],
+                deniedPermissionIds: flags.denies ? [permissionId] : [],
+            }));
+            const matchingAssignments = matchingRoles.map(role => ({
+                principalId: 'principal-a',
+                roleId: role.id,
+                scope: requestedScope,
+            }));
+            const unrelatedScope = scopes.find(scope => !sameAuthorizationScope(scope, requestedScope))!;
+            const irrelevantRole = {
+                id: `irrelevant-${sample}`,
+                scope: unrelatedScope,
+                permissionIds: [permissionId],
+                deniedPermissionIds: [permissionId],
+            };
+            const roles = [...matchingRoles, irrelevantRole];
+            const assignments = [
+                ...matchingAssignments,
+                { principalId: 'principal-b', roleId: irrelevantRole.id, scope: requestedScope },
+                { principalId: 'principal-a', roleId: irrelevantRole.id, scope: unrelatedScope },
+            ];
+            const expected: ScopedRbacDecision = roleFlags.some(flags => flags.denies)
+                ? { allowed: false, reason: 'explicit-deny' }
+                : roleFlags.some(flags => flags.grants)
+                  ? { allowed: true }
+                  : { allowed: false, reason: 'permission-not-in-role' };
+            const evaluation: ScopedRbacEvaluation<string, string, string> = {
+                principalId: 'principal-a',
+                permissionId,
+                scope: requestedScope,
+                permissions: [{ id: permissionId, allowedScopes: [requestedScope.kind] }],
+                roles,
+                assignments,
+            };
+
+            expect(evaluateScopedRolePermission(evaluation), `seeded sample ${sample}`).toEqual(expected);
+            expect(
+                evaluateScopedRolePermission({
+                    ...evaluation,
+                    roles: shuffle(roles),
+                    assignments: shuffle(assignments),
+                }),
+                `permuted seeded sample ${sample}`
+            ).toEqual(expected);
+        }
+    });
 });
