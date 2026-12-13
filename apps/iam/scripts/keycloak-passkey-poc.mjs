@@ -79,6 +79,12 @@ async function run() {
             throw new Error('Authorization was not completed');
         }
 
+        if (options.exchangeDelaySeconds > 0) {
+            failureStage = 'authorization-code-delay';
+            console.info(`Holding the authorization code in memory; waiting ${options.exchangeDelaySeconds} seconds before code exchange.`);
+            await new Promise((resolve) => setTimeout(resolve, options.exchangeDelaySeconds * 1_000));
+        }
+
         failureStage = 'authorization-code-exchange';
         const tokens = await exchangeCode(tokenEndpoint, callback.code, codeVerifier);
         const keySet = createRemoteJWKSet(new URL(jwksUri), { timeoutDuration: 5_000 });
@@ -386,10 +392,10 @@ function validateProviderEndpoint(value, issuerUrl) {
 }
 
 function parseOptions(args) {
-    const parsed = { timeoutSeconds: 180, refreshAfterSeconds: undefined };
+    const parsed = { timeoutSeconds: 180, refreshAfterSeconds: undefined, exchangeDelaySeconds: 0 };
 
     for (const arg of args) {
-        const match = /^--(timeout-seconds|refresh-after-seconds)=(\d+)$/.exec(arg);
+        const match = /^--(timeout-seconds|refresh-after-seconds|exchange-delay-seconds)=(\d+)$/.exec(arg);
 
         if (!match) {
             throw new Error('Invalid command-line option');
@@ -405,6 +411,8 @@ function parseOptions(args) {
             parsed.timeoutSeconds = value;
         } else if (match[1] === 'refresh-after-seconds' && value >= 0 && value <= 1_800) {
             parsed.refreshAfterSeconds = value;
+        } else if (match[1] === 'exchange-delay-seconds' && value >= 0 && value <= 30) {
+            parsed.exchangeDelaySeconds = value;
         } else {
             throw new Error('Invalid command-line option range');
         }
