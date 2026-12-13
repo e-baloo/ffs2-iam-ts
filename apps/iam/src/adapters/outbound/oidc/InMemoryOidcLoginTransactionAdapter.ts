@@ -17,7 +17,7 @@ import type {
     OidcLoginTransactionPort,
     OidcLoginTransactionStartInput,
 } from '../../../application/ports/OidcLoginTransactionPort';
-import { OIDC_LOGIN_TRANSACTION_TTL_MS } from '../../../application/authentication/StartLogtoAuthorizationService';
+import { OIDC_LOGIN_TRANSACTION_TTL_MS } from '../../../application/authentication/StartKeycloakAuthorizationService';
 
 const OIDC_RANDOM_VALUE_BYTES = 32;
 const OPAQUE_VALUE_PATTERN = /^[A-Za-z0-9_-]{43}$/;

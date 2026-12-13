@@ -15,15 +15,15 @@ import { Test } from '@nestjs/testing';
 import { FastifyAdapter } from '@nestjs/platform-fastify';
 import { describe, expect, it, vi } from 'vitest';
 import {
-    LogtoAuthorizationCallbackError,
-    type CompleteLogtoAuthorizationCallbackCommand,
-} from '../../../application/authentication/CompleteLogtoAuthorizationCallbackService';
+    KeycloakAuthorizationCallbackError,
+    type CompleteKeycloakAuthorizationCallbackCommand,
+} from '../../../application/authentication/CompleteKeycloakAuthorizationCallbackService';
 import {
-    LogtoBootstrapFlowUnavailableError,
-    type LogtoBootstrapFlowPort,
-} from '../../../application/authentication/LogtoBootstrapFlowPort';
+    KeycloakBootstrapFlowUnavailableError,
+    type KeycloakBootstrapFlowPort,
+} from '../../../application/authentication/KeycloakBootstrapFlowPort';
 import { IAM_DI_TOKENS } from '../../../application/ports/di/tokens';
-import { LogtoBootstrapController } from './LogtoBootstrapController';
+import { KeycloakBootstrapController } from './KeycloakBootstrapController';
 
 const STATE = 'S'.repeat(43);
 const BROWSER_BINDING = 'B'.repeat(43);
@@ -32,7 +32,7 @@ const AUTHORIZATION_URL = new URL('http://localhost:19401/oidc/auth');
 AUTHORIZATION_URL.searchParams.set('state', STATE);
 AUTHORIZATION_URL.searchParams.set('client_id', 'synthetic-client');
 
-describe('LogtoBootstrapController', () => {
+describe('KeycloakBootstrapController', () => {
     it('sets a state-specific secure browser binding cookie and redirects without caching', async () => {
         const flow = createFlow();
         const app = await createApp(flow);
@@ -147,7 +147,7 @@ describe('LogtoBootstrapController', () => {
         }
     });
 
-    it('keeps both routes closed when Logto is not configured', async () => {
+    it('keeps both routes closed when Keycloak is not configured', async () => {
         const flow = createFlow({ unavailable: true });
         const app = await createApp(flow);
 
@@ -170,10 +170,10 @@ describe('LogtoBootstrapController', () => {
 });
 
 const createFlow = (options: { readonly unavailable?: boolean } = {}) => {
-    const flow: LogtoBootstrapFlowPort = {
+    const flow: KeycloakBootstrapFlowPort = {
         startAuthorization: () => {
             if (options.unavailable === true) {
-                throw new LogtoBootstrapFlowUnavailableError();
+                throw new KeycloakBootstrapFlowUnavailableError();
             }
 
             return {
@@ -182,13 +182,13 @@ const createFlow = (options: { readonly unavailable?: boolean } = {}) => {
                 expiresAtMs: Date.now() + 300_000,
             };
         },
-        completeCallback: vi.fn(async (command: CompleteLogtoAuthorizationCallbackCommand) => {
+        completeCallback: vi.fn(async (command: CompleteKeycloakAuthorizationCallbackCommand) => {
             if (options.unavailable === true) {
-                throw new LogtoBootstrapFlowUnavailableError();
+                throw new KeycloakBootstrapFlowUnavailableError();
             }
 
             if (command.browserBindingToken !== BROWSER_BINDING || command.providerError === true) {
-                throw new LogtoAuthorizationCallbackError();
+                throw new KeycloakAuthorizationCallbackError();
             }
         }),
     };
@@ -196,10 +196,10 @@ const createFlow = (options: { readonly unavailable?: boolean } = {}) => {
     return flow;
 };
 
-const createApp = async (flow: LogtoBootstrapFlowPort) => {
+const createApp = async (flow: KeycloakBootstrapFlowPort) => {
     const testingModule = await Test.createTestingModule({
-        controllers: [LogtoBootstrapController],
-        providers: [{ provide: IAM_DI_TOKENS.LOGTO_BOOTSTRAP_FLOW, useValue: flow }],
+        controllers: [KeycloakBootstrapController],
+        providers: [{ provide: IAM_DI_TOKENS.KEYCLOAK_BOOTSTRAP_FLOW, useValue: flow }],
     }).compile();
     const app = testingModule.createNestApplication(new FastifyAdapter());
     await app.init();

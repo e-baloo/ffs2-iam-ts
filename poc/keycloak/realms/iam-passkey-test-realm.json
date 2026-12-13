@@ -1,0 +1,103 @@
+{
+  "realm": "iam-passkey-test",
+  "displayName": "FFS2 IAM passkey qualification (local only)",
+  "enabled": true,
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "resetPasswordAllowed": false,
+  "rememberMe": false,
+  "loginWithEmailAllowed": false,
+  "duplicateEmailsAllowed": false,
+  "bruteForceProtected": true,
+  "webAuthnPolicyPasswordlessPasskeysEnabled": true,
+  "webAuthnPolicyPasswordlessRpEntityName": "FFS2 IAM local qualification",
+  "webAuthnPolicyPasswordlessRpId": "localhost",
+  "webAuthnPolicyPasswordlessRequireResidentKey": "Yes",
+  "webAuthnPolicyPasswordlessUserVerificationRequirement": "required",
+  "authenticationFlows": [
+    {
+      "id": "c1430c08-70b9-4eba-928f-c7be07b67a26",
+      "alias": "iam-passkey-required",
+      "description": "Local proof test: username followed by a required passwordless WebAuthn ceremony; no cookie, password, OTP, recovery, or broker fallback.",
+      "providerId": "basic-flow",
+      "topLevel": true,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "auth-username-form",
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 0,
+          "userSetupAllowed": false
+        },
+        {
+          "authenticator": "webauthn-authenticator-passwordless",
+          "authenticatorConfig": "iam-webauthn-proof-reference",
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 1,
+          "userSetupAllowed": false
+        }
+      ]
+    }
+  ],
+  "authenticatorConfig": [
+    {
+      "id": "1cb932c2-c518-4971-894c-616657074ead",
+      "alias": "iam-webauthn-proof-reference",
+      "config": {
+        "default.reference.value": "urn:ffs2:iam:amr:webauthn-uv",
+        "default.reference.maxAge": "300"
+      }
+    }
+  ],
+  "clients": [
+    {
+      "id": "4e6ad460-995a-42f3-aa75-71f295d29ab9",
+      "clientId": "ffs2-iam-passkey-test",
+      "name": "FFS2 IAM passkey proof test (public PKCE client)",
+      "enabled": true,
+      "clientAuthenticatorType": "client-secret",
+      "redirectUris": [
+        "http://127.0.0.1:19090/callback"
+      ],
+      "webOrigins": [],
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "publicClient": true,
+      "frontchannelLogout": true,
+      "protocol": "openid-connect",
+      "authenticationFlowBindingOverrides": {
+        "browser": "c1430c08-70b9-4eba-928f-c7be07b67a26"
+      },
+      "fullScopeAllowed": false,
+      "defaultClientScopes": [
+        "web-origins",
+        "acr",
+        "profile",
+        "email"
+      ],
+      "optionalClientScopes": [],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "oauth2.device.authorization.grant.enabled": "false",
+        "oidc.ciba.grant.enabled": "false"
+      },
+      "protocolMappers": [
+        {
+          "id": "78d38537-3380-431c-9315-767cd4bdcb7b",
+          "name": "IAM WebAuthn UV authentication reference",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-amr-mapper",
+          "consentRequired": false,
+          "config": {
+            "id.token.claim": "true",
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ]
+}

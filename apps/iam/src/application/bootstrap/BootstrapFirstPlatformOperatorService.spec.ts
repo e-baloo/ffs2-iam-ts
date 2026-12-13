@@ -27,7 +27,7 @@ import { BootstrapFirstPlatformOperatorService } from './BootstrapFirstPlatformO
 const NOW_SECONDS = 100_000;
 const NOW_MS = NOW_SECONDS * 1_000;
 const verifiedEvidence: VerifiedAuthenticationEvidence = Object.freeze({
-    issuer: 'https://logto.example.test/oidc',
+    issuer: 'https://keycloak.example.test/oidc',
     subject: 'verified-subject-for-bootstrap-test',
     proof: Object.freeze({
         version: 1,

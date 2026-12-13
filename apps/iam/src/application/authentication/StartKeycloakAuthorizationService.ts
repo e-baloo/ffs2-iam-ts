@@ -14,9 +14,8 @@ import type { ClockPort } from '../ports/ClockPort';
 import type { OidcLoginTransactionPort } from '../ports/OidcLoginTransactionPort';
 
 export const OIDC_LOGIN_TRANSACTION_TTL_MS = 5 * 60 * 1_000;
-export const LOGTO_WEBAUTHN_ACR_REQUEST = 'urn:logto:acr:mfa';
 
-export interface LogtoAuthorizationConfiguration {
+export interface KeycloakAuthorizationConfiguration {
     readonly connectionId: string;
     readonly issuer: string;
     readonly clientId: string;
@@ -26,7 +25,7 @@ export interface LogtoAuthorizationConfiguration {
     readonly allowInsecureLocalhost: boolean;
 }
 
-export interface StartedLogtoAuthorization {
+export interface StartedKeycloakAuthorization {
     readonly authorizationUrl: string;
     /** Set by the future HTTP boundary as Secure, HttpOnly, SameSite=Lax. */
     readonly browserBindingToken: string;
@@ -34,18 +33,18 @@ export interface StartedLogtoAuthorization {
 }
 
 /** Starts one server-bound Authorization Code + PKCE transaction; no endpoint or token exchange is exposed here. */
-export class StartLogtoAuthorizationService {
+export class StartKeycloakAuthorizationService {
     private readonly authorizationEndpoint: URL;
 
     constructor(
-        private readonly configuration: LogtoAuthorizationConfiguration,
+        private readonly configuration: KeycloakAuthorizationConfiguration,
         private readonly transactions: OidcLoginTransactionPort,
         private readonly clock: ClockPort
     ) {
         this.authorizationEndpoint = validateConfiguration(configuration);
     }
 
-    execute(): StartedLogtoAuthorization {
+    execute(): StartedKeycloakAuthorization {
         const nowMs = this.clock.now() * 1_000;
         const expiresAtMs = nowMs + OIDC_LOGIN_TRANSACTION_TTL_MS;
 
@@ -74,7 +73,6 @@ export class StartLogtoAuthorizationService {
         authorizationUrl.searchParams.set('nonce', begun.nonce);
         authorizationUrl.searchParams.set('code_challenge', begun.codeChallenge);
         authorizationUrl.searchParams.set('code_challenge_method', 'S256');
-        authorizationUrl.searchParams.set('acr_values', LOGTO_WEBAUTHN_ACR_REQUEST);
         authorizationUrl.searchParams.set('prompt', 'login');
         authorizationUrl.searchParams.set('max_age', '0');
 
@@ -86,7 +84,7 @@ export class StartLogtoAuthorizationService {
     }
 }
 
-const validateConfiguration = (configuration: LogtoAuthorizationConfiguration): URL => {
+const validateConfiguration = (configuration: KeycloakAuthorizationConfiguration): URL => {
     if (
         configuration.connectionId.length === 0 ||
         configuration.connectionId !== configuration.connectionId.trim() ||
@@ -95,7 +93,7 @@ const validateConfiguration = (configuration: LogtoAuthorizationConfiguration): 
         configuration.clientId !== configuration.clientId.trim() ||
         typeof configuration.allowInsecureLocalhost !== 'boolean'
     ) {
-        throw new TypeError('Logto authorization configuration is invalid.');
+        throw new TypeError('Keycloak authorization configuration is invalid.');
     }
 
     let issuer: URL;
@@ -107,7 +105,7 @@ const validateConfiguration = (configuration: LogtoAuthorizationConfiguration): 
         authorizationEndpoint = new URL(configuration.authorizationEndpoint);
         redirectUri = new URL(configuration.redirectUri);
     } catch {
-        throw new TypeError('Logto authorization URLs must be absolute and valid.');
+        throw new TypeError('Keycloak authorization URLs must be absolute and valid.');
     }
 
     if (
@@ -123,7 +121,7 @@ const validateConfiguration = (configuration: LogtoAuthorizationConfiguration): 
         configuration.authorizationEndpoint !== authorizationEndpoint.toString() ||
         configuration.redirectUri !== redirectUri.toString()
     ) {
-        throw new TypeError('Logto authorization configuration must use canonical trusted URLs.');
+        throw new TypeError('Keycloak authorization configuration must use canonical trusted URLs.');
     }
 
     return authorizationEndpoint;

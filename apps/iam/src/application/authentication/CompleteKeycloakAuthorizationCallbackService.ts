@@ -16,17 +16,17 @@ import type { ClockPort } from '../ports/ClockPort';
 import type { OidcAuthorizationCodeExchangePort } from '../ports/OidcAuthorizationCodeExchangePort';
 import type { OidcLoginTransactionPort } from '../ports/OidcLoginTransactionPort';
 
-export interface CompleteLogtoAuthorizationCallbackCommand {
+export interface CompleteKeycloakAuthorizationCallbackCommand {
     readonly state: string;
     readonly browserBindingToken: string;
-    /** Logto's authorization-response `iss` parameter, checked against the consumed transaction. */
+    /** Keycloak's authorization-response `iss` parameter, checked against the consumed transaction. */
     readonly authorizationResponseIssuer: string;
     readonly code?: string;
     /** Provider error is only a signal; its text is never reflected or logged. */
     readonly providerError?: true;
 }
 
-export interface CompleteLogtoAuthorizationCallbackConfiguration {
+export interface CompleteKeycloakAuthorizationCallbackConfiguration {
     readonly issuer: string;
     readonly clientId: string;
     readonly redirectUri: string;
@@ -34,17 +34,17 @@ export interface CompleteLogtoAuthorizationCallbackConfiguration {
     readonly expectedSubject: string;
 }
 
-export class LogtoAuthorizationCallbackError extends Error {
+export class KeycloakAuthorizationCallbackError extends Error {
     constructor() {
-        super('The Logto authorization callback could not be completed.');
-        this.name = 'LogtoAuthorizationCallbackError';
+        super('The Keycloak authorization callback could not be completed.');
+        this.name = 'KeycloakAuthorizationCallbackError';
     }
 }
 
 /** Consumes a browser-bound OIDC transaction, verifies provider evidence, then performs the one-time bootstrap. */
-export class CompleteLogtoAuthorizationCallbackService {
+export class CompleteKeycloakAuthorizationCallbackService {
     constructor(
-        private readonly configuration: CompleteLogtoAuthorizationCallbackConfiguration,
+        private readonly configuration: CompleteKeycloakAuthorizationCallbackConfiguration,
         private readonly transactions: OidcLoginTransactionPort,
         private readonly codeExchange: OidcAuthorizationCodeExchangePort,
         private readonly authenticationEvidence: AuthenticationEvidencePort,
@@ -52,11 +52,11 @@ export class CompleteLogtoAuthorizationCallbackService {
         private readonly clock: ClockPort
     ) {}
 
-    async execute(command: CompleteLogtoAuthorizationCallbackCommand): Promise<void> {
+    async execute(command: CompleteKeycloakAuthorizationCallbackCommand): Promise<void> {
         const nowMs = this.clock.now() * 1_000;
 
         if (!Number.isSafeInteger(nowMs) || nowMs < 0) {
-            throw new LogtoAuthorizationCallbackError();
+            throw new KeycloakAuthorizationCallbackError();
         }
 
         let transaction;
@@ -64,11 +64,11 @@ export class CompleteLogtoAuthorizationCallbackService {
         try {
             transaction = this.transactions.consume(command.state, command.browserBindingToken, nowMs);
         } catch {
-            throw new LogtoAuthorizationCallbackError();
+            throw new KeycloakAuthorizationCallbackError();
         }
 
         if (transaction === undefined) {
-            throw new LogtoAuthorizationCallbackError();
+            throw new KeycloakAuthorizationCallbackError();
         }
 
         if (
@@ -81,7 +81,7 @@ export class CompleteLogtoAuthorizationCallbackService {
             command.code.length === 0 ||
             command.code.length > 8_192
         ) {
-            throw new LogtoAuthorizationCallbackError();
+            throw new KeycloakAuthorizationCallbackError();
         }
 
         let idToken: string;
@@ -94,7 +94,7 @@ export class CompleteLogtoAuthorizationCallbackService {
             });
             idToken = result.idToken;
         } catch {
-            throw new LogtoAuthorizationCallbackError();
+            throw new KeycloakAuthorizationCallbackError();
         }
 
         let evidence;
@@ -102,25 +102,25 @@ export class CompleteLogtoAuthorizationCallbackService {
         try {
             evidence = await this.authenticationEvidence.verifyAndMapIdToken(idToken, transaction.nonce);
         } catch {
-            throw new LogtoAuthorizationCallbackError();
+            throw new KeycloakAuthorizationCallbackError();
         }
 
         if (evidence.issuer !== transaction.issuer) {
-            throw new LogtoAuthorizationCallbackError();
+            throw new KeycloakAuthorizationCallbackError();
         }
 
         if (evidence.subject !== this.configuration.expectedSubject) {
-            throw new LogtoAuthorizationCallbackError();
+            throw new KeycloakAuthorizationCallbackError();
         }
 
         try {
             const result = this.bootstrap.execute({ verifiedAuthenticationEvidence: evidence });
 
             if (result.status !== 'completed') {
-                throw new LogtoAuthorizationCallbackError();
+                throw new KeycloakAuthorizationCallbackError();
             }
         } catch {
-            throw new LogtoAuthorizationCallbackError();
+            throw new KeycloakAuthorizationCallbackError();
         }
     }
 }

@@ -37,17 +37,17 @@ import { LocalLoggingOutboxPublisherAdapter } from './adapters/outbound/fake/Loc
 import { FakeOrganizationAdapter } from './adapters/outbound/fake/FakeOrganizationAdapter';
 import { SqliteApplicationRuntime } from './adapters/outbound/sqlite/SqliteApplicationRuntime';
 import { InMemoryOidcLoginTransactionAdapter } from './adapters/outbound/oidc/InMemoryOidcLoginTransactionAdapter';
-import { LogtoAuthenticationEvidenceAdapter } from './adapters/outbound/oidc/LogtoAuthenticationEvidenceAdapter';
-import { LogtoAuthorizationCodeExchangeAdapter } from './adapters/outbound/oidc/LogtoAuthorizationCodeExchangeAdapter';
-import { readLogtoBootstrapConfiguration } from './adapters/outbound/config/LogtoBootstrapConfiguration';
+import { KeycloakAuthenticationEvidenceAdapter } from './adapters/outbound/oidc/KeycloakAuthenticationEvidenceAdapter';
+import { KeycloakAuthorizationCodeExchangeAdapter } from './adapters/outbound/oidc/KeycloakAuthorizationCodeExchangeAdapter';
+import { readKeycloakBootstrapConfiguration } from './adapters/outbound/config/KeycloakBootstrapConfiguration';
 import { COMMON_DI_TOKENS, IAM_DI_TOKENS } from './application/ports/di/tokens';
 import { HealthController } from './health/HealthController';
-import { LogtoBootstrapController } from './adapters/inbound/http/LogtoBootstrapController';
+import { KeycloakBootstrapController } from './adapters/inbound/http/KeycloakBootstrapController';
 import { BootstrapFirstPlatformOperatorService } from './application/bootstrap/BootstrapFirstPlatformOperatorService';
-import { CompleteLogtoAuthorizationCallbackService } from './application/authentication/CompleteLogtoAuthorizationCallbackService';
-import { LogtoBootstrapFlow } from './application/authentication/LogtoBootstrapFlow';
-import type { LogtoBootstrapFlowPort } from './application/authentication/LogtoBootstrapFlowPort';
-import { StartLogtoAuthorizationService } from './application/authentication/StartLogtoAuthorizationService';
+import { CompleteKeycloakAuthorizationCallbackService } from './application/authentication/CompleteKeycloakAuthorizationCallbackService';
+import { KeycloakBootstrapFlow } from './application/authentication/KeycloakBootstrapFlow';
+import type { KeycloakBootstrapFlowPort } from './application/authentication/KeycloakBootstrapFlowPort';
+import { StartKeycloakAuthorizationService } from './application/authentication/StartKeycloakAuthorizationService';
 import { AuditRetentionCleanupService } from './application/maintenance/AuditRetentionCleanupService';
 import type { AuditRetentionMaintenancePort } from './application/ports/AuditRetentionMaintenancePort';
 import type { AuditWriteMetricsPort } from './application/ports/AuditWriteMetricsPort';
@@ -69,8 +69,8 @@ const LOCAL_OUTBOX_PUBLISHER_PROVIDERS =
         ? []
         : [{ provide: IAM_DI_TOKENS.OUTBOX_PUBLISHER, useClass: LocalLoggingOutboxPublisherAdapter }];
 
-const LOGTO_BOOTSTRAP_FLOW_PROVIDER = {
-    provide: IAM_DI_TOKENS.LOGTO_BOOTSTRAP_FLOW,
+const KEYCLOAK_BOOTSTRAP_FLOW_PROVIDER = {
+    provide: IAM_DI_TOKENS.KEYCLOAK_BOOTSTRAP_FLOW,
     inject: [
         IAM_DI_TOKENS.SQLITE_RUNTIME,
         COMMON_DI_TOKENS.CLOCK,
@@ -82,15 +82,15 @@ const LOGTO_BOOTSTRAP_FLOW_PROVIDER = {
         clock: ClockPort,
         uuidV7: UuidV7Port,
         identityAuditEvents: UserIdentityAuditEventFactoryPort
-    ): LogtoBootstrapFlowPort => {
-        const configuration = readLogtoBootstrapConfiguration();
+    ): KeycloakBootstrapFlowPort => {
+        const configuration = readKeycloakBootstrapConfiguration();
 
         if (configuration === undefined) {
-            return new LogtoBootstrapFlow();
+            return new KeycloakBootstrapFlow();
         }
 
         const transactions = new InMemoryOidcLoginTransactionAdapter(128);
-        const startService = new StartLogtoAuthorizationService(
+        const startService = new StartKeycloakAuthorizationService(
             {
                 connectionId: configuration.connectionId,
                 issuer: configuration.issuer,
@@ -102,7 +102,7 @@ const LOGTO_BOOTSTRAP_FLOW_PROVIDER = {
             transactions,
             clock
         );
-        const codeExchange = new LogtoAuthorizationCodeExchangeAdapter({
+        const codeExchange = new KeycloakAuthorizationCodeExchangeAdapter({
             issuer: configuration.issuer,
             tokenEndpoint: configuration.tokenEndpoint,
             clientId: configuration.clientId,
@@ -110,7 +110,7 @@ const LOGTO_BOOTSTRAP_FLOW_PROVIDER = {
             redirectUri: configuration.redirectUri,
             allowInsecureLocalhost: configuration.allowInsecureLocalhost,
         });
-        const authenticationEvidence = new LogtoAuthenticationEvidenceAdapter({
+        const authenticationEvidence = new KeycloakAuthenticationEvidenceAdapter({
             issuer: configuration.issuer,
             clientId: configuration.clientId,
             jwksUri: configuration.jwksUri,
@@ -124,7 +124,7 @@ const LOGTO_BOOTSTRAP_FLOW_PROVIDER = {
             new CatalogPlatformOperatorBootstrapAuditEventFactoryAdapter(uuidV7),
             configuration.clockUncertaintyMs
         );
-        const callbackService = new CompleteLogtoAuthorizationCallbackService(
+        const callbackService = new CompleteKeycloakAuthorizationCallbackService(
             {
                 issuer: configuration.issuer,
                 clientId: configuration.clientId,
@@ -138,7 +138,7 @@ const LOGTO_BOOTSTRAP_FLOW_PROVIDER = {
             clock
         );
 
-        return new LogtoBootstrapFlow(startService, callbackService);
+        return new KeycloakBootstrapFlow(startService, callbackService);
     },
 };
 
@@ -157,7 +157,7 @@ const readSqliteDatabasePath = (): string => {
 };
 
 @Module({
-    controllers: [HealthController, LogtoBootstrapController],
+    controllers: [HealthController, KeycloakBootstrapController],
     providers: [
         { provide: COMMON_DI_TOKENS.CLOCK, useClass: SystemClockAdapter },
         { provide: COMMON_DI_TOKENS.DURATION_PARSER, useClass: Iso8601DurationParserAdapter },
@@ -268,7 +268,7 @@ const readSqliteDatabasePath = (): string => {
                 ),
         },
         { provide: IAM_DI_TOKENS.CUSTOMER_CONFIG, useClass: DefaultConfigAdapter },
-        LOGTO_BOOTSTRAP_FLOW_PROVIDER,
+        KEYCLOAK_BOOTSTRAP_FLOW_PROVIDER,
         { provide: IAM_DI_TOKENS.ORGANIZATION_DIRECTORY, useClass: FakeOrganizationAdapter },
         {
             provide: OpenTelemetryMetricsRuntime,

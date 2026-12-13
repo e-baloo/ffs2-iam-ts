@@ -15,12 +15,12 @@ import { describe, expect, it } from 'vitest';
 import { InMemoryOidcLoginTransactionAdapter, OidcLoginTransactionCapacityError } from '../../adapters/outbound/oidc/InMemoryOidcLoginTransactionAdapter';
 import { parseUnixTimestampSeconds } from '../../domain/durations';
 import type { ClockPort } from '../ports/ClockPort';
-import { OIDC_LOGIN_TRANSACTION_TTL_MS, StartLogtoAuthorizationService } from './StartLogtoAuthorizationService';
+import { OIDC_LOGIN_TRANSACTION_TTL_MS, StartKeycloakAuthorizationService } from './StartKeycloakAuthorizationService';
 
 const NOW_SECONDS = 1_800_000_000;
 const NOW_MS = NOW_SECONDS * 1_000;
 const configuration = Object.freeze({
-    connectionId: 'logto-local',
+    connectionId: 'keycloak-local',
     issuer: 'http://localhost:19401/oidc',
     clientId: 'iam-local-confidential-client',
     authorizationEndpoint: 'http://localhost:19401/oidc/auth',
@@ -30,8 +30,8 @@ const configuration = Object.freeze({
 
 const clock: ClockPort = { now: () => parseUnixTimestampSeconds(NOW_SECONDS) };
 
-describe('StartLogtoAuthorizationService', () => {
-    it('starts a Logto Authorization Code request with state, nonce, S256 PKCE and a browser binding', () => {
+describe('StartKeycloakAuthorizationService', () => {
+    it('starts a Keycloak Authorization Code request with state, nonce, S256 PKCE and a browser binding', () => {
         const transactions = new InMemoryOidcLoginTransactionAdapter(10);
         const result = createService(transactions).execute();
         const authorizationUrl = new URL(result.authorizationUrl);
@@ -42,7 +42,7 @@ describe('StartLogtoAuthorizationService', () => {
         expect(authorizationUrl.searchParams.get('redirect_uri')).toBe(configuration.redirectUri);
         expect(authorizationUrl.searchParams.get('response_type')).toBe('code');
         expect(authorizationUrl.searchParams.get('scope')).toBe('openid');
-        expect(authorizationUrl.searchParams.get('acr_values')).toBe('urn:logto:acr:mfa');
+        expect(authorizationUrl.searchParams.has('acr_values')).toBe(false);
         expect(authorizationUrl.searchParams.get('prompt')).toBe('login');
         expect(authorizationUrl.searchParams.get('max_age')).toBe('0');
         expect(authorizationUrl.searchParams.get('code_challenge_method')).toBe('S256');
@@ -104,8 +104,8 @@ describe('StartLogtoAuthorizationService', () => {
     it('rejects untrusted HTTP providers and cross-origin authorization endpoints', () => {
         expect(
             () =>
-                new StartLogtoAuthorizationService(
-                    { ...configuration, issuer: 'http://logto.example.test/oidc' },
+                new StartKeycloakAuthorizationService(
+                    { ...configuration, issuer: 'http://keycloak.example.test/oidc' },
                     new InMemoryOidcLoginTransactionAdapter(10),
                     clock
                 )
@@ -113,7 +113,7 @@ describe('StartLogtoAuthorizationService', () => {
 
         expect(
             () =>
-                new StartLogtoAuthorizationService(
+                new StartKeycloakAuthorizationService(
                     { ...configuration, authorizationEndpoint: 'https://attacker.example.test/auth' },
                     new InMemoryOidcLoginTransactionAdapter(10),
                     clock
@@ -122,5 +122,5 @@ describe('StartLogtoAuthorizationService', () => {
     });
 });
 
-const createService = (transactions: InMemoryOidcLoginTransactionAdapter): StartLogtoAuthorizationService =>
-    new StartLogtoAuthorizationService(configuration, transactions, clock);
+const createService = (transactions: InMemoryOidcLoginTransactionAdapter): StartKeycloakAuthorizationService =>
+    new StartKeycloakAuthorizationService(configuration, transactions, clock);

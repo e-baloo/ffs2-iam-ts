@@ -26,7 +26,7 @@ const TokenEndpointResponseSchema = z.object({
     id_token: z.string().min(1).max(32_768),
 });
 
-export interface LogtoAuthorizationCodeExchangeConfiguration {
+export interface KeycloakAuthorizationCodeExchangeConfiguration {
     readonly issuer: string;
     readonly tokenEndpoint: string;
     readonly clientId: string;
@@ -37,10 +37,10 @@ export interface LogtoAuthorizationCodeExchangeConfiguration {
     readonly allowInsecureLocalhost: boolean;
 }
 
-export class LogtoAuthorizationCodeExchangeError extends Error {
+export class KeycloakAuthorizationCodeExchangeError extends Error {
     constructor() {
-        super('The Logto authorization code could not be exchanged safely.');
-        this.name = 'LogtoAuthorizationCodeExchangeError';
+        super('The Keycloak authorization code could not be exchanged safely.');
+        this.name = 'KeycloakAuthorizationCodeExchangeError';
     }
 }
 
@@ -48,14 +48,14 @@ export class LogtoAuthorizationCodeExchangeError extends Error {
  * Calls only the preconfigured token endpoint with client_secret_basic and PKCE.
  * It rejects redirects, bounds response size/time, and returns only the ID token.
  */
-export class LogtoAuthorizationCodeExchangeAdapter implements OidcAuthorizationCodeExchangePort {
+export class KeycloakAuthorizationCodeExchangeAdapter implements OidcAuthorizationCodeExchangePort {
     private readonly tokenEndpoint: URL;
     private readonly authorizationHeader: string;
     private readonly fetcher: typeof fetch;
     private readonly redirectUri: string;
 
     constructor(
-        configuration: LogtoAuthorizationCodeExchangeConfiguration,
+        configuration: KeycloakAuthorizationCodeExchangeConfiguration,
         fetcher: typeof fetch = fetch
     ) {
         this.tokenEndpoint = validateConfiguration(configuration);
@@ -72,7 +72,7 @@ export class LogtoAuthorizationCodeExchangeAdapter implements OidcAuthorizationC
             !CODE_VERIFIER_PATTERN.test(request.codeVerifier) ||
             request.redirectUri !== this.redirectUri
         ) {
-            throw new LogtoAuthorizationCodeExchangeError();
+            throw new KeycloakAuthorizationCodeExchangeError();
         }
 
         let response: Response;
@@ -96,12 +96,12 @@ export class LogtoAuthorizationCodeExchangeAdapter implements OidcAuthorizationC
                 signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
             });
         } catch {
-            throw new LogtoAuthorizationCodeExchangeError();
+            throw new KeycloakAuthorizationCodeExchangeError();
         }
 
         if (!response.ok || !isJsonContentType(response.headers.get('content-type'))) {
             await cancelResponseBody(response);
-            throw new LogtoAuthorizationCodeExchangeError();
+            throw new KeycloakAuthorizationCodeExchangeError();
         }
 
         let responseText: string;
@@ -109,7 +109,7 @@ export class LogtoAuthorizationCodeExchangeAdapter implements OidcAuthorizationC
         try {
             responseText = await readBoundedResponse(response, MAX_TOKEN_RESPONSE_BYTES);
         } catch {
-            throw new LogtoAuthorizationCodeExchangeError();
+            throw new KeycloakAuthorizationCodeExchangeError();
         }
 
         let parsedJson: unknown;
@@ -117,27 +117,27 @@ export class LogtoAuthorizationCodeExchangeAdapter implements OidcAuthorizationC
         try {
             parsedJson = JSON.parse(responseText);
         } catch {
-            throw new LogtoAuthorizationCodeExchangeError();
+            throw new KeycloakAuthorizationCodeExchangeError();
         }
 
         const parsed = TokenEndpointResponseSchema.safeParse(parsedJson);
 
         if (!parsed.success) {
-            throw new LogtoAuthorizationCodeExchangeError();
+            throw new KeycloakAuthorizationCodeExchangeError();
         }
 
         return Object.freeze({ idToken: parsed.data.id_token });
     }
 }
 
-const validateConfiguration = (configuration: LogtoAuthorizationCodeExchangeConfiguration): URL => {
+const validateConfiguration = (configuration: KeycloakAuthorizationCodeExchangeConfiguration): URL => {
     if (
         configuration.clientId.length === 0 ||
         configuration.clientId !== configuration.clientId.trim() ||
         configuration.clientSecret.length === 0 ||
         typeof configuration.allowInsecureLocalhost !== 'boolean'
     ) {
-        throw new Error('Logto confidential-client configuration is incomplete.');
+        throw new Error('Keycloak confidential-client configuration is incomplete.');
     }
 
     let issuer: URL;
@@ -149,7 +149,7 @@ const validateConfiguration = (configuration: LogtoAuthorizationCodeExchangeConf
         tokenEndpoint = new URL(configuration.tokenEndpoint);
         redirectUri = new URL(configuration.redirectUri);
     } catch {
-        throw new Error('Logto issuer, token endpoint, and callback must be absolute URLs.');
+        throw new Error('Keycloak issuer, token endpoint, and callback must be absolute URLs.');
     }
 
     if (
@@ -167,7 +167,7 @@ const validateConfiguration = (configuration: LogtoAuthorizationCodeExchangeConf
         configuration.tokenEndpoint !== tokenEndpoint.toString() ||
         configuration.redirectUri !== redirectUri.toString()
     ) {
-        throw new Error('Logto token endpoint configuration must use canonical trusted URLs.');
+        throw new Error('Keycloak token endpoint configuration must use canonical trusted URLs.');
     }
 
     return tokenEndpoint;

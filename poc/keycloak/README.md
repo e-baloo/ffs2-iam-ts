@@ -12,6 +12,14 @@ docker compose up -d
 docker compose ps
 ```
 
+To run a **separate qualification instance** without reusing the existing POC container or named volume, use a different project and loopback port:
+
+```sh
+KEYCLOAK_HOST_PORT=18081 docker compose -p ffs2-keycloak-passkey-test up -d
+```
+
+Both forms use the local ignored `.env` file. For a fresh checkout, create it from `.env.example` and replace the placeholder with a newly generated local administrator password; never commit or share the file. The isolated qualification instance stores state in its own named volume and is available at `http://localhost:18081`.
+
 Open the administration console at <http://localhost:18080>. The temporary bootstrap administrator username is `admin`; its generated local password is stored in `.env`. Before relying on this instance long term, create a permanent administrator and then remove the temporary bootstrap account, following the [Keycloak admin bootstrapping guidance](https://www.keycloak.org/server/bootstrap-admin-recovery).
 
 ## Stop
@@ -22,12 +30,44 @@ docker compose down
 
 The named `keycloak-data` volume is retained by this command, so the local realm data survives a normal stop and restart.
 
+For the isolated passkey qualification project, stop only that project with:
+
+```sh
+KEYCLOAK_HOST_PORT=18081 docker compose -p ffs2-keycloak-passkey-test down
+```
+
+Do not add `-v`; its dedicated realm volume is retained for the next run.
+
 ## Scope and limitations
 
 - The image is pinned to Keycloak `26.8.2`.
 - The server uses Keycloak development mode and its embedded development database. It is for local evaluation only, not production.
 - The HTTP listener is bound to loopback only. The canonical local issuer is `http://localhost:18080/realms/<realm>`; localhost is suitable for browser-based WebAuthn development, but this is not a production hostname or TLS setup.
 - A persistent Docker volume stores local Keycloak state. Do not remove it unless you explicitly intend to erase this POC's realm data.
-- No realm, human user, OAuth client, or service account is provisioned yet. Configure these only after the OIDC and passkey proof profile is qualified.
+- Startup imports [`realms/iam-passkey-test-realm.json`](realms/iam-passkey-test-realm.json) into the separate `iam-passkey-test` realm. A fresh qualification project imports it automatically; Keycloak skips an already-existing realm on restart, so editing the file does not update imported state. The file contains no user, password, client secret, or service account.
+- The public `ffs2-iam-passkey-test` client is limited to Authorization Code + PKCE S256 and one loopback callback. Its browser-flow override requires username then passwordless WebAuthn, with user verification and discoverable credentials required; it has no cookie, password, OTP, recovery-code, or broker fallback. The stock realm flow remains available for the test user's initial passkey enrollment through the account console.
+- The Keycloak AMR mapper emits `urn:ffs2:iam:amr:webauthn-uv` only from the successful WebAuthn Passwordless execution. Its reference max age is explicitly 300 seconds. This avoids relying on the default implicated by [Keycloak issue #54497](https://github.com/keycloak/keycloak/issues/54497), but does **not** make the marker proof by itself or qualify SSO/refresh behavior.
+- `apps/iam/scripts/keycloak-passkey-poc.mjs` runs a loopback-only browser authorization-code + PKCE check, validates the signed ID token with the discovered RS256 JWKS, and prints sanitized claims only. It never writes or prints tokens. Run it from the repository root with `KEYCLOAK_POC_ISSUER=http://localhost:18081/realms/iam-passkey-test node apps/iam/scripts/keycloak-passkey-poc.mjs`; add `--timeout-seconds=30` for expected negative attempts. To hold the refresh token in memory and inspect a refresh after the AMR window, use `--refresh-after-seconds=310`.
+
+### Preparing a synthetic passkey user
+
+1. In `iam-passkey-test`, create a disposable user manually. Do not put a password or user in the tracked realm file.
+2. Set a temporary password in the Admin Console and use it only to access the realm's Account Console for enrollment. Enable and assign the `Webauthn Register Passwordless` required action if it is not already enabled; the policy requires UV and a discoverable credential.
+3. Enroll a passkey on a supported browser/authenticator. Never use a personal production credential for this POC.
+4. The test client is separate from the Account Console flow. Its required execution must still demand the passkey even if the user retains a password for enrollment.
+
+### Qualification matrix (still to run)
+
+| Case | Expected result |
+| --- | --- |
+| Supported passkey with UV | Signed ID token contains the exact private AMR marker and integer `auth_time`; the helper reports signature, issuer, audience, nonce and conservative freshness checks. |
+| Password-only / OTP / recovery | No successful callback and no qualifying token. The strict client flow must not show or accept a weaker fallback. |
+| Authenticator with UV unavailable/declined | Registration or assertion is rejected by Keycloak's required-UV policy; no qualifying token. Use a disposable virtual authenticator or suitable test key. |
+| Existing Keycloak SSO cookie | The strict client still requires WebAuthn; `prompt=login`, `max_age=0` and the no-cookie flow are checked together. Compare `auth_time`, not only `iat`. |
+| Refresh after 310 seconds | `auth_time` remains the original authentication time and the 300-second execution reference is absent; refresh never counts as a new ceremony. |
+
+These are acceptance expectations, not results already observed. The marker-to-UV mapping remains unqualified until the positive and negative browser/authenticator cases pass on Keycloak `26.8.2`. The bootstrap-only IAM callback, normal IAM login/session flow, and `client_credentials` are not tested by this helper.
+
+References: [Keycloak 26.8.2 Authentication Flows](https://www.keycloak.org/docs/26.8.2/server_admin/#_authentication-flows), [Keycloak 26.8.2 Passkeys](https://www.keycloak.org/docs/26.8.2/server_admin/#passkeys_server_administration_guide), [Keycloak realm import](https://www.keycloak.org/server/importExport), and [issue #54497](https://github.com/keycloak/keycloak/issues/54497).
 
 Official container documentation: <https://www.keycloak.org/server/containers>

@@ -13,9 +13,9 @@
 import { Controller, Get, Inject, Req, Res } from '@nestjs/common';
 import { IAM_DI_TOKENS } from '../../../application/ports/di/tokens';
 import {
-    LogtoBootstrapFlowUnavailableError,
-    type LogtoBootstrapFlowPort,
-} from '../../../application/authentication/LogtoBootstrapFlowPort';
+    KeycloakBootstrapFlowUnavailableError,
+    type KeycloakBootstrapFlowPort,
+} from '../../../application/authentication/KeycloakBootstrapFlowPort';
 
 const OIDC_BROWSER_COOKIE_PREFIX = '__Host-iam_oidc_';
 const OIDC_OPAQUE_VALUE_PATTERN = /^[A-Za-z0-9_-]{43}$/;
@@ -36,8 +36,8 @@ interface HttpReply {
 }
 
 @Controller('auth/oidc')
-export class LogtoBootstrapController {
-    constructor(@Inject(IAM_DI_TOKENS.LOGTO_BOOTSTRAP_FLOW) private readonly flow: LogtoBootstrapFlowPort) {}
+export class KeycloakBootstrapController {
+    constructor(@Inject(IAM_DI_TOKENS.KEYCLOAK_BOOTSTRAP_FLOW) private readonly flow: KeycloakBootstrapFlowPort) {}
 
     @Get('start')
     start(@Res() reply: HttpReply): HttpReply {
@@ -107,7 +107,7 @@ export class LogtoBootstrapController {
 
             return reply.code(200).type('text/plain; charset=utf-8').send(OIDC_CALLBACK_SUCCESS_BODY);
         } catch (error) {
-            const statusCode = error instanceof LogtoBootstrapFlowUnavailableError ? 503 : 400;
+            const statusCode = error instanceof KeycloakBootstrapFlowUnavailableError ? 503 : 400;
 
             return reply
                 .code(statusCode)

@@ -1,9 +1,9 @@
-# Logto provider decision and IAM proof bridge
+# Historical: Logto provider decision and IAM proof bridge
 
 Date: 2026-12-06.
-Status: **Logto selected for the V1 human OIDC provider; a subject-bound local first-operator bootstrap callback is implemented but not live-qualified; ordinary login integration and release qualification are not complete.**
+Status: **Superseded by [the Keycloak provider decision](19-keycloak-provider-adoption.md) and ADR-048.** This file records the earlier Logto choice and its POC only; its provider-specific claims, code references, and proposed release gates do not describe the current Keycloak integration.
 
-## Decision
+## Historical decision (superseded)
 
 Use direct Logto OIDC for the target V1 human authentication provider. Do not fork or patch Rauthy as part of this path. Preserve the existing IAM proof claim shape, but make IAM—not Logto—the signer of the IAM-owned proof: after validating the Logto ID token and its authentication context, IAM maps the approved Logto evidence to `urn:ffs2:iam:authn-proof` version 1 for its own signed application-token/session context.
 

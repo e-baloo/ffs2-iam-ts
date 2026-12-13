@@ -28,7 +28,7 @@ import type { AuditFailureLoggerPort } from '../AuditFailureLoggerPort';
 import type { UserIdentityAuditEventFactoryPort } from '../UserIdentityAuditEventFactoryPort';
 import type { MembershipAuditEventFactoryPort } from '../MembershipAuditEventFactoryPort';
 import type { CustomerSessionAuditEventFactoryPort } from '../CustomerSessionAuditEventFactoryPort';
-import type { LogtoBootstrapFlowPort } from '../../authentication/LogtoBootstrapFlowPort';
+import type { KeycloakBootstrapFlowPort } from '../../authentication/KeycloakBootstrapFlowPort';
 
 /** Sole owner of shared technical token declarations in this application composition. */
 export const COMMON_DI_TOKENS = Object.freeze({
@@ -72,8 +72,8 @@ export const IAM_DI_TOKENS = Object.freeze({
         bc: 'iam',
         binding: 'organization-directory',
     }),
-    LOGTO_BOOTSTRAP_FLOW: createDiToken<LogtoBootstrapFlowPort>({
+    KEYCLOAK_BOOTSTRAP_FLOW: createDiToken<KeycloakBootstrapFlowPort>({
         bc: 'iam',
-        binding: 'logto-bootstrap-flow',
+        binding: 'keycloak-bootstrap-flow',
     }),
 });

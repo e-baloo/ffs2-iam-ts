@@ -12,12 +12,12 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import {
-    LogtoAuthorizationCodeExchangeAdapter,
-    LogtoAuthorizationCodeExchangeError,
-    type LogtoAuthorizationCodeExchangeConfiguration,
-} from './LogtoAuthorizationCodeExchangeAdapter';
+    KeycloakAuthorizationCodeExchangeAdapter,
+    KeycloakAuthorizationCodeExchangeError,
+    type KeycloakAuthorizationCodeExchangeConfiguration,
+} from './KeycloakAuthorizationCodeExchangeAdapter';
 
-const configuration: LogtoAuthorizationCodeExchangeConfiguration = Object.freeze({
+const configuration: KeycloakAuthorizationCodeExchangeConfiguration = Object.freeze({
     issuer: 'http://localhost:19401/oidc',
     tokenEndpoint: 'http://localhost:19401/oidc/token',
     clientId: 'iam-local:confidential-client',
@@ -32,7 +32,7 @@ const request = Object.freeze({
     redirectUri: configuration.redirectUri,
 });
 
-describe('LogtoAuthorizationCodeExchangeAdapter', () => {
+describe('KeycloakAuthorizationCodeExchangeAdapter', () => {
     it('uses client_secret_basic and PKCE, returning only the ID token', async () => {
         const fetcher = vi.fn<typeof fetch>(async () =>
             Response.json({
@@ -43,7 +43,7 @@ describe('LogtoAuthorizationCodeExchangeAdapter', () => {
                 expires_in: 300,
             })
         );
-        const adapter = new LogtoAuthorizationCodeExchangeAdapter(configuration, fetcher);
+        const adapter = new KeycloakAuthorizationCodeExchangeAdapter(configuration, fetcher);
 
         await expect(adapter.exchange(request)).resolves.toEqual({ idToken: 'signed-provider-id-token' });
         expect(fetcher).toHaveBeenCalledOnce();
@@ -79,10 +79,10 @@ describe('LogtoAuthorizationCodeExchangeAdapter', () => {
 
     it('rejects a redirect mismatch before any network request', async () => {
         const fetcher = vi.fn<typeof fetch>();
-        const adapter = new LogtoAuthorizationCodeExchangeAdapter(configuration, fetcher);
+        const adapter = new KeycloakAuthorizationCodeExchangeAdapter(configuration, fetcher);
 
         await expect(adapter.exchange({ ...request, redirectUri: 'https://localhost/attacker' })).rejects.toBeInstanceOf(
-            LogtoAuthorizationCodeExchangeError
+            KeycloakAuthorizationCodeExchangeError
         );
         expect(fetcher).not.toHaveBeenCalled();
     });
@@ -98,13 +98,13 @@ describe('LogtoAuthorizationCodeExchangeAdapter', () => {
         ];
 
         for (const response of cases) {
-            const adapter = new LogtoAuthorizationCodeExchangeAdapter(
+            const adapter = new KeycloakAuthorizationCodeExchangeAdapter(
                 configuration,
                 vi.fn<typeof fetch>(async () => response)
             );
 
             await expect(adapter.exchange(request)).rejects.toMatchObject({
-                name: 'LogtoAuthorizationCodeExchangeError',
+                name: 'KeycloakAuthorizationCodeExchangeError',
                 message: expect.not.stringContaining(request.code),
             });
         }
@@ -113,7 +113,7 @@ describe('LogtoAuthorizationCodeExchangeAdapter', () => {
     it('rejects untrusted endpoints and insecure non-loopback configuration', () => {
         expect(
             () =>
-                new LogtoAuthorizationCodeExchangeAdapter({
+                new KeycloakAuthorizationCodeExchangeAdapter({
                     ...configuration,
                     tokenEndpoint: 'http://untrusted.example.test/oidc/token',
                 })
@@ -121,10 +121,10 @@ describe('LogtoAuthorizationCodeExchangeAdapter', () => {
 
         expect(
             () =>
-                new LogtoAuthorizationCodeExchangeAdapter({
+                new KeycloakAuthorizationCodeExchangeAdapter({
                     ...configuration,
-                    issuer: 'http://logto.example.test/oidc',
-                    tokenEndpoint: 'http://logto.example.test/oidc/token',
+                    issuer: 'http://keycloak.example.test/oidc',
+                    tokenEndpoint: 'http://keycloak.example.test/oidc/token',
                 })
         ).toThrow(/canonical trusted URLs/);
     });

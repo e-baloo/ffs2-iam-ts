@@ -30,7 +30,7 @@ export type AuthenticationProofV1 = z.infer<typeof AuthenticationProofV1Schema>;
 export interface AuthenticationProofFreshnessUncertainty {
     /** Maximum configured provider-to-IAM clock uncertainty. */
     readonly clockUncertaintyMs: number;
-    /** Resolution of the provider timestamp, e.g. Logto `auth_time` has 1-second resolution. */
+    /** Resolution of the provider timestamp; Keycloak `auth_time` is seconds when requested. */
     readonly timestampPrecisionMs: number;
 }
 

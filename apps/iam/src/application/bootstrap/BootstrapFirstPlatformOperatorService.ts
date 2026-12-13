@@ -21,7 +21,7 @@ import type { UuidV7Port } from '../ports/UuidV7Port';
 import { UuidV7Schema } from '../../types/UuidV7';
 
 export interface BootstrapFirstPlatformOperatorCommand {
-    /** Must be produced after the local OIDC flow validates state, PKCE, nonce, signature and Logto claims. */
+    /** Must be produced after the local OIDC flow validates state, PKCE, nonce, signature and Keycloak claims. */
     readonly verifiedAuthenticationEvidence: VerifiedAuthenticationEvidence;
 }
 

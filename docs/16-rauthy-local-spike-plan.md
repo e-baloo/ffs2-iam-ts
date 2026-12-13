@@ -1,6 +1,6 @@
 # Rauthy local passkey qualification spike plan
 
-> **Historical record:** Logto was selected as the target human OIDC provider by ADR-047 after this isolated Rauthy spike. This Rauthy result remains evidence only; it does not authorize a Rauthy patch, pin, deployment, or IAM integration. See [the Logto decision and proof bridge](18-logto-provider-adoption.md).
+> **Historical record — do not execute:** This isolated Rauthy spike predates both the Logto decision and its supersession by Keycloak under ADR-048. It remains evidence only; it does not authorize starting another Rauthy instance, a Rauthy patch, pin, deployment, or IAM integration. Preserve all retained Rauthy data. See [the current Keycloak decision](19-keycloak-provider-adoption.md).
 
 **Status: isolated spike completed on 2026-12-06 — NOT QUALIFIED.** The isolated service and volume remain available for review. The existing Compose configuration and volumes were not changed.
 
@@ -8,7 +8,7 @@
 
 Determine whether an isolated local Rauthy deployment can enforce the V1 passkey-only, user-verification, and renewed-ceremony profile, and whether the signed OIDC evidence can prove the actual factor and ceremony time to IAM. This is evidence gathering, not qualification by itself and not authorization to change Rauthy source, pin a production release, integrate authentication into IAM, or relax the proof gate.
 
-The current Compose file uses `ghcr.io/sebadob/rauthy:0.38.0`, `LOCAL_TEST=true`, a persistent named `rauthy-data` volume, and loopback port `8444` by default. The release is a research candidate only. Existing Compose state may contain data; never point this plan at its volume or reset/delete it.
+At the time this historical spike plan was written, the Compose file used `ghcr.io/sebadob/rauthy:0.38.0`, `LOCAL_TEST=true`, a persistent named `rauthy-data` volume, and loopback port `8444` by default. That service has since been removed from the main Compose file. Existing data volumes are retained; never reuse or delete them as part of this archived plan.
 
 The known source review remains a warning for the experiment: in v0.38.0, native `amr` reflects account WebAuthn enablement and code-grant `auth_time` uses mutable last-login state at token exchange. A live test must therefore verify the signed claims and ceremony binding; a successful login or a passkey configured on the account is not proof of the required claim semantics.
 
