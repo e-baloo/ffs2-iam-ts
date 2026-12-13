@@ -247,15 +247,16 @@ async function checkRefresh({ delaySeconds, refreshToken, tokenEndpoint, keySet,
     const claims = await verifyIdToken(refreshed.id_token, keySet);
     const claimReport = buildClaimReport(claims);
     const authTimeUnchanged = claims.auth_time === initialAuthTime;
-    const markerExpiredAsConfigured = delaySeconds > 301 ? !claimReport.privateWebAuthnUvMarkerPresent : undefined;
+    const markerMatchesConservativeFreshness =
+        claimReport.privateWebAuthnUvMarkerPresent === claimReport.proofFreshAtCapture;
 
     return {
         available: true,
         delaySeconds,
         idToken: claimReport,
         authTimeUnchanged,
-        markerExpiredAfterConfiguredMaxAge: markerExpiredAsConfigured,
-        checksPassed: authTimeUnchanged && markerExpiredAsConfigured !== false,
+        markerMatchesConservativeFreshness,
+        checksPassed: authTimeUnchanged && markerMatchesConservativeFreshness,
     };
 }
 
