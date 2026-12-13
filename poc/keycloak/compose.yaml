@@ -5,14 +5,16 @@ services:
     image: quay.io/keycloak/keycloak:26.8.2
     command:
       - start-dev
+      - --import-realm
       - --http-port=8080
-      - --hostname=http://localhost:18080
+      - --hostname=http://localhost:${KEYCLOAK_HOST_PORT:-18080}
     env_file:
       - .env
     ports:
-      - "127.0.0.1:18080:8080"
+      - "127.0.0.1:${KEYCLOAK_HOST_PORT:-18080}:8080"
     volumes:
       - keycloak-data:/opt/keycloak/data
+      - ./realms:/opt/keycloak/data/import:ro
     mem_limit: 1g
     stop_grace_period: 30s
 

@@ -1,0 +1,80 @@
+# TODO — Migration IAM vers Keycloak
+
+Dernière mise à jour : 2026-12-13.
+
+`[x]` signifie que le point est réalisé et vérifié dans le périmètre indiqué. `[ ]` signifie qu’il reste à faire. La présence d’une configuration ou d’un test unitaire ne vaut pas qualification d’un parcours réel.
+
+## Réalisé
+
+- [x] Décider de Keycloak comme autorité OIDC humaine et `client_credentials` machine cible de la V1.
+- [x] Garder le POC Keycloak séparé du Compose principal et préserver le POC/volume existant sur le port `18080`.
+- [x] Créer un projet de qualification isolé sur `127.0.0.1:18081`, avec son propre volume et un secret bootstrap local ignoré par Git.
+- [x] Importer le realm `iam-passkey-test` sans utilisateur, mot de passe ni secret dans le fichier suivi.
+- [x] Configurer et vérifier par Admin API la policy passkey avec UV requise, credential résident, client public PKCE S256 et flow imposant username puis WebAuthn Passwordless.
+- [x] Configurer le mapper AMR sur l’exécution WebAuthn avec `default.reference.maxAge=300` secondes. Cette configuration ne prouve pas encore le comportement du claim en situation réelle.
+- [x] Vérifier la discovery du realm, le support PKCE S256, le paramètre de réponse `iss` et la clé JWKS RSA/RS256.
+- [x] Ajouter le helper local de test OIDC/passkey : état/issuer, PKCE, vérification de l’ID token et sortie sans tokens. Le smoke test du chemin de refus est passé.
+- [x] Faire passer `pnpm check` : typechecks, 320 tests IAM, 4 tests admin et builds.
+- [x] Valider le JSON du realm, la configuration Compose, la syntaxe du helper et `git diff --check`.
+- [x] Implémenter les fondations et tranches IAM déjà documentées : workspace TypeScript/NestJS, premières migrations et persistances SQLite, slices d’audit/outbox, domaine/RBAC pur et quelques use cases internes non exposés. Voir [`docs/12-implementation-status.md`](docs/12-implementation-status.md) pour le détail et les limites.
+
+## À faire — qualification Keycloak et preuve passkey (priorité immédiate)
+
+- [ ] Créer manuellement un utilisateur synthétique jetable dans le realm et inscrire une passkey de test via l’Account Console. Ne pas utiliser de credential personnel de production.
+- [ ] Exécuter un login passkey avec UV et vérifier sur un ID token signé le marqueur AMR exact `urn:ffs2:iam:amr:webauthn-uv`, `auth_time`, issuer, audience, nonce et fraîcheur.
+- [ ] Vérifier les cas négatifs : mot de passe seul, OTP/récupération, UV indisponible ou refusée, et absence de fallback.
+- [ ] Tester un cookie SSO existant avec le flow strict, `prompt=login` et `max_age=0`; comparer `auth_time`, pas seulement `iat`.
+- [ ] Tester un refresh après 310 secondes : `auth_time` doit rester celui de l’authentification initiale et le marqueur expiré ne doit plus qualifier la preuve.
+- [ ] Tester les limites de fraîcheur et le comportement du mapper/max-age de Keycloak 26.8.2, notamment au regard de l’issue [#54497](https://github.com/keycloak/keycloak/issues/54497).
+- [ ] Consigner les résultats positifs et négatifs. Ne pas ouvrir le gate de preuve UV tant que ces tests navigateur/authentificateur ne sont pas concluants.
+
+Pour lancer le helper après création/enrôlement de l’utilisateur :
+
+```sh
+KEYCLOAK_POC_ISSUER=http://localhost:18081/realms/iam-passkey-test \
+  node apps/iam/scripts/keycloak-passkey-poc.mjs --refresh-after-seconds=310
+```
+
+## À faire — intégration OIDC humaine et bootstrap
+
+- [ ] Créer un client confidentiel distinct pour le bootstrap opérateur, avec secret fourni uniquement par une source locale/runtime approuvée.
+- [ ] Qualifier le callback bootstrap contre un realm et une base IAM jetables : issuer, subject exact, audience, nonce, PKCE, état/cookie navigateur, `iss` de réponse, rejeu, erreurs, audit/outbox et atomicité.
+- [ ] Ne tenter le bootstrap opérateur irréversible qu’après qualification complète en état jetable et approbation des prérequis.
+- [ ] Implémenter le login humain normal Keycloak : transaction OIDC, résolution de l’identité `(issuer, sub)`, sélection/provisionnement autorisés, création de session IAM et émission du token IAM.
+- [ ] Relier la preuve vérifiée à la session et appliquer la fraîcheur au moment des opérations sensibles; tester le cycle de vie session, sélection/changement de customer, refresh, révocation, logout et coordination navigateur.
+- [ ] Garder les routes métier et d’autorisation fermées tant que l’authentification, les sessions et l’autorisation end-to-end ne sont pas qualifiées.
+
+## À faire — client machine
+
+- [ ] Définir le contrat `client_credentials` : audience/ressource, scopes, identité du principal IAM, bindings customer et privilèges minimaux.
+- [ ] Implémenter l’enregistrement et la validation des clients machine sans les confondre avec les identités humaines `(issuer, sub)`.
+- [ ] Qualifier l’émission/vérification de tokens machine, les restrictions d’audience/scope et la rotation avec chevauchement puis retrait des credentials.
+
+## À faire — complétion des tranches IAM V1
+
+- [ ] Compléter le schéma SQLite, les migrations, repositories, use cases et règles de concurrence nécessaires aux parcours V1.
+- [ ] Compléter l’ingestion/projection Organization : snapshots, révisions, tombstones, rejeu, parents manquants et comportement en cas d’indisponibilité.
+- [ ] Persister et intégrer les use cases de membership, rôles/permissions et RBAC dans une décision d’accès end-to-end avec session, preuve, ownership, audit et invalidation/cache.
+- [ ] Compléter les événements d’audit/outbox requis et qualifier les transactions; choisir et vérifier une cadence de cleanup d’audit.
+- [ ] Définir/implémenter les contrats d’API nécessaires (HTTP/OpenAPI et, si requis dans le périmètre V1, gRPC/Protobuf et mTLS), avec authentification et autorisation avant exposition.
+- [ ] Qualifier les scénarios d’expiration, révocation, rejeu, pannes de stockage/provider, concurrence et charge selon les critères d’acceptation.
+
+## À faire — exploitation avant production
+
+- [ ] Définir et qualifier le profil Keycloak de production : version/image, domaine/TLS/RP ID, realm, clés et rotation, politiques de comptes/passkeys.
+- [ ] Qualifier la détection de désactivation des comptes, la synchronisation de statut et le comportement lors d’une panne du provider.
+- [ ] Définir puis vérifier sauvegardes/restauration, objectifs RPO/RTO, capacité et performance avant de faire des promesses opérationnelles.
+
+## Reporté / hors du gate V1 actuel
+
+- [ ] Intégration réelle NATS/JetStream, après stabilisation des contrats d’événements et des producteurs transactionnels de tous les BC concernés.
+- [ ] Intégration réseau réelle du Config BC; l’adaptateur V1 reste volontairement defaults-only.
+- [ ] Intégration d’un Organization BC externe et adaptateurs Entra ID/Google, qui restent futurs et ne qualifient pas Keycloak.
+- [ ] Routage Prometheus, règles d’alerte et notifications, pris en charge par Infra/Operations.
+
+## Références de suivi
+
+- Décision, preuve Keycloak et release gates : [`docs/19-keycloak-provider-adoption.md`](docs/19-keycloak-provider-adoption.md).
+- État d’implémentation et limites actuelles : [`docs/12-implementation-status.md`](docs/12-implementation-status.md).
+- Roadmap détaillée et critères de phase : [`docs/07-roadmap.md`](docs/07-roadmap.md).
+- Démarrage du POC et procédure passkey : [`poc/keycloak/README.md`](poc/keycloak/README.md).

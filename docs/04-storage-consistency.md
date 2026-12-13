@@ -36,7 +36,7 @@ Select and qualify a Node.js migration tool for SQLite/PostgreSQL; the requireme
 | Group | Tables / purpose |
 | --- | --- |
 | Identities | users, external_identities, operator_bindings and durable one-time first-operator bootstrap completion |
-| Authentication policies | approved OIDC connections, customer-to-connection approvals and customer assurance rules; Keycloak is selected under ADR-048, but its POC has no application realm/client and IAM has no qualified ordinary-login integration |
+| Authentication policies | approved OIDC connections, customer-to-connection approvals and customer assurance rules; Keycloak is selected under ADR-048 and has an isolated passkey-test realm/client, but IAM has no qualified ordinary-login integration |
 | Organization projection | customer_refs and tenant_refs including identifiers/labels/parent/status; source_checkpoints, sync_runs |
 | Memberships | customer_memberships, tenant_memberships |
 | RBAC | roles, permissions, role_permissions, user_role_assignments, principal_role_assignments |

@@ -3,7 +3,7 @@
 Future repository path: `docs/03-authentication-security.md`.
 Scope: R03, R04, R08–R12, R16, R17, R23–R34, R36–R44, R48–R53.
 
-> **Provider decision updated 2026-12-06 (ADR-048):** Keycloak is selected as the human OIDC and machine `client_credentials` authority. The isolated Keycloak POC has no application realm/client and has not qualified passkey proof or either end-to-end flow. The current scope and gates are authoritative in [the Keycloak decision](19-keycloak-provider-adoption.md). Rauthy has been removed from the main Compose stack; its historical research and retained data are separate.
+> **Provider decision updated 2026-12-06 (ADR-048):** Keycloak is selected as the human OIDC and machine `client_credentials` authority. An isolated passkey-test realm/client and required-WebAuthn/UV flow are now provisioned, but no user, passkey proof, signed token or end-to-end flow has been qualified. The current scope and gates are authoritative in [the Keycloak decision](19-keycloak-provider-adoption.md). Rauthy has been removed from the main Compose stack; its historical research and retained data are separate.
 
 ## Identity provider topology
 
