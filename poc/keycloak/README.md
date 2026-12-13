@@ -46,6 +46,7 @@ Do not add `-v`; its dedicated realm volume is retained for the next run.
 - A persistent Docker volume stores local Keycloak state. Do not remove it unless you explicitly intend to erase this POC's realm data.
 - Startup imports [`realms/iam-passkey-test-realm.json`](realms/iam-passkey-test-realm.json) into the separate `iam-passkey-test` realm. A fresh qualification project imports it automatically; Keycloak skips an already-existing realm on restart, so editing the file does not update imported state. The file contains no user, password, client secret, or service account.
 - The public `ffs2-iam-passkey-test` client is limited to Authorization Code + PKCE S256 and one loopback callback. Its browser-flow override requires username then passwordless WebAuthn, with user verification and discoverable credentials required; it has no cookie, password, OTP, recovery-code, or broker fallback. The stock realm flow remains available for the test user's initial passkey enrollment through the account console.
+- The client explicitly includes Keycloak's `basic` default client scope. On Keycloak 26.8.2 this scope provides the `auth_time` session-note mapper; omitting it caused the first signed-token validation attempt to fail because `auth_time` was absent.
 - The Keycloak AMR mapper emits `urn:ffs2:iam:amr:webauthn-uv` only from the successful WebAuthn Passwordless execution. Its reference max age is explicitly 300 seconds. This avoids relying on the default implicated by [Keycloak issue #54497](https://github.com/keycloak/keycloak/issues/54497), but does **not** make the marker proof by itself or qualify SSO/refresh behavior.
 - `apps/iam/scripts/keycloak-passkey-poc.mjs` runs a loopback-only browser authorization-code + PKCE check, validates the signed ID token with the discovered RS256 JWKS, and prints sanitized claims only. It never writes or prints tokens. Run it from the repository root with `KEYCLOAK_POC_ISSUER=http://localhost:18081/realms/iam-passkey-test node apps/iam/scripts/keycloak-passkey-poc.mjs`; add `--timeout-seconds=30` for expected negative attempts. To hold the refresh token in memory and inspect a refresh after the AMR window, use `--refresh-after-seconds=310`.
 
@@ -56,17 +57,17 @@ Do not add `-v`; its dedicated realm volume is retained for the next run.
 3. Enroll a passkey on a supported browser/authenticator. Never use a personal production credential for this POC.
 4. The test client is separate from the Account Console flow. Its required execution must still demand the passkey even if the user retains a password for enrollment.
 
-### Qualification matrix (still to run)
+### Qualification matrix (in progress)
 
-| Case | Expected result |
-| --- | --- |
-| Supported passkey with UV | Signed ID token contains the exact private AMR marker and integer `auth_time`; the helper reports signature, issuer, audience, nonce and conservative freshness checks. |
-| Password-only / OTP / recovery | No successful callback and no qualifying token. The strict client flow must not show or accept a weaker fallback. |
-| Authenticator with UV unavailable/declined | Registration or assertion is rejected by Keycloak's required-UV policy; no qualifying token. Use a disposable virtual authenticator or suitable test key. |
-| Existing Keycloak SSO cookie | The strict client still requires WebAuthn; `prompt=login`, `max_age=0` and the no-cookie flow are checked together. Compare `auth_time`, not only `iat`. |
-| Refresh after 310 seconds | `auth_time` remains the original authentication time and the 300-second execution reference is absent; refresh never counts as a new ceremony. |
+| Case | Expected result | Observed result |
+| --- | --- | --- |
+| Supported passkey with UV | Signed ID token contains the exact private AMR marker and integer `auth_time`; the helper reports signature, issuer, audience, nonce and conservative freshness checks. | **Passed (2026-12-13):** Chrome 157 with the synthetic user and enrolled Google Password Manager passkey. RS256, issuer, audience, nonce, exact AMR marker, integer `auth_time`, and conservative freshness checks passed. |
+| Password-only / OTP / recovery | No successful callback and no qualifying token. The strict client flow must not show or accept a weaker fallback. | Pending. |
+| Authenticator with UV unavailable/declined | Registration or assertion is rejected by Keycloak's required-UV policy; no qualifying token. Use a disposable virtual authenticator or suitable test key. | Pending. |
+| Existing Keycloak SSO cookie | The strict client still requires WebAuthn; `prompt=login`, `max_age=0` and the no-cookie flow are checked together. Compare `auth_time`, not only `iat`. | Pending. |
+| Refresh after 310 seconds | `auth_time` remains the original authentication time and the 300-second execution reference is absent; refresh never counts as a new ceremony. | **Passed (2026-12-13):** `auth_time` stayed unchanged, the AMR marker was absent, and the helper's refresh checks passed. |
 
-These are acceptance expectations, not results already observed. The marker-to-UV mapping remains unqualified until the positive and negative browser/authenticator cases pass on Keycloak `26.8.2`. The bootstrap-only IAM callback, normal IAM login/session flow, and `client_credentials` are not tested by this helper.
+The captured positive/refresh report contained passing checks but the process exited with status 1 because the helper's final aggregate check read a nonexistent property name. That helper bug is fixed; a run has not yet been repeated after the fix. Negative cases and SSO remain pending, so the overall marker-to-UV release gate stays closed. The bootstrap-only IAM callback, normal IAM login/session flow, and `client_credentials` are not tested by this helper.
 
 References: [Keycloak 26.8.2 Authentication Flows](https://www.keycloak.org/docs/26.8.2/server_admin/#_authentication-flows), [Keycloak 26.8.2 Passkeys](https://www.keycloak.org/docs/26.8.2/server_admin/#passkeys_server_administration_guide), [Keycloak realm import](https://www.keycloak.org/server/importExport), and [issue #54497](https://github.com/keycloak/keycloak/issues/54497).
 

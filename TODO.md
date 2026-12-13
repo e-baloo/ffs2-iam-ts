@@ -17,16 +17,19 @@ Dernière mise à jour : 2026-12-13.
 - [x] Faire passer `pnpm check` : typechecks, 320 tests IAM, 4 tests admin et builds.
 - [x] Valider le JSON du realm, la configuration Compose, la syntaxe du helper et `git diff --check`.
 - [x] Implémenter les fondations et tranches IAM déjà documentées : workspace TypeScript/NestJS, premières migrations et persistances SQLite, slices d’audit/outbox, domaine/RBAC pur et quelques use cases internes non exposés. Voir [`docs/12-implementation-status.md`](docs/12-implementation-status.md) pour le détail et les limites.
+- [x] Créer un compte Keycloak synthétique temporaire pour le test manuel; ses identifiants sont conservés dans un fichier local protégé (mode `0600`), hors du dépôt.
 
 ## À faire — qualification Keycloak et preuve passkey (priorité immédiate)
 
-- [ ] Créer manuellement un utilisateur synthétique jetable dans le realm et inscrire une passkey de test via l’Account Console. Ne pas utiliser de credential personnel de production.
-- [ ] Exécuter un login passkey avec UV et vérifier sur un ID token signé le marqueur AMR exact `urn:ffs2:iam:amr:webauthn-uv`, `auth_time`, issuer, audience, nonce et fraîcheur.
+- [x] Ouvrir l’Account Console du realm et inscrire une passkey de test pour le compte synthétique préparé. L’Admin API confirme maintenant un credential `webauthn-passwordless`; cela ne qualifie pas encore une assertion UV.
+- [x] Vérifier un login passkey positif avec UV sur un ID token signé : marqueur AMR exact `urn:ffs2:iam:amr:webauthn-uv`, `auth_time`, issuer, audience, nonce et fraîcheur. Cela ne remplace pas les cas négatifs restant à qualifier.
 - [ ] Vérifier les cas négatifs : mot de passe seul, OTP/récupération, UV indisponible ou refusée, et absence de fallback.
 - [ ] Tester un cookie SSO existant avec le flow strict, `prompt=login` et `max_age=0`; comparer `auth_time`, pas seulement `iat`.
-- [ ] Tester un refresh après 310 secondes : `auth_time` doit rester celui de l’authentification initiale et le marqueur expiré ne doit plus qualifier la preuve.
+- [x] Tester un refresh après 310 secondes : observé, `auth_time` reste celui de l’authentification initiale et le marqueur n’est plus présent.
 - [ ] Tester les limites de fraîcheur et le comportement du mapper/max-age de Keycloak 26.8.2, notamment au regard de l’issue [#54497](https://github.com/keycloak/keycloak/issues/54497).
 - [ ] Consigner les résultats positifs et négatifs. Ne pas ouvrir le gate de preuve UV tant que ces tests navigateur/authentificateur ne sont pas concluants.
+
+> **Résultat provisoire (2026-12-13) :** une tentative automatisée avec Chrome 157 et un authentificateur CTAP2 virtuel n’a pas persisté la credential; l’enrôlement manuel du compte synthétique, lui, est confirmé par l’Admin API. Sept exécutions précédentes du helper ont échoué. Le dernier échec de validation ID token était dû au scope Keycloak `basic` manquant sur le client; ce scope (qui fournit `auth_time`) a été ajouté au client local et au JSON du realm. La tentative suivante a vérifié l’ID token signé (RS256, issuer, audience, nonce), le marqueur AMR exact et la fraîcheur (`proofFreshAtCapture: true`). Le refresh à 310 s a conservé `auth_time`, retiré le marqueur et passé ses contrôles. Cette exécution a néanmoins rendu le code de sortie 1 à cause d’un défaut du helper qui lisait un nom de propriété inexistant; le défaut est corrigé dans le code, sans nouveau run après correction. Les cas négatifs, SSO et limites de fraîcheur restent à qualifier; le gate global UV demeure fermé.
 
 Pour lancer le helper après création/enrôlement de l’utilisateur :
 

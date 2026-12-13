@@ -74,6 +74,7 @@
       },
       "fullScopeAllowed": false,
       "defaultClientScopes": [
+        "basic",
         "web-origins",
         "acr",
         "profile",

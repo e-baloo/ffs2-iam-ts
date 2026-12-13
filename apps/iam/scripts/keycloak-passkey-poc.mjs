@@ -18,6 +18,8 @@ const PROOF_MARKER = 'urn:ffs2:iam:amr:webauthn-uv';
 const PROOF_MAX_AGE_MS = 300_000;
 const AUTH_TIME_PRECISION_MS = 1_000;
 const MAX_RESPONSE_BYTES = 64 * 1024;
+let failureStage = 'startup';
+let failureDetail;
 
 const options = parseOptions(process.argv.slice(2));
 const issuer = process.env.KEYCLOAK_POC_ISSUER ?? DEFAULT_ISSUER;
@@ -26,11 +28,13 @@ const clockUncertaintyMs = readClockUncertainty();
 try {
     await run();
 } catch {
-    console.error('The local Keycloak passkey check failed. No token or provider response was printed.');
+    const detail = failureDetail ? ` (${failureDetail})` : '';
+    console.error(`The local Keycloak passkey check failed during ${failureStage}${detail}. No token or provider response was printed.`);
     process.exitCode = 1;
 }
 
 async function run() {
+    failureStage = 'provider-discovery';
     const issuerUrl = validateIssuer(issuer);
     const metadata = await fetchJson(`${issuer}/.well-known/openid-configuration`);
 
@@ -61,11 +65,13 @@ async function run() {
         max_age: '0',
     }).toString();
 
+    failureStage = 'callback-listener';
     await listen(server);
     console.info(`Open this local URL in the browser you want to test: http://${CALLBACK_HOST}:${CALLBACK_PORT}/start`);
     console.info(`Waiting up to ${options.timeoutSeconds} seconds for the loopback callback.`);
 
     try {
+        failureStage = 'waiting-for-callback';
         const callback = await waitForCallback(server, state, options.timeoutSeconds, authorizationUrl, issuer);
         await close(server);
 
@@ -73,11 +79,13 @@ async function run() {
             throw new Error('Authorization was not completed');
         }
 
+        failureStage = 'authorization-code-exchange';
         const tokens = await exchangeCode(tokenEndpoint, callback.code, codeVerifier);
         const keySet = createRemoteJWKSet(new URL(jwksUri), { timeoutDuration: 5_000 });
+        failureStage = 'id-token-validation';
         const initial = await verifyIdToken(tokens.id_token, keySet, nonce);
         const initialReport = buildClaimReport(initial);
-        const initialEvidenceCheck = initialReport.markerPresent && initialReport.proofFreshAtCapture;
+        const initialEvidenceCheck = initialReport.privateWebAuthnUvMarkerPresent && initialReport.proofFreshAtCapture;
 
         const report = {
             issuer,
@@ -88,6 +96,7 @@ async function run() {
         };
 
         if (options.refreshAfterSeconds !== undefined) {
+            failureStage = 'refresh-check';
             report.refresh = await checkRefresh({
                 delaySeconds: options.refreshAfterSeconds,
                 refreshToken: tokens.refresh_token,
@@ -97,6 +106,7 @@ async function run() {
             });
         }
 
+        failureStage = 'report';
         console.info(JSON.stringify(report, null, 2));
 
         if (
@@ -131,23 +141,42 @@ async function exchangeCode(tokenEndpoint, code, codeVerifier) {
 }
 
 async function verifyIdToken(idToken, keySet, expectedNonce) {
-    const { payload, protectedHeader } = await jwtVerify(idToken, keySet, {
-        issuer,
-        audience: CLIENT_ID,
-        algorithms: ['RS256'],
-        requiredClaims: ['iss', 'sub', 'aud', 'exp', 'iat', 'auth_time'],
-        maxTokenAge: 3_600,
-        clockTolerance: 0,
-    });
+    let verified;
+    try {
+        verified = await jwtVerify(idToken, keySet, {
+            issuer,
+            audience: CLIENT_ID,
+            algorithms: ['RS256'],
+            requiredClaims: ['iss', 'sub', 'aud', 'exp', 'iat', 'auth_time'],
+            maxTokenAge: 3_600,
+            clockTolerance: 0,
+        });
+    } catch (error) {
+        const code = typeof error?.code === 'string' && /^ERR_(JWT|JWS|JWKS)_[A-Z_]+$/.test(error.code)
+            ? error.code
+            : 'verification-error';
+        const claim = ['iss', 'sub', 'aud', 'exp', 'iat', 'auth_time', 'nonce'].includes(error?.claim)
+            ? ` claim=${error.claim}`
+            : '';
+        failureDetail = `${code}${claim}`;
+        throw error;
+    }
 
-    if (
-        protectedHeader.alg !== 'RS256' ||
-        !Number.isSafeInteger(payload.auth_time) ||
-        !Number.isSafeInteger(payload.iat) ||
-        payload.auth_time <= 0 ||
-        payload.auth_time > payload.iat ||
-        (expectedNonce !== undefined && payload.nonce !== expectedNonce)
-    ) {
+    const { payload, protectedHeader } = verified;
+    if (protectedHeader.alg !== 'RS256') {
+        failureDetail = 'unexpected-signing-algorithm';
+        throw new Error('Invalid ID token evidence');
+    }
+    if (!Number.isSafeInteger(payload.auth_time) || !Number.isSafeInteger(payload.iat)) {
+        failureDetail = 'invalid-auth-time-claims';
+        throw new Error('Invalid ID token evidence');
+    }
+    if (payload.auth_time <= 0 || payload.auth_time > payload.iat) {
+        failureDetail = 'invalid-auth-time-order';
+        throw new Error('Invalid ID token evidence');
+    }
+    if (expectedNonce !== undefined && payload.nonce !== expectedNonce) {
+        failureDetail = 'nonce-mismatch';
         throw new Error('Invalid ID token evidence');
     }
 

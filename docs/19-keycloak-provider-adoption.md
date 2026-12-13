@@ -2,7 +2,7 @@
 
 Date: 2026-12-06.
 
-Status: **Keycloak is the selected authentication authority for human OIDC and machine `client_credentials`. An isolated Keycloak 26.8.2 test project now imports a dedicated passkey-test realm, public PKCE client, required-WebAuthn flow and AMR mapper. Import/discovery/configuration were checked, but no test user, passkey ceremony, ID token, IAM callback, ordinary login or machine-token integration has been qualified.** This decision supersedes the earlier Logto provider decision in [ADR-047](09-decisions-open-questions.md#accepted-architecture-decisions).
+Status: **Keycloak is the selected authentication authority for human OIDC and machine `client_credentials`. A positive passkey login and 310-second refresh have now been observed in the isolated 26.8.2 test realm, including the signed UV marker and its configured expiry. Negative WebAuthn/fallback cases, existing-SSO behavior, and the complete IAM callback/session integration remain unqualified.** This decision supersedes the earlier Logto provider decision in [ADR-047](09-decisions-open-questions.md#accepted-architecture-decisions).
 
 ## Decision and ownership
 
@@ -21,16 +21,16 @@ The original isolated Keycloak `26.8.2` POC remains at `http://127.0.0.1:18080`;
 - PKCE methods include `S256`;
 - JWKS contains an RSA signing key advertising `RS256`.
 
-Read-only Admin REST inspection confirmed the imported realm's RP ID `localhost`, passwordless passkeys enabled, discoverable credentials set to `Yes`, and user verification set to `required`. It also confirmed that the `ffs2-iam-passkey-test` client is public, uses standard code flow with PKCE S256, has implicit/direct grants disabled, and is bound to the `iam-passkey-required` flow. That flow contains only required username and WebAuthn Passwordless executions. The native AMR mapper is enabled for ID/access tokens; its WebAuthn execution is configured with the private marker and explicit `default.reference.maxAge=300` seconds.
+Admin REST inspection confirmed the imported realm's RP ID `localhost`, passwordless passkeys enabled, discoverable credentials set to `Yes`, and user verification set to `required`. It also confirmed that the `ffs2-iam-passkey-test` client is public, uses standard code flow with PKCE S256, has implicit/direct grants disabled, and is bound to the `iam-passkey-required` flow. That flow contains only required username and WebAuthn Passwordless executions. The native AMR mapper is enabled for ID/access tokens; its WebAuthn execution is configured with the private marker and explicit `default.reference.maxAge=300` seconds. The client explicitly includes the Keycloak `basic` default scope, which supplies the `auth_time` session-note mapper on Keycloak 26.8.2.
 
-These are import, discovery, and configuration observations—not evidence that a browser ceremony succeeds or that the marker proves UV in an issued token. The new realm has no test user or credential yet. The initial `master` realm discovery reported:
+The synthetic test user has an enrolled passwordless credential. A positive browser login and refresh result are recorded below; these do not replace the remaining negative and SSO tests. The initial `master` realm discovery reported:
 
 - issuer `http://localhost:18080/realms/master`;
 - `authorization_response_iss_parameter_supported: true`;
 - `S256` in the advertised PKCE methods;
 - an active RSA signing key advertising `RS256` in JWKS.
 
-The master-realm observations and the test-realm metadata are endpoint/configuration evidence only. No human user, service client, signed application ID token or IAM callback run exists. Do not copy the master-realm issuer into application configuration or treat discovery/configuration as a successful login or passkey qualification. `RS256` is currently the IAM verifier's explicit algorithm allowlist; changing that allowlist requires separate review and tests.
+The master-realm observations are endpoint/configuration evidence only. No service client or live IAM bootstrap callback has been qualified. Do not copy the master-realm issuer into application configuration or treat discovery/configuration alone as a successful login or passkey qualification. `RS256` is currently the IAM verifier's explicit algorithm allowlist; changing that allowlist requires separate review and tests.
 
 ## Human OIDC bootstrap slice
 
@@ -40,13 +40,15 @@ This is not ordinary customer login, a complete account-provisioning process, or
 
 Runtime variable names are `IAM_KEYCLOAK_CONNECTION_ID`, `IAM_KEYCLOAK_ISSUER`, `IAM_KEYCLOAK_CLIENT_ID`, `IAM_KEYCLOAK_CLIENT_SECRET`, `IAM_KEYCLOAK_BOOTSTRAP_SUBJECT`, `IAM_KEYCLOAK_AUTHORIZATION_ENDPOINT`, `IAM_KEYCLOAK_TOKEN_ENDPOINT`, `IAM_KEYCLOAK_JWKS_URI`, `IAM_KEYCLOAK_REDIRECT_URI`, `IAM_KEYCLOAK_CLOCK_UNCERTAINTY_MS`, and optional `IAM_KEYCLOAK_ALLOW_INSECURE_LOCALHOST`. The client secret must come from an approved runtime secret source; never commit, print, or include it in reports. The issuer, endpoints, client, redirect and exact expected subject must be independently verified before the one-time bootstrap is attempted.
 
-## Passkey evidence: intentionally unqualified
+## Passkey evidence: positive path observed; overall qualification pending
 
 The IAM adapter currently verifies ID-token signature, exact issuer, client audience, expiry, issued-at age, nonce and authorized-party rules; it pins `RS256`, requires a positive integer `auth_time` in Unix seconds, and rejects tokens without the configured AMR marker `urn:ffs2:iam:amr:webauthn-uv`. It then maps that marker and `auth_time` to the existing IAM-owned proof shape `{version: 1, method: "webauthn", uv: true, authenticated_at_ms}`. The timestamp is second-resolution; the conversion to milliseconds does not add precision. The adapter does not authorize requests or sign an IAM token.
 
 **The custom AMR marker is not cryptographic proof of user verification by itself.** It may only be trusted after a controlled Keycloak realm is configured so that the marker is emitted exclusively by the required WebAuthn Passwordless execution, that execution enforces user verification, and weaker executions cannot reach the qualifying flow or inherit the reference. The AMR mapper's exact reference-matching and age behavior must be checked against Keycloak `26.8.2`; in particular, set and test any authenticator-reference maximum age explicitly rather than relying on a default. See [Keycloak issue #54497](https://github.com/keycloak/keycloak/issues/54497) as a qualification warning, not as evidence that the desired configuration is already achieved.
 
-No `acr_values` request is sent: the earlier Logto ACR value was provider-specific and has been removed. The current request includes `prompt=login` and `max_age=0`; neither substitutes for testing the actual WebAuthn ceremony or proves what Keycloak does across existing SSO, refresh, reauthentication, or recovery paths. The current marker mapping is a code contract pending a qualified realm policy, not an enabled security guarantee.
+On 2026-12-13, a disposable synthetic user completed a passkey login in Chrome 157 with a passkey stored in Google Password Manager. The helper verified the ID-token signature (RS256), issuer, audience, nonce, `exp`/`iat`, exact private AMR marker, integer `auth_time`, and conservative freshness (`proofFreshAtCapture: true`). A refresh after 310 seconds retained the original `auth_time`, omitted the AMR marker, and passed the helper's refresh checks. The captured report itself had a process exit status of 1 because the helper's aggregate check referenced a nonexistent property; that property reference has since been fixed, but no post-fix run has been made. This is positive-path evidence only: password/OTP/recovery rejection, UV refusal, and existing-SSO behavior remain untested, so the overall marker-to-UV release gate stays closed.
+
+No `acr_values` request is sent: the earlier Logto ACR value was provider-specific and has been removed. The current request includes `prompt=login` and `max_age=0`; neither substitutes for testing the actual WebAuthn ceremony or proves what Keycloak does across existing SSO, reauthentication, or recovery paths. The positive marker path and 310-second refresh are observed, but the marker mapping is not an enabled security guarantee until negative and SSO cases also pass.
 
 ## Release gates
 
