@@ -50,6 +50,7 @@ describe('CompleteKeycloakHumanLoginCallbackService', () => {
         expect(result).toEqual({
             connectionId: configuration.connectionId,
             userId: 'user-existing-1',
+            userSecurityEpoch: 0,
             verifiedAuthenticationEvidence: verifiedEvidence,
         });
         expect(exchangeCall).toMatchObject({ code: 'synthetic-one-time-code', redirectUri: configuration.redirectUri });
@@ -215,10 +216,11 @@ const createFixture = (options: {
     };
     const findUserIdByExternalIdentity = vi.fn(() => options.userId);
     const findUserStatus = vi.fn(() => options.status);
+    const findUserSecurityEpoch = vi.fn(() => 0);
     const resolveExistingUser = new ResolveExistingUserForLoginService({
         runInTransaction: operation =>
             operation({
-                identities: { findUserIdByExternalIdentity, findUserStatus },
+                identities: { findUserIdByExternalIdentity, findUserStatus, findUserSecurityEpoch },
             } as never),
     });
     const service = new CompleteKeycloakHumanLoginCallbackService(

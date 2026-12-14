@@ -34,12 +34,14 @@ describe('ResolveExistingUserForLoginService', () => {
         expect(fixture.service.execute({ verifiedAuthenticationEvidence: evidence })).toEqual({
             status: 'resolved',
             userId: 'user-existing-1',
+            userSecurityEpoch: 0,
         });
         expect(fixture.findUserIdByExternalIdentity).toHaveBeenCalledExactlyOnceWith(
             evidence.issuer,
             evidence.subject
         );
         expect(fixture.findUserStatus).toHaveBeenCalledExactlyOnceWith('user-existing-1');
+        expect(fixture.findUserSecurityEpoch).toHaveBeenCalledExactlyOnceWith('user-existing-1');
     });
 
     it('returns the same unavailable result for an unknown external identity', () => {
@@ -61,6 +63,14 @@ describe('ResolveExistingUserForLoginService', () => {
             });
         }
     );
+
+    it('does not resolve a User when its security epoch cannot be read safely', () => {
+        const fixture = createFixture({ userId: 'user-existing-1', status: 'active', securityEpoch: undefined });
+
+        expect(fixture.service.execute({ verifiedAuthenticationEvidence: evidence })).toEqual({
+            status: 'unavailable',
+        });
+    });
 
     it('rejects malformed or weak evidence before opening the unit of work', () => {
         const runInTransaction = vi.fn();
@@ -97,11 +107,18 @@ describe('ResolveExistingUserForLoginService', () => {
     });
 });
 
-const createFixture = (input: { readonly userId: string | undefined; readonly status: UserStatus | undefined }) => {
+const createFixture = (input: {
+    readonly userId: string | undefined;
+    readonly status: UserStatus | undefined;
+    readonly securityEpoch?: number | undefined;
+}) => {
     const findUserIdByExternalIdentity = vi.fn(() => input.userId);
     const findUserStatus = vi.fn(() => input.status);
+    const findUserSecurityEpoch = vi.fn(() =>
+        Object.hasOwn(input, 'securityEpoch') ? input.securityEpoch : 0
+    );
     const transaction = {
-        identities: { findUserIdByExternalIdentity, findUserStatus },
+        identities: { findUserIdByExternalIdentity, findUserStatus, findUserSecurityEpoch },
     } as unknown as IamTransactionPort;
     const unitOfWork = {
         runInTransaction: <T>(operation: (value: IamTransactionPort) => T): T => operation(transaction),
@@ -111,5 +128,6 @@ const createFixture = (input: { readonly userId: string | undefined; readonly st
         service: new ResolveExistingUserForLoginService(unitOfWork),
         findUserIdByExternalIdentity,
         findUserStatus,
+        findUserSecurityEpoch,
     };
 };

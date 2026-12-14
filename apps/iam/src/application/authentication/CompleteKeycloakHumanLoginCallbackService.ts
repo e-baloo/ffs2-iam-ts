@@ -39,6 +39,8 @@ export interface CompleteKeycloakHumanLoginCallbackConfiguration {
 export interface CompletedKeycloakHumanLogin {
     readonly connectionId: string;
     readonly userId: string;
+    /** Snapshot rechecked when a selection context is created. */
+    readonly userSecurityEpoch: number;
     readonly verifiedAuthenticationEvidence: VerifiedAuthenticationEvidence;
 }
 
@@ -137,6 +139,7 @@ export class CompleteKeycloakHumanLoginCallbackService {
         return Object.freeze({
             connectionId: transaction.connectionId,
             userId: resolution.userId,
+            userSecurityEpoch: resolution.userSecurityEpoch,
             verifiedAuthenticationEvidence: Object.freeze({
                 ...evidence,
                 proof: Object.freeze({ ...evidence.proof }),

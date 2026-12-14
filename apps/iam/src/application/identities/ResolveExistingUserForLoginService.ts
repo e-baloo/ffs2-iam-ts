@@ -24,7 +24,7 @@ export interface ResolveExistingUserForLoginCommand {
  * callers cannot use this application result as an account-enumeration signal.
  */
 export type ExistingUserForLoginResolution =
-    | { readonly status: 'resolved'; readonly userId: string }
+    | { readonly status: 'resolved'; readonly userId: string; readonly userSecurityEpoch: number }
     | { readonly status: 'unavailable' };
 
 /**
@@ -49,7 +49,13 @@ export class ResolveExistingUserForLoginService {
                 return Object.freeze({ status: 'unavailable' as const });
             }
 
-            return Object.freeze({ status: 'resolved' as const, userId });
+            const userSecurityEpoch = transaction.identities.findUserSecurityEpoch(userId);
+
+            if (!Number.isSafeInteger(userSecurityEpoch) || (userSecurityEpoch as number) < 0) {
+                return Object.freeze({ status: 'unavailable' as const });
+            }
+
+            return Object.freeze({ status: 'resolved' as const, userId, userSecurityEpoch: userSecurityEpoch as number });
         });
     }
 }
