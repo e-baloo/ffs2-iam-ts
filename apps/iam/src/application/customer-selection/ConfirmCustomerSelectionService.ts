@@ -29,6 +29,7 @@ import type { UuidV7Port } from '../ports/UuidV7Port';
 import type { CustomerSelectionOption } from '../ports/CustomerSelectionRepositoryPort';
 import type { NumberedPage } from '../ports/OrganizationDirectoryPort';
 import { parseUuidV7 } from '../../types/UuidV7';
+import { createCustomerSessionAndRefreshFamilyInTransaction } from '../sessions/CreateCustomerSessionAndRefreshFamilyInTransaction';
 
 const SELECTION_ASSURANCE_PROFILE = 'webauthn_uv_v1' as const;
 const AUTO_SELECTION_PAGE_SIZE = 25;
@@ -351,41 +352,27 @@ export class ConfirmCustomerSelectionService {
                 );
             }
 
-            const createdSession = transaction.sessions.createCustomerSession({
-                sessionId,
-                userId: context.userId,
-                customerId,
-                createdAtMs: nowMs,
-                idleTimeoutMs,
-                absoluteExpiresAtMs,
-                authenticationEvidence: {
-                    proof: AuthenticationProofV1Schema.parse(context.authenticationEvidence.proof),
-                    timestampPrecisionMs: context.authenticationEvidence.timestampPrecisionMs,
+            const sessionCreation = createCustomerSessionAndRefreshFamilyInTransaction(transaction, {
+                session: {
+                    sessionId,
+                    userId: context.userId,
+                    customerId,
+                    createdAtMs: nowMs,
+                    idleTimeoutMs,
+                    absoluteExpiresAtMs,
+                    authenticationEvidence: {
+                        proof: AuthenticationProofV1Schema.parse(context.authenticationEvidence.proof),
+                        timestampPrecisionMs: context.authenticationEvidence.timestampPrecisionMs,
+                    },
+                },
+                refreshFamily: {
+                    familyId,
+                    initialCredentialDigest: initialRefreshCredential.digest,
+                    credentialLifetimeMs: refreshLifetimeMs,
                 },
             });
 
-            if (!createdSession) {
-                throw new IamCommandDenied(
-                    'customer-session-creation-unavailable',
-                    this.sessionAuditEvents.customerSessionCreationDenied({
-                        userId: context.userId,
-                        customerId,
-                        occurredAtMs: nowMs,
-                        context: sessionAuditContext,
-                        reasonCode: 'customer-session-creation-unavailable',
-                    })
-                );
-            }
-
-            const refreshFamily = transaction.sessions.createCustomerRefreshFamily({
-                familyId,
-                sessionId,
-                initialCredentialDigest: initialRefreshCredential.digest,
-                nowMs,
-                credentialLifetimeMs: refreshLifetimeMs,
-            });
-
-            if (refreshFamily.status !== 'created') {
+            if (sessionCreation.status !== 'created') {
                 throw new IamCommandDenied(
                     'customer-session-creation-unavailable',
                     this.sessionAuditEvents.customerSessionCreationDenied({
@@ -406,7 +393,7 @@ export class ConfirmCustomerSelectionService {
                         accessTokenExpiresAtMs,
                         sessionId,
                         refreshCredential: initialRefreshCredential.value,
-                        refreshCredentialExpiresAtMs: refreshFamily.credentialExpiresAtMs,
+                        refreshCredentialExpiresAtMs: sessionCreation.refreshCredentialExpiresAtMs,
                     }),
                 }),
                 auditEvents: [

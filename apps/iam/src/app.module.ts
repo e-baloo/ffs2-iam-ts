@@ -22,7 +22,6 @@ import { CatalogCustomerSessionAuditEventFactoryAdapter } from './adapters/outbo
 import { ProvisionUserIdentityService } from './application/identities/ProvisionUserIdentityService';
 import { CreateCustomerMembershipService } from './application/memberships/CreateCustomerMembershipService';
 import { CreateTenantMembershipService } from './application/memberships/CreateTenantMembershipService';
-import { CreateCustomerSessionService } from './application/sessions/CreateCustomerSessionService';
 import { RevokeCustomerSessionService } from './application/sessions/RevokeCustomerSessionService';
 import { RotateCustomerSessionRefreshCredentialService } from './application/sessions/RotateCustomerSessionRefreshCredentialService';
 import { SystemClockAdapter } from './adapters/outbound/clock/SystemClockAdapter';
@@ -212,23 +211,6 @@ const readSqliteDatabasePath = (): string => {
                 clock: ClockPort,
                 auditEvents: MembershipAuditEventFactoryPort
             ) => new CreateTenantMembershipService(unitOfWork, clock, auditEvents),
-        },
-        {
-            provide: CreateCustomerSessionService,
-            inject: [
-                IAM_DI_TOKENS.SQLITE_RUNTIME,
-                COMMON_DI_TOKENS.CLOCK,
-                IAM_DI_TOKENS.CUSTOMER_SESSION_AUDIT_EVENTS,
-                COMMON_DI_TOKENS.UUID_V7,
-                COMMON_DI_TOKENS.REFRESH_CREDENTIALS,
-            ],
-            useFactory: (
-                unitOfWork: IamUnitOfWorkPort,
-                clock: ClockPort,
-                auditEvents: CustomerSessionAuditEventFactoryPort,
-                uuidV7: UuidV7Port,
-                refreshCredentials: RefreshCredentialPort
-            ) => new CreateCustomerSessionService(unitOfWork, clock, auditEvents, uuidV7, refreshCredentials),
         },
         {
             provide: RevokeCustomerSessionService,

@@ -22,6 +22,7 @@ import type { RefreshCredentialPort } from '../ports/RefreshCredentialPort';
 import { AuthenticationProofV1Schema } from '../authentication/AuthenticationProof';
 import type { VerifiedAuthenticationEvidence } from '../authentication/AuthenticationEvidencePort';
 import { parseCustomerId } from '../../domain/identifiers';
+import { createCustomerSessionAndRefreshFamilyInTransaction } from './CreateCustomerSessionAndRefreshFamilyInTransaction';
 
 export interface CreateCustomerSessionCommand {
     readonly sessionId: string;
@@ -120,35 +121,24 @@ export class CreateCustomerSessionService {
                 );
             }
 
-            const created = transaction.sessions.createCustomerSession({
-                sessionId: command.sessionId,
-                userId: command.userId,
-                customerId,
-                createdAtMs: occurredAtMs,
-                idleTimeoutMs: command.idleTimeoutMs,
-                absoluteExpiresAtMs: command.absoluteExpiresAtMs,
-                authenticationEvidence: sessionAuthenticationEvidence,
+            const sessionCreation = createCustomerSessionAndRefreshFamilyInTransaction(transaction, {
+                session: {
+                    sessionId: command.sessionId,
+                    userId: command.userId,
+                    customerId,
+                    createdAtMs: occurredAtMs,
+                    idleTimeoutMs: command.idleTimeoutMs,
+                    absoluteExpiresAtMs: command.absoluteExpiresAtMs,
+                    authenticationEvidence: sessionAuthenticationEvidence,
+                },
+                refreshFamily: {
+                    familyId,
+                    initialCredentialDigest: initialCredential.digest,
+                    credentialLifetimeMs: command.refreshLifetimeMs,
+                },
             });
 
-            if (!created) {
-                throw new IamCommandDenied(
-                    'customer-session-creation-unavailable',
-                    this.auditEvents.customerSessionCreationDenied({
-                        ...auditInput,
-                        reasonCode: 'customer-session-creation-unavailable',
-                    })
-                );
-            }
-
-            const family = transaction.sessions.createCustomerRefreshFamily({
-                familyId,
-                sessionId: command.sessionId,
-                initialCredentialDigest: initialCredential.digest,
-                nowMs: occurredAtMs,
-                credentialLifetimeMs: command.refreshLifetimeMs,
-            });
-
-            if (family.status !== 'created') {
+            if (sessionCreation.status !== 'created') {
                 throw new IamCommandDenied(
                     'customer-session-creation-unavailable',
                     this.auditEvents.customerSessionCreationDenied({
@@ -162,7 +152,7 @@ export class CreateCustomerSessionService {
                 value: Object.freeze({
                     sessionId: command.sessionId,
                     refreshCredential: initialCredential.value,
-                    refreshCredentialExpiresAtMs: family.credentialExpiresAtMs,
+                    refreshCredentialExpiresAtMs: sessionCreation.refreshCredentialExpiresAtMs,
                 }),
                 auditEvent: this.auditEvents.customerSessionCreated(auditInput),
             };
