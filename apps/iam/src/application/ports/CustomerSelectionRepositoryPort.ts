@@ -13,6 +13,7 @@
 import type { CustomerId } from '../../domain/identifiers';
 import type { CustomerSessionAuthenticationEvidence } from './SessionRepositoryPort';
 import type { SelectionCredentialDigest } from '../../types/SelectionCredentialDigest';
+import type { UuidV7 } from '../../types/UuidV7';
 import type { NumberedPage } from './OrganizationDirectoryPort';
 
 /**
@@ -30,6 +31,7 @@ export interface CustomerSelectionOption {
 }
 
 export interface CustomerSelectionContextCreation {
+    readonly contextId: UuidV7;
     readonly ticketDigest: SelectionCredentialDigest;
     readonly browserBindingDigest: SelectionCredentialDigest;
     readonly userId: string;
@@ -43,6 +45,7 @@ export interface CustomerSelectionContextCreation {
 }
 
 export interface CustomerSelectionContext {
+    readonly contextId: UuidV7;
     readonly userId: string;
     readonly issuer: string;
     readonly subject: string;

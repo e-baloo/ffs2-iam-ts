@@ -20,6 +20,7 @@ import { IAM_SQLITE_MIGRATIONS } from './SqliteMigrations';
 import { SqliteMigrationRunner } from './SqliteMigrationRunner';
 import { SqliteUnitOfWorkAdapter } from './SqliteUnitOfWorkAdapter';
 import { parseSelectionCredentialDigest } from '../../../types/SelectionCredentialDigest';
+import { parseUuidV7 } from '../../../types/UuidV7';
 
 const ISSUER = 'https://idp.example.test/realms/customer';
 const CONNECTION_ID = 'keycloak-alpha';
@@ -37,6 +38,7 @@ describe('SQLite customer login eligibility repository', () => {
                     transaction.customerSelection.findPendingContext(selectionContextLookup(input))
                 )
             ).toEqual({
+                contextId: input.contextId,
                 userId: input.userId,
                 issuer: input.issuer,
                 subject: input.subject,
@@ -52,8 +54,114 @@ describe('SQLite customer login eligibility repository', () => {
                 .get() as Record<string, unknown>;
             expect(persisted.ticket_digest).toBe(input.ticketDigest);
             expect(persisted.browser_binding_digest).toBe(input.browserBindingDigest);
+            expect(persisted.context_id).toBe(input.contextId);
             expect(Object.keys(persisted)).not.toContain('ticket');
             expect(Object.keys(persisted)).not.toContain('browser_binding_token');
+
+            const insertWithoutContextId = connection.prepare(`
+                INSERT INTO customer_selection_contexts (
+                    ticket_digest,
+                    browser_binding_digest,
+                    user_id,
+                    issuer,
+                    subject,
+                    connection_id,
+                    user_security_epoch,
+                    proof_version,
+                    proof_method,
+                    proof_user_verified,
+                    authenticated_at_ms,
+                    timestamp_precision_ms,
+                    created_at_ms,
+                    expires_at_ms,
+                    status,
+                    consumed_at_ms
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', NULL)
+            `);
+            expect(() =>
+                insertWithoutContextId.run(
+                    'c'.repeat(64),
+                    'd'.repeat(64),
+                    input.userId,
+                    input.issuer,
+                    input.subject,
+                    input.connectionId,
+                    input.userSecurityEpoch,
+                    1,
+                    'webauthn',
+                    1,
+                    input.authenticationEvidence.proof.authenticated_at_ms,
+                    input.authenticationEvidence.timestampPrecisionMs,
+                    input.createdAtMs,
+                    input.expiresAtMs
+                )
+            ).toThrow('selection context ID is required');
+        });
+    });
+
+    it('requires a valid, unique UUIDv7 context ID', () => {
+        withSeededRuntime(runtime => {
+            const input = selectionContextInput();
+            expect(runtime.runInTransaction(transaction => transaction.customerSelection.createPendingContext(input))).toBe(
+                true
+            );
+
+            expect(() =>
+                runtime.runInTransaction(transaction =>
+                    transaction.customerSelection.createPendingContext({
+                        ...input,
+                        contextId: 'not-a-uuid' as never,
+                        ticketDigest: parseSelectionCredentialDigest('c'.repeat(64)),
+                        browserBindingDigest: parseSelectionCredentialDigest('d'.repeat(64)),
+                    })
+                )
+            ).toThrow('Customer selection context is invalid.');
+
+            expect(() =>
+                runtime.runInTransaction(transaction =>
+                    transaction.customerSelection.createPendingContext({
+                        ...input,
+                        ticketDigest: parseSelectionCredentialDigest('c'.repeat(64)),
+                        browserBindingDigest: parseSelectionCredentialDigest('d'.repeat(64)),
+                    })
+                )
+            ).toThrow();
+
+            expect(() =>
+                runtime.runInTransaction(transaction =>
+                    transaction.customerSelection.createPendingContext({
+                        ...input,
+                        contextId: parseUuidV7(input.contextId.toUpperCase()),
+                        ticketDigest: parseSelectionCredentialDigest('e'.repeat(64)),
+                        browserBindingDigest: parseSelectionCredentialDigest('f'.repeat(64)),
+                    })
+                )
+            ).toThrow();
+        });
+    });
+
+    it('fails closed for contexts created before the UUIDv7 context-ID migration', () => {
+        withLegacyPendingContext((runtime, connection) => {
+            expect(
+                connection.prepare('SELECT context_id FROM customer_selection_contexts').get()
+            ).toEqual({ context_id: null });
+
+            const lookup = {
+                ticketDigest: parseSelectionCredentialDigest('a'.repeat(64)),
+                browserBindingDigest: parseSelectionCredentialDigest('b'.repeat(64)),
+                nowMs: 100_001,
+            };
+
+            expect(
+                runtime.runInTransaction(transaction =>
+                    transaction.customerSelection.findPendingContext(lookup)
+                )
+            ).toBeUndefined();
+            expect(
+                runtime.runInTransaction(transaction =>
+                    transaction.customerSelection.finishPendingContext({ ...lookup, outcome: 'confirmed' })
+                )
+            ).toBeUndefined();
         });
     });
 
@@ -361,6 +469,7 @@ describe('SQLite customer login eligibility repository', () => {
 });
 
 const selectionContextInput = () => ({
+    contextId: parseUuidV7('018f47a2-7b3c-7def-8abc-1234567890ab'),
     ticketDigest: parseSelectionCredentialDigest('a'.repeat(64)),
     browserBindingDigest: parseSelectionCredentialDigest('b'.repeat(64)),
     userId: 'user-1',
@@ -476,6 +585,78 @@ const withSeededRuntime = (
         connection
             .prepare('INSERT INTO external_identities (issuer, subject, user_id, created_at_ms) VALUES (?, ?, ?, ?)')
             .run(ISSUER, 'opaque-subject-1', 'user-1', 1);
+        const runtime = new SqliteApplicationRuntime(filename);
+
+        try {
+            run(runtime, connection);
+        } finally {
+            runtime.onApplicationShutdown();
+        }
+    } finally {
+        bootstrap.close();
+        rmSync(directory, { recursive: true, force: true });
+    }
+};
+
+const withLegacyPendingContext = (
+    run: (runtime: SqliteApplicationRuntime, connection: Database.Database) => void
+): void => {
+    const directory = mkdtempSync(join(tmpdir(), 'ffs2-iam-legacy-selection-context-'));
+    const filename = join(directory, 'iam.sqlite');
+    const bootstrap = new SqliteUnitOfWorkAdapter<undefined>(filename, () => undefined);
+
+    try {
+        new SqliteMigrationRunner(
+            bootstrap.connectionForInfrastructure,
+            IAM_SQLITE_MIGRATIONS.filter(migration => migration.version <= 10)
+        ).migrate();
+        const connection = bootstrap.connectionForInfrastructure;
+        connection
+            .prepare('INSERT INTO users (user_id, status, created_at_ms, updated_at_ms) VALUES (?, ?, ?, ?)')
+            .run('user-1', 'active', 1, 1);
+        connection
+            .prepare('INSERT INTO external_identities (issuer, subject, user_id, created_at_ms) VALUES (?, ?, ?, ?)')
+            .run(ISSUER, 'opaque-subject-1', 'user-1', 1);
+        connection
+            .prepare(`
+                INSERT INTO customer_selection_contexts (
+                    ticket_digest,
+                    browser_binding_digest,
+                    user_id,
+                    issuer,
+                    subject,
+                    connection_id,
+                    user_security_epoch,
+                    proof_version,
+                    proof_method,
+                    proof_user_verified,
+                    authenticated_at_ms,
+                    timestamp_precision_ms,
+                    created_at_ms,
+                    expires_at_ms,
+                    status,
+                    consumed_at_ms
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            `)
+            .run(
+                'a'.repeat(64),
+                'b'.repeat(64),
+                'user-1',
+                ISSUER,
+                'opaque-subject-1',
+                CONNECTION_ID,
+                0,
+                1,
+                'webauthn',
+                1,
+                10_000,
+                1_000,
+                100_000,
+                400_000,
+                'pending',
+                null
+            );
+
         const runtime = new SqliteApplicationRuntime(filename);
 
         try {

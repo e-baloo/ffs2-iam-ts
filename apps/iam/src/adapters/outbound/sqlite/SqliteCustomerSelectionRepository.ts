@@ -23,6 +23,7 @@ import type {
 import type { NumberedPage } from '../../../application/ports/OrganizationDirectoryPort';
 import { AuthenticationProofV1Schema } from '../../../application/authentication/AuthenticationProof';
 import { SelectionCredentialDigestSchema } from '../../../types/SelectionCredentialDigest';
+import { UuidV7Schema, parseUuidV7 } from '../../../types/UuidV7';
 import {
     CUSTOMER_SELECTION_CONTEXT_MAX_TTL_MS,
     CUSTOMER_SELECTION_CONTEXT_MIN_TTL_MS,
@@ -38,6 +39,7 @@ interface CountRow {
 }
 
 interface SelectionContextRow {
+    readonly context_id: string;
     readonly user_id: string;
     readonly issuer: string;
     readonly subject: string;
@@ -87,6 +89,7 @@ export class SqliteCustomerSelectionRepository implements CustomerSelectionRepos
             INSERT INTO customer_selection_contexts (
                 ticket_digest,
                 browser_binding_digest,
+                context_id,
                 user_id,
                 issuer,
                 subject,
@@ -103,6 +106,7 @@ export class SqliteCustomerSelectionRepository implements CustomerSelectionRepos
                 consumed_at_ms
             )
             SELECT
+                ?,
                 ?,
                 ?,
                 users.user_id,
@@ -130,6 +134,7 @@ export class SqliteCustomerSelectionRepository implements CustomerSelectionRepos
         `).run(
             context.ticketDigest,
             context.browserBindingDigest,
+            context.contextId,
             context.issuer,
             context.subject,
             context.connectionId,
@@ -155,6 +160,7 @@ export class SqliteCustomerSelectionRepository implements CustomerSelectionRepos
         const row = this.connection
             .prepare(`
                 SELECT
+                    selection.context_id,
                     selection.user_id,
                     selection.issuer,
                     selection.subject,
@@ -179,6 +185,7 @@ export class SqliteCustomerSelectionRepository implements CustomerSelectionRepos
                 WHERE selection.ticket_digest = ?
                     AND selection.browser_binding_digest = ?
                     AND selection.status = 'pending'
+                    AND selection.context_id IS NOT NULL
                     AND selection.created_at_ms <= ?
                     AND selection.expires_at_ms > ?
             `)
@@ -205,6 +212,7 @@ export class SqliteCustomerSelectionRepository implements CustomerSelectionRepos
                 WHERE ticket_digest = ?
                     AND browser_binding_digest = ?
                     AND status = 'pending'
+                    AND context_id IS NOT NULL
                     AND created_at_ms <= ?
                     AND expires_at_ms > ?
                     AND EXISTS (
@@ -220,6 +228,7 @@ export class SqliteCustomerSelectionRepository implements CustomerSelectionRepos
                             AND external_identities.subject = customer_selection_contexts.subject
                     )
                 RETURNING
+                    context_id,
                     user_id,
                     issuer,
                     subject,
@@ -314,6 +323,7 @@ export class SqliteCustomerSelectionRepository implements CustomerSelectionRepos
 }
 
 const validateContextCreation = (input: CustomerSelectionContextCreation): CustomerSelectionContextCreation => {
+    const contextId = UuidV7Schema.safeParse(input.contextId);
     const ticketDigest = SelectionCredentialDigestSchema.safeParse(input.ticketDigest);
     const browserBindingDigest = SelectionCredentialDigestSchema.safeParse(input.browserBindingDigest);
     const proof = AuthenticationProofV1Schema.safeParse(input.authenticationEvidence?.proof);
@@ -321,6 +331,7 @@ const validateContextCreation = (input: CustomerSelectionContextCreation): Custo
     const lifetimeMs = input.expiresAtMs - input.createdAtMs;
 
     if (
+        !contextId.success ||
         !ticketDigest.success ||
         !browserBindingDigest.success ||
         ticketDigest.data === browserBindingDigest.data ||
@@ -347,6 +358,7 @@ const validateContextCreation = (input: CustomerSelectionContextCreation): Custo
 
     return Object.freeze({
         ...input,
+        contextId: contextId.data,
         ticketDigest: ticketDigest.data,
         browserBindingDigest: browserBindingDigest.data,
         authenticationEvidence: Object.freeze({
@@ -379,6 +391,7 @@ const validateContextLookup = (input: CustomerSelectionContextLookup): CustomerS
 
 const mapSelectionContext = (row: SelectionContextRow): CustomerSelectionContext =>
     Object.freeze({
+        contextId: parseUuidV7(row.context_id),
         userId: row.user_id,
         issuer: row.issuer,
         subject: row.subject,
