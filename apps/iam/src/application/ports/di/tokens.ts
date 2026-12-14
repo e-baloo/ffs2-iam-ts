@@ -30,6 +30,7 @@ import type { MembershipAuditEventFactoryPort } from '../MembershipAuditEventFac
 import type { CustomerSessionAuditEventFactoryPort } from '../CustomerSessionAuditEventFactoryPort';
 import type { KeycloakBootstrapFlowPort } from '../../authentication/KeycloakBootstrapFlowPort';
 import type { CustomerAccessTokenPort } from '../CustomerAccessTokenPort';
+import type { KeycloakHumanLoginFlowPort } from '../../authentication/KeycloakHumanLoginFlowPort';
 
 /** Sole owner of shared technical token declarations in this application composition. */
 export const COMMON_DI_TOKENS = Object.freeze({
@@ -72,6 +73,10 @@ export const IAM_DI_TOKENS = Object.freeze({
     CUSTOMER_ACCESS_TOKEN_SIGNER: createDiToken<CustomerAccessTokenPort | null>({
         bc: 'iam',
         binding: 'customer-access-token-signer',
+    }),
+    KEYCLOAK_HUMAN_LOGIN_FLOW: createDiToken<KeycloakHumanLoginFlowPort | null>({
+        bc: 'iam',
+        binding: 'keycloak-human-login-flow',
     }),
     ORGANIZATION_DIRECTORY: createDiToken<OrganizationDirectoryPort>({
         bc: 'iam',

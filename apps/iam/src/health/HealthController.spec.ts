@@ -28,6 +28,8 @@ const createTestingModule = async () => {
         .useValue(join(directory, 'iam.sqlite'))
         .overrideProvider(IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_SIGNER)
         .useValue(null)
+        .overrideProvider(IAM_DI_TOKENS.KEYCLOAK_HUMAN_LOGIN_FLOW)
+        .useValue(null)
         .compile();
 
     return {

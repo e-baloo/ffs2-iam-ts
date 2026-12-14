@@ -1,0 +1,280 @@
+/*
+ * Copyright (c) 2026 FFS2 IP SAS. All rights reserved.
+ * Proprietary and confidential.
+ * Licensed under the FFS2 Commercial License.
+ *
+ * Use, reproduction, modification, distribution, or disclosure of this
+ * source code, in whole or in part, is prohibited except under a valid
+ * written commercial agreement with FFS2 IP SAS.
+ *
+ * See LICENSE.md for the full license terms.
+ */
+
+import { createPublicKey, generateKeyPairSync } from 'node:crypto';
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Test, type TestingModule } from '@nestjs/testing';
+import { SignJWT } from 'jose';
+import { describe, expect, it } from 'vitest';
+import { AuthenticateCustomerAccessTokenService } from './application/authentication/AuthenticateCustomerAccessTokenService';
+import { JoseCustomerAccessTokenVerifierAdapter } from './adapters/outbound/crypto/JoseCustomerAccessTokenVerifierAdapter';
+import { AppModule } from './app.module';
+import type { KeycloakHumanLoginFlowPort } from './application/authentication/KeycloakHumanLoginFlowPort';
+import { KEYCLOAK_WEBAUTHN_UV_AMR } from './adapters/outbound/oidc/KeycloakAuthenticationEvidenceAdapter';
+import { SqliteUnitOfWorkAdapter } from './adapters/outbound/sqlite/SqliteUnitOfWorkAdapter';
+import type { IamUnitOfWorkPort } from './application/ports/IamTransactionPort';
+import { parseUnixTimestampSeconds } from './domain/durations';
+import { IAM_DI_TOKENS } from './application/ports/di/tokens';
+
+const HUMAN_ISSUER = 'https://keycloak.example.test/realms/iam';
+const HUMAN_CLIENT_ID = 'synthetic-human-client';
+const HUMAN_TOKEN_ENDPOINT = `${HUMAN_ISSUER}/protocol/openid-connect/token`;
+const HUMAN_JWKS_URI = `${HUMAN_ISSUER}/protocol/openid-connect/certs`;
+const HUMAN_REDIRECT_URI = 'https://iam.example.test/auth/oidc/human/callback';
+const CONNECTION_ID = 'keycloak-human-login';
+const USER_ID = 'user-human-login-synthetic';
+const SUBJECT = 'synthetic-human-login-subject';
+const CUSTOMER_ID = '1000000001';
+const IAM_ISSUER = 'https://iam.example.test';
+const IAM_AUDIENCE = 'ffs2-api';
+const IAM_KEY_ID = 'synthetic-iam-signing-key';
+
+const CONFIGURATION_KEYS = [
+    'IAM_KEYCLOAK_CONNECTION_ID',
+    'IAM_KEYCLOAK_ISSUER',
+    'IAM_KEYCLOAK_CLIENT_ID',
+    'IAM_KEYCLOAK_CLIENT_SECRET',
+    'IAM_KEYCLOAK_BOOTSTRAP_SUBJECT',
+    'IAM_KEYCLOAK_AUTHORIZATION_ENDPOINT',
+    'IAM_KEYCLOAK_TOKEN_ENDPOINT',
+    'IAM_KEYCLOAK_JWKS_URI',
+    'IAM_KEYCLOAK_REDIRECT_URI',
+    'IAM_KEYCLOAK_CLOCK_UNCERTAINTY_MS',
+    'IAM_KEYCLOAK_ALLOW_INSECURE_LOCALHOST',
+    'IAM_KEYCLOAK_HUMAN_LOGIN_CONNECTION_ID',
+    'IAM_KEYCLOAK_HUMAN_LOGIN_ISSUER',
+    'IAM_KEYCLOAK_HUMAN_LOGIN_CLIENT_ID',
+    'IAM_KEYCLOAK_HUMAN_LOGIN_CLIENT_SECRET',
+    'IAM_KEYCLOAK_HUMAN_LOGIN_AUTHORIZATION_ENDPOINT',
+    'IAM_KEYCLOAK_HUMAN_LOGIN_TOKEN_ENDPOINT',
+    'IAM_KEYCLOAK_HUMAN_LOGIN_JWKS_URI',
+    'IAM_KEYCLOAK_HUMAN_LOGIN_REDIRECT_URI',
+    'IAM_KEYCLOAK_HUMAN_LOGIN_CLOCK_UNCERTAINTY_MS',
+    'IAM_KEYCLOAK_HUMAN_LOGIN_ALLOW_INSECURE_LOCALHOST',
+    'IAM_CUSTOMER_ACCESS_TOKEN_ISSUER',
+    'IAM_CUSTOMER_ACCESS_TOKEN_AUDIENCE',
+    'IAM_CUSTOMER_ACCESS_TOKEN_KEY_ID',
+    'IAM_CUSTOMER_ACCESS_TOKEN_PRIVATE_KEY_FILE',
+] as const;
+
+describe('AppModule ordinary human-login composition', () => {
+    it('completes a synthetic OIDC login through context, session, refresh, and a verifiable IAM token', async () => {
+        const directory = mkdtempSync(join(tmpdir(), 'ffs2-iam-human-login-module-'));
+        const keyFile = join(directory, 'human-login-signing-key.pem');
+        const keyPair = generateKeyPairSync('rsa', { modulusLength: 2_048 });
+        const providerKeys = generateKeyPairSync('rsa', { modulusLength: 2_048 });
+        writeFileSync(keyFile, keyPair.privateKey.export({ format: 'pem', type: 'pkcs8' }), { mode: 0o600 });
+        chmodSync(keyFile, 0o600);
+        const databaseFile = join(directory, 'iam.sqlite');
+        const issuerJwk = {
+            ...providerKeys.publicKey.export({ format: 'jwk' }),
+            use: 'sig',
+            alg: 'RS256',
+            kid: 'synthetic-keycloak-signing-key',
+        };
+
+        const originalEnvironment = new Map(CONFIGURATION_KEYS.map(key => [key, process.env[key]]));
+        const originalFetch = globalThis.fetch;
+        let testingModule: TestingModule | undefined;
+        let currentNonce: string | undefined;
+        let tokenEndpointCalls = 0;
+        let jwksEndpointCalls = 0;
+
+        const syntheticFetch: typeof fetch = async (input, init) => {
+            const url = input instanceof URL ? input : new URL(typeof input === 'string' ? input : input.url);
+
+            if (url.href === HUMAN_TOKEN_ENDPOINT) {
+                tokenEndpointCalls += 1;
+
+                if (currentNonce === undefined) {
+                    return new Response(null, { status: 400 });
+                }
+
+                const issuedAt = Math.floor(Date.now() / 1_000);
+                const idToken = await new SignJWT({
+                    nonce: currentNonce,
+                    auth_time: issuedAt,
+                    amr: [KEYCLOAK_WEBAUTHN_UV_AMR],
+                })
+                    .setProtectedHeader({ alg: 'RS256', kid: issuerJwk.kid, typ: 'JWT' })
+                    .setIssuer(HUMAN_ISSUER)
+                    .setAudience(HUMAN_CLIENT_ID)
+                    .setSubject(SUBJECT)
+                    .setIssuedAt(issuedAt)
+                    .setExpirationTime(issuedAt + 300)
+                    .sign(providerKeys.privateKey);
+
+                return new Response(JSON.stringify({ id_token: idToken }), {
+                    status: 200,
+                    headers: { 'content-type': 'application/json' },
+                });
+            }
+
+            if (url.href === HUMAN_JWKS_URI) {
+                jwksEndpointCalls += 1;
+
+                return new Response(JSON.stringify({ keys: [issuerJwk] }), {
+                    status: 200,
+                    headers: { 'content-type': 'application/json', 'cache-control': 'max-age=300' },
+                });
+            }
+
+            return new Response(null, { status: 404 });
+        };
+
+        try {
+            for (const key of CONFIGURATION_KEYS) {
+                delete process.env[key];
+            }
+
+            Object.assign(process.env, {
+                IAM_KEYCLOAK_HUMAN_LOGIN_CONNECTION_ID: 'keycloak-human-login',
+                IAM_KEYCLOAK_HUMAN_LOGIN_ISSUER: HUMAN_ISSUER,
+                IAM_KEYCLOAK_HUMAN_LOGIN_CLIENT_ID: HUMAN_CLIENT_ID,
+                IAM_KEYCLOAK_HUMAN_LOGIN_CLIENT_SECRET: 'synthetic-human-client-secret',
+                IAM_KEYCLOAK_HUMAN_LOGIN_AUTHORIZATION_ENDPOINT:
+                    'https://keycloak.example.test/realms/iam/protocol/openid-connect/auth',
+                IAM_KEYCLOAK_HUMAN_LOGIN_TOKEN_ENDPOINT: HUMAN_TOKEN_ENDPOINT,
+                IAM_KEYCLOAK_HUMAN_LOGIN_JWKS_URI: HUMAN_JWKS_URI,
+                IAM_KEYCLOAK_HUMAN_LOGIN_REDIRECT_URI: HUMAN_REDIRECT_URI,
+                IAM_KEYCLOAK_HUMAN_LOGIN_CLOCK_UNCERTAINTY_MS: '1000',
+                IAM_CUSTOMER_ACCESS_TOKEN_ISSUER: IAM_ISSUER,
+                IAM_CUSTOMER_ACCESS_TOKEN_AUDIENCE: IAM_AUDIENCE,
+                IAM_CUSTOMER_ACCESS_TOKEN_KEY_ID: IAM_KEY_ID,
+                IAM_CUSTOMER_ACCESS_TOKEN_PRIVATE_KEY_FILE: keyFile,
+            });
+
+            globalThis.fetch = syntheticFetch;
+            testingModule = await Test.createTestingModule({ imports: [AppModule] })
+                .overrideProvider(IAM_DI_TOKENS.SQLITE_DATABASE_PATH)
+                .useValue(databaseFile)
+                .compile();
+
+            const loginFlow = testingModule.get<KeycloakHumanLoginFlowPort | null>(IAM_DI_TOKENS.KEYCLOAK_HUMAN_LOGIN_FLOW);
+
+            expect(loginFlow).not.toBeNull();
+
+            seedEligibleIdentity(databaseFile);
+            const authorization = loginFlow!.startAuthorization();
+            const authorizationUrl = new URL(authorization.authorizationUrl);
+            currentNonce = authorizationUrl.searchParams.get('nonce') ?? undefined;
+
+            expect(authorizationUrl.searchParams.get('code_challenge_method')).toBe('S256');
+            expect(authorizationUrl.searchParams.get('client_id') === HUMAN_CLIENT_ID).toBe(true);
+            expect(authorizationUrl.searchParams.get('redirect_uri') === HUMAN_REDIRECT_URI).toBe(true);
+            expect(authorizationUrl.searchParams.get('prompt') === 'login').toBe(true);
+            expect(authorizationUrl.searchParams.get('max_age') === '0').toBe(true);
+            expect(/^[A-Za-z0-9_-]{43}$/.test(authorizationUrl.searchParams.get('state') ?? '')).toBe(true);
+            expect(authorization.authorizationUrl.includes(authorization.browserBindingToken)).toBe(false);
+
+            const loginResult = await loginFlow!.completeLogin({
+                callback: {
+                    state: authorizationUrl.searchParams.get('state') ?? '',
+                    browserBindingToken: authorization.browserBindingToken,
+                    authorizationResponseIssuer: HUMAN_ISSUER,
+                    code: 'synthetic-authorization-code',
+                },
+                auditContext: { origin: 'internal' },
+            });
+
+            if (loginResult.status !== 'confirmed') {
+                throw new Error('The synthetic internal human login did not issue the IAM token.');
+            }
+
+            const verifier = new JoseCustomerAccessTokenVerifierAdapter({
+                issuer: IAM_ISSUER,
+                audience: IAM_AUDIENCE,
+                verificationKeys: [{ keyId: IAM_KEY_ID, publicKey: createPublicKey(keyPair.privateKey) }],
+            });
+            const verifiedClaims = await verifier.verifyCustomerAccessToken(
+                loginResult.value.accessToken,
+                parseUnixTimestampSeconds(Math.floor(Date.now() / 1_000))
+            );
+
+            expect(verifiedClaims).toMatchObject({
+                userId: USER_ID,
+                customerId: CUSTOMER_ID,
+                sessionId: loginResult.value.sessionId,
+            });
+            expect(tokenEndpointCalls).toBe(1);
+            expect(jwksEndpointCalls).toBe(1);
+
+            const runtime = testingModule.get<IamUnitOfWorkPort>(IAM_DI_TOKENS.SQLITE_RUNTIME);
+            const authenticated = await new AuthenticateCustomerAccessTokenService(
+                verifier,
+                runtime,
+                { now: () => parseUnixTimestampSeconds(Math.floor(Date.now() / 1_000)) }
+            ).execute({ accessToken: loginResult.value.accessToken });
+
+            if (authenticated.status !== 'authenticated') {
+                throw new Error('The issued synthetic IAM token did not match its committed session.');
+            }
+
+            expect(authenticated.principal).toMatchObject({ userId: USER_ID, customerId: CUSTOMER_ID });
+        } finally {
+            try {
+                await testingModule?.close();
+            } finally {
+                globalThis.fetch = originalFetch;
+
+                for (const [key, value] of originalEnvironment) {
+                    if (value === undefined) {
+                        delete process.env[key];
+                    } else {
+                        process.env[key] = value;
+                    }
+                }
+
+                rmSync(directory, { recursive: true, force: true });
+            }
+        }
+    });
+});
+
+const seedEligibleIdentity = (filename: string): void => {
+    const seed = new SqliteUnitOfWorkAdapter<undefined>(filename, () => undefined);
+
+    try {
+        const connection = seed.connectionForInfrastructure;
+
+        connection
+            .prepare('INSERT INTO users (user_id, status, created_at_ms, updated_at_ms) VALUES (?, ?, ?, ?)')
+            .run(USER_ID, 'active', 1, 1);
+        connection
+            .prepare('INSERT INTO external_identities (issuer, subject, user_id, created_at_ms) VALUES (?, ?, ?, ?)')
+            .run(HUMAN_ISSUER, SUBJECT, USER_ID, 1);
+        connection
+            .prepare(
+                'INSERT INTO customer_refs (customer_id, label, status, source_revision, updated_at_ms) VALUES (?, ?, ?, ?, ?)'
+            )
+            .run(CUSTOMER_ID, 'Synthetic Customer', 'active', 1, 1);
+        connection
+            .prepare(
+                'INSERT INTO customer_memberships (user_id, customer_id, status, created_at_ms, updated_at_ms) VALUES (?, ?, ?, ?, ?)'
+            )
+            .run(USER_ID, CUSTOMER_ID, 'active', 1, 1);
+        connection
+            .prepare(
+                'INSERT INTO customer_oidc_connection_approvals (customer_id, connection_id, issuer, status, created_at_ms, updated_at_ms) VALUES (?, ?, ?, ?, ?, ?)'
+            )
+            .run(CUSTOMER_ID, CONNECTION_ID, HUMAN_ISSUER, 'active', 1, 1);
+        connection
+            .prepare(
+                'INSERT INTO customer_human_authentication_policies (customer_id, required_assurance_profile, status, created_at_ms, updated_at_ms) VALUES (?, ?, ?, ?, ?)'
+            )
+            .run(CUSTOMER_ID, 'webauthn_uv_v1', 'active', 1, 1);
+    } finally {
+        seed.close();
+    }
+};

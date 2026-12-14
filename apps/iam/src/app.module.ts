@@ -15,11 +15,13 @@ import { Iso8601DurationParserAdapter } from './adapters/outbound/durations/Iso8
 import { NodeUuidV7Adapter } from './adapters/outbound/crypto/NodeUuidV7Adapter';
 import { NodeRefreshCredentialAdapter } from './adapters/outbound/crypto/NodeRefreshCredentialAdapter';
 import { JoseCustomerAccessTokenAdapter } from './adapters/outbound/crypto/JoseCustomerAccessTokenAdapter';
+import { NodeSelectionCredentialAdapter } from './adapters/outbound/crypto/NodeSelectionCredentialAdapter';
 import { ConsoleAuditFailureLoggerAdapter } from './adapters/outbound/logging/ConsoleAuditFailureLoggerAdapter';
 import { CatalogUserIdentityAuditEventFactoryAdapter } from './adapters/outbound/audit/CatalogUserIdentityAuditEventFactoryAdapter';
 import { CatalogPlatformOperatorBootstrapAuditEventFactoryAdapter } from './adapters/outbound/audit/CatalogPlatformOperatorBootstrapAuditEventFactoryAdapter';
 import { CatalogMembershipAuditEventFactoryAdapter } from './adapters/outbound/audit/CatalogMembershipAuditEventFactoryAdapter';
 import { CatalogCustomerSessionAuditEventFactoryAdapter } from './adapters/outbound/audit/CatalogCustomerSessionAuditEventFactoryAdapter';
+import { CatalogCustomerSelectionAuditEventFactoryAdapter } from './adapters/outbound/audit/CatalogCustomerSelectionAuditEventFactoryAdapter';
 import { ProvisionUserIdentityService } from './application/identities/ProvisionUserIdentityService';
 import { CreateCustomerMembershipService } from './application/memberships/CreateCustomerMembershipService';
 import { CreateTenantMembershipService } from './application/memberships/CreateTenantMembershipService';
@@ -41,6 +43,7 @@ import { KeycloakAuthenticationEvidenceAdapter } from './adapters/outbound/oidc/
 import { KeycloakAuthorizationCodeExchangeAdapter } from './adapters/outbound/oidc/KeycloakAuthorizationCodeExchangeAdapter';
 import { readKeycloakBootstrapConfiguration } from './adapters/outbound/config/KeycloakBootstrapConfiguration';
 import { readCustomerAccessTokenSigningConfiguration } from './adapters/outbound/config/CustomerAccessTokenSigningConfiguration';
+import { readKeycloakHumanLoginConfiguration } from './adapters/outbound/config/KeycloakHumanLoginConfiguration';
 import { COMMON_DI_TOKENS, IAM_DI_TOKENS } from './application/ports/di/tokens';
 import { HealthController } from './health/HealthController';
 import { KeycloakBootstrapController } from './adapters/inbound/http/KeycloakBootstrapController';
@@ -48,7 +51,15 @@ import { BootstrapFirstPlatformOperatorService } from './application/bootstrap/B
 import { CompleteKeycloakAuthorizationCallbackService } from './application/authentication/CompleteKeycloakAuthorizationCallbackService';
 import { KeycloakBootstrapFlow } from './application/authentication/KeycloakBootstrapFlow';
 import type { KeycloakBootstrapFlowPort } from './application/authentication/KeycloakBootstrapFlowPort';
+import { CompleteKeycloakHumanLoginCallbackService } from './application/authentication/CompleteKeycloakHumanLoginCallbackService';
+import { CompleteKeycloakHumanLoginFlowService } from './application/authentication/CompleteKeycloakHumanLoginFlowService';
+import type { CompleteKeycloakHumanLoginFlowCommand } from './application/authentication/CompleteKeycloakHumanLoginFlowService';
+import type { KeycloakHumanLoginFlowPort } from './application/authentication/KeycloakHumanLoginFlowPort';
 import { StartKeycloakAuthorizationService } from './application/authentication/StartKeycloakAuthorizationService';
+import { ResolveExistingUserForLoginService } from './application/identities/ResolveExistingUserForLoginService';
+import { CreateCustomerSelectionContextService } from './application/customer-selection/CreateCustomerSelectionContextService';
+import { ConfirmCustomerSelectionService } from './application/customer-selection/ConfirmCustomerSelectionService';
+import { CUSTOMER_SELECTION_CONTEXT_MAX_TTL_MS } from './application/ports/CustomerSelectionRepositoryPort';
 import { AuditRetentionCleanupService } from './application/maintenance/AuditRetentionCleanupService';
 import type { AuditRetentionMaintenancePort } from './application/ports/AuditRetentionMaintenancePort';
 import type { AuditWriteMetricsPort } from './application/ports/AuditWriteMetricsPort';
@@ -144,6 +155,111 @@ const KEYCLOAK_BOOTSTRAP_FLOW_PROVIDER = {
     },
 };
 
+const KEYCLOAK_HUMAN_LOGIN_FLOW_PROVIDER = {
+    provide: IAM_DI_TOKENS.KEYCLOAK_HUMAN_LOGIN_FLOW,
+    inject: [
+        IAM_DI_TOKENS.SQLITE_RUNTIME,
+        COMMON_DI_TOKENS.CLOCK,
+        COMMON_DI_TOKENS.UUID_V7,
+        COMMON_DI_TOKENS.DURATION_PARSER,
+        IAM_DI_TOKENS.CUSTOMER_CONFIG,
+        COMMON_DI_TOKENS.REFRESH_CREDENTIALS,
+        IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_SIGNER,
+        IAM_DI_TOKENS.CUSTOMER_SESSION_AUDIT_EVENTS,
+    ],
+    useFactory: (
+        unitOfWork: IamUnitOfWorkPort,
+        clock: ClockPort,
+        uuidV7: UuidV7Port,
+        durationParser: DurationParserPort,
+        customerConfig: CustomerConfigPort,
+        refreshCredentials: RefreshCredentialPort,
+        accessTokens: CustomerAccessTokenPort | null,
+        sessionAuditEvents: CustomerSessionAuditEventFactoryPort
+    ): KeycloakHumanLoginFlowPort | null => {
+        const configuration = readKeycloakHumanLoginConfiguration();
+
+        if (configuration === undefined) {
+            return null;
+        }
+
+        if (accessTokens === null) {
+            throw new Error('Configured Keycloak human login requires the IAM access-token signer.');
+        }
+
+        const selectionCredentials = new NodeSelectionCredentialAdapter();
+        const selectionAuditEvents = new CatalogCustomerSelectionAuditEventFactoryAdapter(uuidV7);
+        const transactions = new InMemoryOidcLoginTransactionAdapter(128);
+        const authorization = new StartKeycloakAuthorizationService(
+            {
+                connectionId: configuration.connectionId,
+                issuer: configuration.issuer,
+                clientId: configuration.clientId,
+                authorizationEndpoint: configuration.authorizationEndpoint,
+                redirectUri: configuration.redirectUri,
+                allowInsecureLocalhost: configuration.allowInsecureLocalhost,
+            },
+            transactions,
+            clock
+        );
+        const codeExchange = new KeycloakAuthorizationCodeExchangeAdapter({
+            issuer: configuration.issuer,
+            tokenEndpoint: configuration.tokenEndpoint,
+            clientId: configuration.clientId,
+            clientSecret: configuration.clientSecret,
+            redirectUri: configuration.redirectUri,
+            allowInsecureLocalhost: configuration.allowInsecureLocalhost,
+        });
+        const authenticationEvidence = new KeycloakAuthenticationEvidenceAdapter({
+            issuer: configuration.issuer,
+            clientId: configuration.clientId,
+            jwksUri: configuration.jwksUri,
+            allowInsecureLocalhost: configuration.allowInsecureLocalhost,
+        });
+        const resolveExistingUser = new ResolveExistingUserForLoginService(unitOfWork);
+        const callback = new CompleteKeycloakHumanLoginCallbackService(
+            {
+                connectionId: configuration.connectionId,
+                issuer: configuration.issuer,
+                clientId: configuration.clientId,
+                redirectUri: configuration.redirectUri,
+            },
+            transactions,
+            codeExchange,
+            authenticationEvidence,
+            resolveExistingUser,
+            clock
+        );
+        const selectionContext = new CreateCustomerSelectionContextService(
+            unitOfWork,
+            selectionCredentials,
+            uuidV7,
+            clock,
+            selectionAuditEvents,
+            CUSTOMER_SELECTION_CONTEXT_MAX_TTL_MS
+        );
+        const confirmation = new ConfirmCustomerSelectionService(
+            unitOfWork,
+            selectionCredentials,
+            refreshCredentials,
+            customerConfig,
+            durationParser,
+            accessTokens,
+            clock,
+            uuidV7,
+            selectionAuditEvents,
+            sessionAuditEvents,
+            configuration.clockUncertaintyMs
+        );
+        const flow = new CompleteKeycloakHumanLoginFlowService(callback, selectionContext, confirmation);
+
+        return Object.freeze({
+            startAuthorization: () => authorization.execute(),
+            completeLogin: (command: CompleteKeycloakHumanLoginFlowCommand) => flow.execute(command),
+        });
+    },
+};
+
 const readSqliteDatabasePath = (): string => {
     const configuredPath = process.env.IAM_DATABASE_PATH;
 
@@ -236,6 +352,7 @@ const readSqliteDatabasePath = (): string => {
                 return configuration === undefined ? null : new JoseCustomerAccessTokenAdapter(configuration);
             },
         },
+        KEYCLOAK_HUMAN_LOGIN_FLOW_PROVIDER,
         {
             provide: RotateCustomerSessionRefreshCredentialService,
             inject: [
