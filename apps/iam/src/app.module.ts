@@ -14,6 +14,7 @@ import { Module } from '@nestjs/common';
 import { Iso8601DurationParserAdapter } from './adapters/outbound/durations/Iso8601DurationParserAdapter';
 import { NodeUuidV7Adapter } from './adapters/outbound/crypto/NodeUuidV7Adapter';
 import { NodeRefreshCredentialAdapter } from './adapters/outbound/crypto/NodeRefreshCredentialAdapter';
+import { JoseCustomerAccessTokenAdapter } from './adapters/outbound/crypto/JoseCustomerAccessTokenAdapter';
 import { ConsoleAuditFailureLoggerAdapter } from './adapters/outbound/logging/ConsoleAuditFailureLoggerAdapter';
 import { CatalogUserIdentityAuditEventFactoryAdapter } from './adapters/outbound/audit/CatalogUserIdentityAuditEventFactoryAdapter';
 import { CatalogPlatformOperatorBootstrapAuditEventFactoryAdapter } from './adapters/outbound/audit/CatalogPlatformOperatorBootstrapAuditEventFactoryAdapter';
@@ -39,6 +40,7 @@ import { InMemoryOidcLoginTransactionAdapter } from './adapters/outbound/oidc/In
 import { KeycloakAuthenticationEvidenceAdapter } from './adapters/outbound/oidc/KeycloakAuthenticationEvidenceAdapter';
 import { KeycloakAuthorizationCodeExchangeAdapter } from './adapters/outbound/oidc/KeycloakAuthorizationCodeExchangeAdapter';
 import { readKeycloakBootstrapConfiguration } from './adapters/outbound/config/KeycloakBootstrapConfiguration';
+import { readCustomerAccessTokenSigningConfiguration } from './adapters/outbound/config/CustomerAccessTokenSigningConfiguration';
 import { COMMON_DI_TOKENS, IAM_DI_TOKENS } from './application/ports/di/tokens';
 import { HealthController } from './health/HealthController';
 import { KeycloakBootstrapController } from './adapters/inbound/http/KeycloakBootstrapController';
@@ -60,6 +62,7 @@ import type { MembershipAuditEventFactoryPort } from './application/ports/Member
 import type { CustomerSessionAuditEventFactoryPort } from './application/ports/CustomerSessionAuditEventFactoryPort';
 import type { UuidV7Port } from './application/ports/UuidV7Port';
 import type { RefreshCredentialPort } from './application/ports/RefreshCredentialPort';
+import type { CustomerAccessTokenPort } from './application/ports/CustomerAccessTokenPort';
 import type { AuditFailureLoggerPort } from './application/ports/AuditFailureLoggerPort';
 
 const DEFAULT_SQLITE_DATABASE_PATH = '/var/lib/iam/iam.sqlite';
@@ -226,6 +229,14 @@ const readSqliteDatabasePath = (): string => {
             ) => new RevokeCustomerSessionService(unitOfWork, clock, auditEvents),
         },
         {
+            provide: IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_SIGNER,
+            useFactory: (): CustomerAccessTokenPort | null => {
+                const configuration = readCustomerAccessTokenSigningConfiguration();
+
+                return configuration === undefined ? null : new JoseCustomerAccessTokenAdapter(configuration);
+            },
+        },
+        {
             provide: RotateCustomerSessionRefreshCredentialService,
             inject: [
                 IAM_DI_TOKENS.SQLITE_RUNTIME,
@@ -233,20 +244,23 @@ const readSqliteDatabasePath = (): string => {
                 IAM_DI_TOKENS.CUSTOMER_SESSION_AUDIT_EVENTS,
                 COMMON_DI_TOKENS.REFRESH_CREDENTIALS,
                 IAM_DI_TOKENS.AUDIT_FAILURE_LOGGER,
+                IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_SIGNER,
             ],
             useFactory: (
                 unitOfWork: IamUnitOfWorkPort,
                 clock: ClockPort,
                 auditEvents: CustomerSessionAuditEventFactoryPort,
                 refreshCredentials: RefreshCredentialPort,
-                failureLogger: AuditFailureLoggerPort
+                failureLogger: AuditFailureLoggerPort,
+                accessTokens: CustomerAccessTokenPort | null
             ) =>
                 new RotateCustomerSessionRefreshCredentialService(
                     unitOfWork,
                     clock,
                     auditEvents,
                     refreshCredentials,
-                    failureLogger
+                    failureLogger,
+                    accessTokens
                 ),
         },
         { provide: IAM_DI_TOKENS.CUSTOMER_CONFIG, useClass: DefaultConfigAdapter },

@@ -26,6 +26,8 @@ const createTestingModule = async () => {
     const testingModule = await Test.createTestingModule({ imports: [AppModule] })
         .overrideProvider(IAM_DI_TOKENS.SQLITE_DATABASE_PATH)
         .useValue(join(directory, 'iam.sqlite'))
+        .overrideProvider(IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_SIGNER)
+        .useValue(null)
         .compile();
 
     return {

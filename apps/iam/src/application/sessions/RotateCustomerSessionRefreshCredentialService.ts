@@ -64,8 +64,8 @@ export class RotateCustomerSessionRefreshCredentialService {
         private readonly auditEvents: CustomerSessionAuditEventFactoryPort,
         private readonly credentials: RefreshCredentialPort,
         private readonly failureLogger: AuditFailureLoggerPort,
-        /** Unset until secure runtime signing-key configuration is wired; active refresh fails closed. */
-        private readonly accessTokens?: CustomerAccessTokenPort
+        /** Null or unset means no secure runtime signing key is configured; active refresh fails closed. */
+        private readonly accessTokens?: CustomerAccessTokenPort | null
     ) {}
 
     async execute(
@@ -108,7 +108,7 @@ export class RotateCustomerSessionRefreshCredentialService {
         let accessTokenExpiresAtMs = 0;
         let accessTokenIssuedAtMs = 0;
 
-        if (candidateSession !== undefined && this.accessTokens !== undefined) {
+        if (candidateSession !== undefined && this.accessTokens != null) {
             const issuedAtSeconds = this.readNowSeconds();
             const nowMs = issuedAtSeconds * 1_000;
             const tokenExpiresAtSeconds = parseUnixTimestampSeconds(
