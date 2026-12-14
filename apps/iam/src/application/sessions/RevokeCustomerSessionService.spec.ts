@@ -15,6 +15,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CatalogCustomerSessionAuditEventFactoryAdapter } from '../../adapters/outbound/audit/CatalogCustomerSessionAuditEventFactoryAdapter';
+import { NodeRefreshCredentialAdapter } from '../../adapters/outbound/crypto/NodeRefreshCredentialAdapter';
 import { NodeUuidV7Adapter } from '../../adapters/outbound/crypto/NodeUuidV7Adapter';
 import { SqliteApplicationRuntime } from '../../adapters/outbound/sqlite/SqliteApplicationRuntime';
 import { SqliteMigrationRunner } from '../../adapters/outbound/sqlite/SqliteMigrationRunner';
@@ -98,6 +99,11 @@ describe('RevokeCustomerSessionService', () => {
                 );
                 expect(JSON.stringify(payloads)).not.toContain('missing-session-raw-id');
                 expect(JSON.stringify(payloads)).not.toContain('session-to-revoke');
+                expect(
+                    reader.connectionForInfrastructure
+                        .prepare('SELECT revoked_at_ms FROM refresh_families WHERE session_id = ?')
+                        .get('session-to-revoke')
+                ).toEqual({ revoked_at_ms: 2_000 });
             } finally {
                 reader.close();
             }
@@ -130,6 +136,17 @@ describe('RevokeCustomerSessionService', () => {
                     transaction.sessions.findCustomerSession('session-audit-failure')?.revokedAtMs
                 )
             ).toBeNull();
+            const reader = new SqliteUnitOfWorkAdapter(filename, () => undefined);
+
+            try {
+                expect(
+                    reader.connectionForInfrastructure
+                        .prepare('SELECT revoked_at_ms FROM refresh_families WHERE session_id = ?')
+                        .get('session-audit-failure')
+                ).toEqual({ revoked_at_ms: null });
+            } finally {
+                reader.close();
+            }
         });
     });
 });
@@ -142,9 +159,11 @@ const createService = (runtime: SqliteApplicationRuntime): RevokeCustomerSession
     );
 
 const seedSession = (runtime: SqliteApplicationRuntime, sessionId: string): void => {
+    const credentials = new NodeRefreshCredentialAdapter();
+    const refreshCredential = credentials.issue();
     expect(
-        runtime.runInTransaction(transaction =>
-            transaction.sessions.createCustomerSession({
+        runtime.runInTransaction(transaction => {
+            const created = transaction.sessions.createCustomerSession({
                 sessionId,
                 userId: 'user-active',
                 customerId: '1000000001',
@@ -152,8 +171,17 @@ const seedSession = (runtime: SqliteApplicationRuntime, sessionId: string): void
                 idleTimeoutMs: 2_000,
                 absoluteExpiresAtMs: 10_000,
                 authenticationEvidence: null,
-            })
-        )
+            });
+            const family = transaction.sessions.createCustomerRefreshFamily({
+                familyId: '018f47a2-7b3c-7def-8abc-1234567890ac',
+                sessionId,
+                initialCredentialDigest: refreshCredential.digest,
+                nowMs: 1_000,
+                credentialLifetimeMs: 8_000,
+            });
+
+            return created && family.status === 'created';
+        })
     ).toBe(true);
 };
 

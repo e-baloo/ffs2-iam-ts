@@ -289,6 +289,14 @@ export class SqliteSessionRepository implements SessionRepositoryPort {
             .run(revokedAtMs, sessionId, revokedAtMs);
 
         if (result.changes === 1) {
+            this.connection
+                .prepare(`
+                    UPDATE refresh_families
+                    SET revoked_at_ms = ?, version = version + 1
+                    WHERE session_id = ? AND revoked_at_ms IS NULL
+                `)
+                .run(revokedAtMs, sessionId);
+
             return { status: 'revoked' };
         }
 

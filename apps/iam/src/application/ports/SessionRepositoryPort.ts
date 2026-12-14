@@ -103,7 +103,8 @@ export interface SessionRepositoryPort {
     /**
      * Revokes an existing active session once. Repeating the operation is an
      * idempotent no-op; an absent session remains distinguishable. Callers
-     * append success audit only for the `revoked` transition.
+     * append success audit only for the `revoked` transition. The first
+     * revocation also closes the session's active refresh family atomically.
      */
     revokeCustomerSession(sessionId: string, revokedAtMs: number): SessionRevocationOutcome;
     /** Creates the first digest-only refresh family for a newly-created session. */
