@@ -58,6 +58,18 @@ describe('AuthenticateCustomerAccessTokenService', () => {
         expect(fixture.transaction.sessions.recordAuthorizedActivity).not.toHaveBeenCalled();
     });
 
+    it('accepts a refreshed token bounded by the current durable idle deadline', async () => {
+        const fixture = createFixture({
+            claims: { expiresAtSeconds: parseUnixTimestampSeconds(125) },
+            session: { idleExpiresAtMs: 130_000 },
+        });
+
+        await expect(fixture.service.execute({ accessToken: TOKEN })).resolves.toMatchObject({
+            status: 'authenticated',
+            principal: { accessTokenExpiresAtMs: 125_000 },
+        });
+    });
+
     it('does not open a persistence transaction when cryptographic verification fails', async () => {
         const fixture = createFixture({ validToken: false });
 

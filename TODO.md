@@ -74,6 +74,7 @@ KEYCLOAK_POC_ISSUER=http://localhost:18081/realms/iam-passkey-test \
   - [x] Contrat et émission interne du JWT client : claims `iss/aud/sub/sid/cid/epoch/iat/nbf/exp`, signature RS256 avec `kid` et clé injectée par configuration de confiance; la confirmation ne rend le token qu’après commit.
 - [ ] Compléter le cycle d’accès IAM : vérification de session/token, sélection/changement de customer, refresh, révocation, logout, configuration/rotation runtime de clés et coordination navigateur.
   - [x] Ajouter la vérification interne RS256 du contrat exact et recouper `sid/sub/cid/epoch/exp` avec session, User actif/epoch courant, customer et membership actifs. Elle ne modifie pas l’activité et n’autorise pas une action; aucun guard HTTP/DI, JWKS public ou câblage runtime de clés.
+  - [x] Intégrer le refresh interne à l’émission d’un nouvel access token : prélecture non mutante, signature avant consommation, revalidation atomique de l’état et des bornes d’expiration; un échec de signature ne consomme pas le refresh. Aucun transport cookie, câblage runtime du signer ni coordination navigateur.
 - [ ] Garder les routes métier et d’autorisation fermées tant que l’authentification, les sessions et l’autorisation end-to-end ne sont pas qualifiées.
 
 ## À faire — client machine

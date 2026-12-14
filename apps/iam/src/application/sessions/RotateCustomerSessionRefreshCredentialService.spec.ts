@@ -13,7 +13,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { CatalogCustomerSessionAuditEventFactoryAdapter } from '../../adapters/outbound/audit/CatalogCustomerSessionAuditEventFactoryAdapter';
 import { NodeRefreshCredentialAdapter } from '../../adapters/outbound/crypto/NodeRefreshCredentialAdapter';
 import { NodeUuidV7Adapter } from '../../adapters/outbound/crypto/NodeUuidV7Adapter';
@@ -22,7 +22,9 @@ import { IAM_SQLITE_MIGRATIONS } from '../../adapters/outbound/sqlite/SqliteMigr
 import { SqliteMigrationRunner } from '../../adapters/outbound/sqlite/SqliteMigrationRunner';
 import { SqliteUnitOfWorkAdapter } from '../../adapters/outbound/sqlite/SqliteUnitOfWorkAdapter';
 import type { AuditFailureDiagnostic, AuditFailureLoggerPort } from '../ports/AuditFailureLoggerPort';
+import type { CustomerAccessTokenClaims, CustomerAccessTokenPort } from '../ports/CustomerAccessTokenPort';
 import { parseUnixTimestampSeconds } from '../../domain/durations';
+import { parseCustomerId } from '../../domain/identifiers';
 import { parseUuidV7 } from '../../types/UuidV7';
 import { RotateCustomerSessionRefreshCredentialService } from './RotateCustomerSessionRefreshCredentialService';
 import { CreateCustomerSessionService } from './CreateCustomerSessionService';
@@ -31,22 +33,28 @@ const context = {
     origin: 'internal' as const,
     coordinationId: parseUuidV7('018f47a2-7b3c-7def-8abc-1234567890ab'),
 };
+const SESSION_REFRESH_1 = '018f47a2-7b3c-7def-8abc-1234567890ad';
+const SESSION_REFRESH_UNAFFECTED = '018f47a2-7b3c-7def-8abc-1234567890ae';
 
 describe('RotateCustomerSessionRefreshCredentialService', () => {
-    it('rotates single-use credentials across runtime connections and revokes only the replaying session', () => {
-        withSeededRuntime((runtime, filename) => {
+    it('issues a replacement access token and rotates single-use credentials atomically', async () => {
+        await withSeededRuntime(async (runtime, filename) => {
             let nowSeconds = 2;
             const credentials = new NodeRefreshCredentialAdapter();
             const initial = createSession(runtime, credentials, () => nowSeconds);
-            const unaffected = createSession(runtime, credentials, () => nowSeconds, 'session-refresh-unaffected');
-            const service = createService(runtime, credentials, () => nowSeconds);
+            const unaffected = createSession(runtime, credentials, () => nowSeconds, SESSION_REFRESH_UNAFFECTED);
+            const accessTokens: CustomerAccessTokenPort & {
+                readonly issueCustomerAccessToken: ReturnType<typeof vi.fn<(claims: CustomerAccessTokenClaims) => Promise<string>>>;
+            } = {
+                issueCustomerAccessToken: vi.fn(async () => 'synthetic-rotated-iam-access-token'),
+            };
+            const service = createService(runtime, credentials, () => nowSeconds, undefined, accessTokens);
 
             nowSeconds = 3;
-            const rotated = service.execute({
-                refreshCredential: initial.refreshCredential,
-                refreshLifetimeMs: 20_000,
-                auditContext: context,
-            });
+            expect(
+                runtime.runInTransaction(transaction => transaction.sessions.recordAuthorizedActivity(initial.sessionId, 3_000))
+            ).toMatchObject({ status: 'recorded' });
+            const rotated = await service.execute(refreshCommand(initial.refreshCredential));
 
             expect(rotated.status).toBe('rotated');
 
@@ -54,6 +62,20 @@ describe('RotateCustomerSessionRefreshCredentialService', () => {
                 throw new Error('Expected the active refresh credential to rotate.');
             }
 
+            expect(rotated.value).toMatchObject({
+                accessToken: 'synthetic-rotated-iam-access-token',
+                accessTokenExpiresAtMs: 10_000,
+                refreshCredentialExpiresAtMs: 10_000,
+            });
+            expect(accessTokens.issueCustomerAccessToken).toHaveBeenCalledExactlyOnceWith({
+                userId: 'user-refresh-1',
+                sessionId: parseUuidV7(SESSION_REFRESH_1),
+                customerId: parseCustomerId('1000000001'),
+                userSecurityEpoch: 0,
+                issuedAtSeconds: parseUnixTimestampSeconds(3),
+                notBeforeSeconds: parseUnixTimestampSeconds(3),
+                expiresAtSeconds: parseUnixTimestampSeconds(10),
+            });
             expect(rotated.value.refreshCredentialExpiresAtMs).toBe(10_000);
             expect(
                 runtime.runInTransaction(transaction =>
@@ -68,18 +90,16 @@ describe('RotateCustomerSessionRefreshCredentialService', () => {
                 },
                 timestampPrecisionMs: 1_000,
             });
+            expect(
+                runtime.runInTransaction(transaction => transaction.sessions.findCustomerSession(initial.sessionId)?.lastActivityAtMs)
+            ).toBe(3_000);
 
             nowSeconds = 4;
             const peerRuntime = new SqliteApplicationRuntime(filename);
 
             try {
-                expect(
-                    createService(peerRuntime, credentials, () => nowSeconds).execute({
-                        refreshCredential: initial.refreshCredential,
-                        refreshLifetimeMs: 20_000,
-                        auditContext: context,
-                    })
-                ).toEqual({
+                await expect(createService(peerRuntime, credentials, () => nowSeconds).execute(refreshCommand(initial.refreshCredential)))
+                    .resolves.toEqual({
                     status: 'denied',
                     reasonCode: 'refresh-credential-unavailable',
                     auditPersisted: true,
@@ -94,24 +114,17 @@ describe('RotateCustomerSessionRefreshCredentialService', () => {
             expect(revokedAtFirstReplay).toBe(4_000);
 
             nowSeconds = 5;
-            expect(
-                service.execute({
-                    refreshCredential: initial.refreshCredential,
-                    refreshLifetimeMs: 20_000,
-                    auditContext: context,
-                })
-            ).toMatchObject({ status: 'denied', auditPersisted: true });
+            await expect(service.execute(refreshCommand(initial.refreshCredential))).resolves.toMatchObject({
+                status: 'denied',
+                auditPersisted: true,
+            });
             expect(
                 runtime.runInTransaction(transaction =>
                     transaction.sessions.findCustomerSession(initial.sessionId)?.revokedAtMs
                 )
             ).toBe(revokedAtFirstReplay);
 
-            const unaffectedRotation = service.execute({
-                refreshCredential: unaffected.refreshCredential,
-                refreshLifetimeMs: 20_000,
-                auditContext: context,
-            });
+            const unaffectedRotation = await service.execute(refreshCommand(unaffected.refreshCredential));
             expect(unaffectedRotation.status).toBe('rotated');
             expect(
                 runtime.runInTransaction(transaction =>
@@ -159,13 +172,10 @@ describe('RotateCustomerSessionRefreshCredentialService', () => {
                     .toBeNull();
                 expect(families.find(family => family.session_id === initial.sessionId)?.revoked_at_ms).toBe(4_000);
                 expect(families.find(family => family.session_id === unaffected.sessionId)?.revoked_at_ms).toBeNull();
-                expect(
-                    service.execute({
-                        refreshCredential: rotated.value.refreshCredential,
-                        refreshLifetimeMs: 20_000,
-                        auditContext: context,
-                    })
-                ).toMatchObject({ status: 'denied', reasonCode: 'refresh-credential-unavailable' });
+                await expect(service.execute(refreshCommand(rotated.value.refreshCredential))).resolves.toMatchObject({
+                    status: 'denied',
+                    reasonCode: 'refresh-credential-unavailable',
+                });
                 expect(JSON.stringify(payloads)).not.toContain(initial.refreshCredential);
                 expect(JSON.stringify(payloads)).not.toContain(rotated.value.refreshCredential);
                 expect(JSON.stringify(payloads)).not.toContain(credentials.digest(initial.refreshCredential));
@@ -176,22 +186,18 @@ describe('RotateCustomerSessionRefreshCredentialService', () => {
         });
     });
 
-    it('rolls back audit and family/session revocation when replay outbox persistence fails', () => {
+    it('rolls back audit and family/session revocation when replay outbox persistence fails', async () => {
         const diagnostics: AuditFailureDiagnostic[] = [];
         const logger: AuditFailureLoggerPort = { log: diagnostic => diagnostics.push(diagnostic) };
 
-        withSeededRuntime((runtime, filename) => {
+        await withSeededRuntime(async (runtime, filename) => {
             let nowSeconds = 2;
             const credentials = new NodeRefreshCredentialAdapter();
             const initial = createSession(runtime, credentials, () => nowSeconds);
             const service = createService(runtime, credentials, () => nowSeconds);
 
             nowSeconds = 3;
-            const rotated = service.execute({
-                refreshCredential: initial.refreshCredential,
-                refreshLifetimeMs: 20_000,
-                auditContext: context,
-            });
+            const rotated = await service.execute(refreshCommand(initial.refreshCredential));
 
             if (rotated.status !== 'rotated') {
                 throw new Error('Expected the active refresh credential to rotate.');
@@ -212,13 +218,7 @@ describe('RotateCustomerSessionRefreshCredentialService', () => {
             }
 
             nowSeconds = 4;
-            expect(
-                service.execute({
-                    refreshCredential: initial.refreshCredential,
-                    refreshLifetimeMs: 20_000,
-                    auditContext: context,
-                })
-            ).toEqual({
+            await expect(service.execute(refreshCommand(initial.refreshCredential))).resolves.toEqual({
                 status: 'denied',
                 reasonCode: 'refresh-credential-unavailable',
                 auditPersisted: false,
@@ -260,11 +260,11 @@ describe('RotateCustomerSessionRefreshCredentialService', () => {
         }, logger);
     });
 
-    it('rejects refresh when the local state store is unavailable and records a sanitized console diagnostic', () => {
+    it('rejects refresh when the local state store is unavailable and records a sanitized console diagnostic', async () => {
         const diagnostics: AuditFailureDiagnostic[] = [];
         const logger: AuditFailureLoggerPort = { log: diagnostic => diagnostics.push(diagnostic) };
 
-        withSeededRuntime((runtime, _filename) => {
+        await withSeededRuntime(async (runtime, _filename) => {
             let nowSeconds = 2;
             const credentials = new NodeRefreshCredentialAdapter();
             const initial = createSession(runtime, credentials, () => nowSeconds);
@@ -272,13 +272,10 @@ describe('RotateCustomerSessionRefreshCredentialService', () => {
 
             runtime.onApplicationShutdown();
 
-            expect(
-                service.execute({
-                    refreshCredential: initial.refreshCredential,
-                    refreshLifetimeMs: 20_000,
-                    auditContext: context,
-                })
-            ).toEqual({ status: 'denied', reasonCode: 'refresh-credential-unavailable' });
+            await expect(service.execute(refreshCommand(initial.refreshCredential))).resolves.toEqual({
+                status: 'denied',
+                reasonCode: 'refresh-credential-unavailable',
+            });
             expect(diagnostics).toEqual([
                 { failureCode: 'local-state-store-unavailable', operation: 'customer-session-refresh' },
             ]);
@@ -286,27 +283,158 @@ describe('RotateCustomerSessionRefreshCredentialService', () => {
             expect(JSON.stringify(diagnostics)).not.toContain(initial.sessionId);
         }, logger);
     });
+
+    it('does not consume refresh when access-token signing fails', async () => {
+        await withSeededRuntime(async (runtime, _filename) => {
+            let nowSeconds = 2;
+            const credentials = new NodeRefreshCredentialAdapter();
+            const initial = createSession(runtime, credentials, () => nowSeconds);
+            const failingSigner: CustomerAccessTokenPort = {
+                issueCustomerAccessToken: vi.fn(async () => {
+                    throw new Error('synthetic-signing-failure');
+                }),
+            };
+            const failingService = createService(runtime, credentials, () => nowSeconds, undefined, failingSigner);
+
+            nowSeconds = 3;
+            await expect(failingService.execute(refreshCommand(initial.refreshCredential))).rejects.toThrow(
+                'synthetic-signing-failure'
+            );
+            expect(
+                runtime.runInTransaction(transaction => transaction.sessions.findCustomerSession(initial.sessionId)?.revokedAtMs)
+            ).toBeNull();
+
+            const retry = await createService(runtime, credentials, () => nowSeconds).execute(
+                refreshCommand(initial.refreshCredential)
+            );
+
+            expect(retry.status).toBe('rotated');
+        });
+    });
+
+    it('fails closed without a configured token signer and leaves the active refresh credential usable', async () => {
+        await withSeededRuntime(async (runtime, _filename) => {
+            let nowSeconds = 2;
+            const credentials = new NodeRefreshCredentialAdapter();
+            const initial = createSession(runtime, credentials, () => nowSeconds);
+            const serviceWithoutSigner = createService(runtime, credentials, () => nowSeconds, undefined, null);
+
+            nowSeconds = 3;
+            await expect(serviceWithoutSigner.execute(refreshCommand(initial.refreshCredential))).resolves.toEqual({
+                status: 'denied',
+                reasonCode: 'refresh-credential-unavailable',
+            });
+            expect(
+                runtime.runInTransaction(transaction => transaction.sessions.findCustomerSession(initial.sessionId)?.revokedAtMs)
+            ).toBeNull();
+
+            const retry = await createService(runtime, credentials, () => nowSeconds).execute(
+                refreshCommand(initial.refreshCredential)
+            );
+
+            expect(retry.status).toBe('rotated');
+        });
+    });
+
+    it('does not consume refresh when the signed access token expires before rotation commits', async () => {
+        await withSeededRuntime(async (runtime, _filename) => {
+            let nowSeconds = 2;
+            const credentials = new NodeRefreshCredentialAdapter();
+            const initial = createSession(runtime, credentials, () => nowSeconds);
+            const slowSigner: CustomerAccessTokenPort = {
+                issueCustomerAccessToken: vi.fn(async () => {
+                    nowSeconds = 4;
+                    return 'synthetic-expired-during-signing-token';
+                }),
+            };
+            const service = createService(runtime, credentials, () => nowSeconds, undefined, slowSigner);
+
+            nowSeconds = 3;
+            await expect(service.execute(refreshCommand(initial.refreshCredential, 1_000))).resolves.toEqual({
+                status: 'denied',
+                reasonCode: 'refresh-credential-unavailable',
+            });
+            expect(
+                runtime.runInTransaction(transaction => transaction.sessions.findCustomerSession(initial.sessionId)?.revokedAtMs)
+            ).toBeNull();
+
+            const retry = await createService(runtime, credentials, () => nowSeconds).execute(
+                refreshCommand(initial.refreshCredential, 1_000)
+            );
+
+            expect(retry.status).toBe('rotated');
+        });
+    });
+
+    it('rechecks membership after preflight and preserves the refresh credential on a state change', async () => {
+        await withSeededRuntime(async (runtime, filename) => {
+            let nowSeconds = 2;
+            const credentials = new NodeRefreshCredentialAdapter();
+            const initial = createSession(runtime, credentials, () => nowSeconds);
+            const signerThatChangesMembership: CustomerAccessTokenPort = {
+                issueCustomerAccessToken: vi.fn(async () => {
+                    const writer = new SqliteUnitOfWorkAdapter(filename, () => undefined);
+
+                    try {
+                        writer.connectionForInfrastructure
+                            .prepare("UPDATE customer_memberships SET status = 'suspended' WHERE user_id = ? AND customer_id = ?")
+                            .run('user-refresh-1', '1000000001');
+                    } finally {
+                        writer.close();
+                    }
+
+                    return 'synthetic-signed-token-before-membership-change';
+                }),
+            };
+            const service = createService(runtime, credentials, () => nowSeconds, undefined, signerThatChangesMembership);
+
+            nowSeconds = 3;
+            await expect(service.execute(refreshCommand(initial.refreshCredential))).resolves.toEqual({
+                status: 'denied',
+                reasonCode: 'refresh-credential-unavailable',
+            });
+            expect(
+                runtime.runInTransaction(transaction => transaction.sessions.findCustomerSession(initial.sessionId)?.revokedAtMs)
+            ).toBeNull();
+
+            const reader = new SqliteUnitOfWorkAdapter(filename, () => undefined);
+
+            try {
+                expect(
+                    reader.connectionForInfrastructure
+                        .prepare('SELECT consumed_at_ms FROM refresh_credentials WHERE credential_digest = ?')
+                        .get(credentials.digest(initial.refreshCredential))
+                ).toEqual({ consumed_at_ms: null });
+            } finally {
+                reader.close();
+            }
+        });
+    });
 });
 
 const createService = (
     runtime: SqliteApplicationRuntime,
     credentials: NodeRefreshCredentialAdapter,
     nowSeconds: () => number,
-    logger: AuditFailureLoggerPort = { log: () => undefined }
+    logger: AuditFailureLoggerPort = { log: () => undefined },
+    accessTokens: CustomerAccessTokenPort | null = {
+        issueCustomerAccessToken: async () => 'synthetic-rotated-iam-access-token',
+    }
 ): RotateCustomerSessionRefreshCredentialService =>
     new RotateCustomerSessionRefreshCredentialService(
         runtime,
         { now: () => parseUnixTimestampSeconds(nowSeconds()) },
         new CatalogCustomerSessionAuditEventFactoryAdapter(new NodeUuidV7Adapter()),
         credentials,
-        logger
+        logger,
+        accessTokens ?? undefined
     );
 
 const createSession = (
     runtime: SqliteApplicationRuntime,
     credentials: NodeRefreshCredentialAdapter,
     nowSeconds: () => number,
-    sessionId = 'session-refresh-1'
+    sessionId = SESSION_REFRESH_1
 ): Readonly<{ sessionId: string; refreshCredential: string }> => {
     const result = new CreateCustomerSessionService(
         runtime,
@@ -342,10 +470,10 @@ const createSession = (
     return { sessionId: result.value.sessionId, refreshCredential: result.value.refreshCredential };
 };
 
-const withSeededRuntime = (
-    run: (runtime: SqliteApplicationRuntime, filename: string) => void,
+const withSeededRuntime = async (
+    run: (runtime: SqliteApplicationRuntime, filename: string) => void | Promise<void>,
     logger: AuditFailureLoggerPort = { log: () => undefined }
-): void => {
+): Promise<void> => {
     const directory = mkdtempSync(join(tmpdir(), 'ffs2-iam-refresh-rotation-'));
     const filename = join(directory, 'iam.sqlite');
     const bootstrap = new SqliteUnitOfWorkAdapter(filename, () => undefined);
@@ -369,9 +497,16 @@ const withSeededRuntime = (
     const runtime = new SqliteApplicationRuntime(filename, undefined, logger);
 
     try {
-        run(runtime, filename);
+        await run(runtime, filename);
     } finally {
         runtime.onApplicationShutdown();
         rmSync(directory, { recursive: true, force: true });
     }
 };
+
+const refreshCommand = (refreshCredential: string, jwtLifetimeMs = 60 * 60 * 1_000) => ({
+    refreshCredential,
+    refreshLifetimeMs: 20_000,
+    jwtLifetimeMs,
+    auditContext: context,
+});

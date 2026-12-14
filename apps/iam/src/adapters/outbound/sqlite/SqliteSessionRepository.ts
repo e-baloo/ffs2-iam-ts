@@ -341,6 +341,7 @@ export class SqliteSessionRepository implements SessionRepositoryPort {
         }
 
         const credentialExpiresAtMs = Math.min(
+            session.idle_expires_at_ms,
             session.absolute_expires_at_ms,
             addDurationClamped(input.nowMs, input.credentialLifetimeMs)
         );
@@ -372,11 +373,70 @@ export class SqliteSessionRepository implements SessionRepositoryPort {
         return { status: 'created', credentialExpiresAtMs };
     }
 
+    findCustomerRefreshCredentialSession(input: {
+        readonly credentialDigest: CustomerRefreshCredentialRotation['currentCredentialDigest'];
+        readonly nowMs: number;
+    }): CustomerSessionRecord | undefined {
+        validateTimestamp(input.nowMs, 'Refresh credential preflight timestamp');
+        validateRefreshDigest(input.credentialDigest);
+
+        const row = this.connection
+            .prepare(`
+                SELECT
+                    sessions.*,
+                    evidence.proof_version AS authn_proof_version,
+                    evidence.proof_method AS authn_proof_method,
+                    evidence.proof_user_verified AS authn_proof_uv,
+                    evidence.authenticated_at_ms AS authn_authenticated_at_ms,
+                    evidence.timestamp_precision_ms AS authn_timestamp_precision_ms
+                FROM refresh_credentials
+                INNER JOIN refresh_families ON refresh_families.family_id = refresh_credentials.family_id
+                INNER JOIN sessions ON sessions.session_id = refresh_families.session_id
+                LEFT JOIN session_authentication_evidence AS evidence
+                    ON evidence.session_id = sessions.session_id
+                INNER JOIN users ON users.user_id = sessions.user_id
+                INNER JOIN customer_refs ON customer_refs.customer_id = sessions.customer_id
+                INNER JOIN customer_memberships
+                    ON customer_memberships.user_id = sessions.user_id
+                    AND customer_memberships.customer_id = sessions.customer_id
+                WHERE refresh_credentials.credential_digest = ?
+                    AND refresh_credentials.consumed_at_ms IS NULL
+                    AND refresh_credentials.issued_at_ms <= ?
+                    AND refresh_credentials.expires_at_ms > ?
+                    AND refresh_families.created_at_ms <= ?
+                    AND refresh_families.absolute_expires_at_ms > ?
+                    AND refresh_families.revoked_at_ms IS NULL
+                    AND sessions.created_at_ms <= ?
+                    AND sessions.revoked_at_ms IS NULL
+                    AND sessions.absolute_expires_at_ms > ?
+                    AND sessions.idle_expires_at_ms > ?
+                    AND users.status = 'active'
+                    AND users.security_epoch = sessions.user_security_epoch
+                    AND customer_refs.status = 'active'
+                    AND customer_memberships.status = 'active'
+                    AND evidence.session_id IS NOT NULL
+            `)
+            .get(
+                input.credentialDigest,
+                input.nowMs,
+                input.nowMs,
+                input.nowMs,
+                input.nowMs,
+                input.nowMs,
+                input.nowMs,
+                input.nowMs
+            ) as SessionRow | undefined;
+
+        return row === undefined ? undefined : mapSessionRow(row);
+    }
+
     rotateCustomerRefreshCredential(
         input: CustomerRefreshCredentialRotation
     ): CustomerRefreshCredentialRotationOutcome {
         validateTimestamp(input.nowMs, 'Refresh credential rotation timestamp');
         validatePositiveDuration(input.credentialLifetimeMs, 'Refresh credential lifetime');
+        validateTimestamp(input.accessTokenIssuedAtMs, 'Refresh access-token issue time');
+        validateTimestamp(input.accessTokenExpiresAtMs, 'Refresh access-token expiry');
         validateRefreshDigest(input.currentCredentialDigest);
         validateRefreshDigest(input.nextCredentialDigest);
 
@@ -459,7 +519,18 @@ export class SqliteSessionRepository implements SessionRepositoryPort {
             input.nowMs >= row.credential_expires_at_ms ||
             input.nowMs >= row.family_absolute_expires_at_ms ||
             input.nowMs >= row.absolute_expires_at_ms ||
-            input.nowMs >= row.idle_expires_at_ms
+            input.nowMs >= row.idle_expires_at_ms ||
+            input.accessTokenExpiresAtMs <= input.nowMs ||
+            input.accessTokenIssuedAtMs < row.created_at_ms ||
+            input.accessTokenIssuedAtMs > input.nowMs ||
+            input.accessTokenExpiresAtMs - input.accessTokenIssuedAtMs > 60 * 60 * 1_000 ||
+            input.accessTokenExpiresAtMs > row.absolute_expires_at_ms ||
+            input.accessTokenExpiresAtMs > row.idle_expires_at_ms ||
+            row.authn_proof_version === null ||
+            row.authn_proof_method === null ||
+            row.authn_proof_uv === null ||
+            row.authn_authenticated_at_ms === null ||
+            row.authn_timestamp_precision_ms === null
         ) {
             return { status: 'credential-unavailable' };
         }
@@ -467,6 +538,7 @@ export class SqliteSessionRepository implements SessionRepositoryPort {
         const credentialExpiresAtMs = Math.min(
             row.family_absolute_expires_at_ms,
             row.absolute_expires_at_ms,
+            row.idle_expires_at_ms,
             addDurationClamped(input.nowMs, input.credentialLifetimeMs)
         );
 

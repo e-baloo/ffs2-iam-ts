@@ -96,8 +96,7 @@ export class AuthenticateCustomerAccessTokenService {
             const currentSecurityEpoch = transaction.identities.findUserSecurityEpoch(session.userId);
             const customer = transaction.memberships.findCustomerMembership(session.userId, claims.customerId);
             const customerStatus = transaction.memberships.findCustomerStatus(claims.customerId);
-            const initialIdleExpiresAtMs = session.createdAtMs + session.idleTimeoutMs;
-            const sessionTokenDeadlineMs = Math.min(initialIdleExpiresAtMs, session.absoluteExpiresAtMs);
+            const sessionTokenDeadlineMs = Math.min(session.idleExpiresAtMs, session.absoluteExpiresAtMs);
 
             if (
                 userStatus !== 'active' ||
@@ -105,7 +104,7 @@ export class AuthenticateCustomerAccessTokenService {
                 !Number.isSafeInteger(currentSecurityEpoch) ||
                 customer?.status !== 'active' ||
                 customerStatus !== 'active' ||
-                !Number.isSafeInteger(initialIdleExpiresAtMs) ||
+                !Number.isSafeInteger(sessionTokenDeadlineMs) ||
                 accessTokenExpiresAtMs > sessionTokenDeadlineMs
             ) {
                 return UNAUTHENTICATED;

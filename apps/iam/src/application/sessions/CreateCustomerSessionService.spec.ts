@@ -88,7 +88,7 @@ describe('CreateCustomerSessionService', () => {
                 value: {
                     sessionId: 'session-new-1',
                     refreshCredential: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/),
-                    refreshCredentialExpiresAtMs: 5_000,
+                    refreshCredentialExpiresAtMs: 4_000,
                 },
             });
             expect(

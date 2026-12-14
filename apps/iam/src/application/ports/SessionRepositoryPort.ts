@@ -73,6 +73,10 @@ export interface CustomerRefreshCredentialRotation {
     readonly nextCredentialDigest: RefreshCredentialDigest;
     readonly nowMs: number;
     readonly credentialLifetimeMs: number;
+    /** Signed access-token issue time, rechecked after acquiring the write transaction. */
+    readonly accessTokenIssuedAtMs: number;
+    /** Signed access-token deadline; rotation must reject stale or overlong tokens. */
+    readonly accessTokenExpiresAtMs: number;
 }
 
 export type CustomerRefreshCredentialRotationOutcome =
@@ -104,6 +108,11 @@ export interface SessionRepositoryPort {
     revokeCustomerSession(sessionId: string, revokedAtMs: number): SessionRevocationOutcome;
     /** Creates the first digest-only refresh family for a newly-created session. */
     createCustomerRefreshFamily(input: CustomerRefreshFamilyCreation): CustomerRefreshFamilyCreationOutcome;
+    /** Read-only preflight for signing a replacement access token before consuming refresh. */
+    findCustomerRefreshCredentialSession(input: {
+        readonly credentialDigest: RefreshCredentialDigest;
+        readonly nowMs: number;
+    }): CustomerSessionRecord | undefined;
     /** Single-use rotation; replay atomically revokes only its family and session. */
     rotateCustomerRefreshCredential(
         input: CustomerRefreshCredentialRotation
