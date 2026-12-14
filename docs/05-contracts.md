@@ -22,7 +22,7 @@ These are endpoint responsibilities, not a frozen routing specification. Freeze 
 
 | Group | Responsibilities |
 | --- | --- |
-| Authentication | Controlled provider/connection choice, including approved local Keycloak accounts, and OIDC start/callback returning an opaque selection cookie, not a business JWT. Internal callback/context and confirmation/token slices exist, but no complete public login flow is wired. |
+| Authentication | Controlled provider/connection choice, including approved local Keycloak accounts, and OIDC start/callback returning opaque selection cookies or a committed customer-bound session/JWT/refresh. The internal non-HTTP flow is composed; no complete public login flow is wired. |
 | Customer selection | List eligible customers, confirm one and cancel the temporary context; automatically confirm a single eligible customer through the same protected mutation. Only the dedicated opaque ticket is accepted here. |
 | Sessions | Refresh, current session, logout, global customer switch. |
 | Self queries | Current identity and paginated authorized customer/tenant contexts including identifiers and labels; never unrestricted global directories. |
