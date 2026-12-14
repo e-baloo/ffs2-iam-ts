@@ -193,6 +193,36 @@ describe('ConfirmCustomerSelectionService', () => {
         });
     });
 
+    it('rechecks automatic-confirmation cardinality after asynchronous preparation and preserves the pending context', async () => {
+        await withConfirmationFixture(async fixture => {
+            fixture.accessTokens.issueCustomerAccessToken.mockImplementation(async () => {
+                fixture.addEligibleCustomer(CUSTOMER_BETA, 'Customer Beta');
+
+                return 'synthetic-iam-access-token';
+            });
+
+            const result = await fixture.service.execute(fixture.command());
+
+            expect(result).toEqual({
+                status: 'selection-required',
+                options: {
+                    items: [
+                        { id: CUSTOMER_ALPHA, label: 'Customer Alpha' },
+                        { id: CUSTOMER_BETA, label: 'Customer Beta' },
+                    ],
+                    pagination: { page: 1, page_size: 25, total_items: 2, total_pages: 1 },
+                },
+            });
+            expect(fixture.contextStatus()).toEqual({ status: 'pending', consumed_at_ms: null });
+            expect(countRows(fixture.connection, 'sessions')).toBe(0);
+            expect(countRows(fixture.connection, 'refresh_families')).toBe(0);
+            expect(countRows(fixture.connection, 'refresh_credentials')).toBe(0);
+            expect(fixture.accessTokens.issueCustomerAccessToken).toHaveBeenCalledOnce();
+            expect(readAuditEvents(fixture.connection)).toEqual([]);
+            expect(readOutboxPayloads(fixture.connection)).toEqual([]);
+        });
+    });
+
     it('denies invalid or no-longer-eligible choices without consuming the context or logging the attempted customer', async () => {
         await withConfirmationFixture(async fixture => {
             const invalid = await fixture.service.execute(fixture.command({ customerId: 'invalid-customer-id' }));

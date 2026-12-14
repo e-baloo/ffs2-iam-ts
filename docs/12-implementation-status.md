@@ -17,7 +17,7 @@ The one-time first-platform-operator bootstrap has an internal application servi
 
 A separate React administrator sample now demonstrates an overview plus synthetic users, customer access, roles and audit views. It starts with a clearly labeled simulated sign-in, stores that state only in component memory, makes no HTTP requests and displays no real identities or tokens. It is intentionally not connected to Keycloak or IAM; do not treat its sample administrator view as authenticated or authorized. Run it with `pnpm --filter @ffs2/admin-sample dev`.
 
-Current verification used pnpm `12.15.0`: root `pnpm check` passed with IAM type-check and 431 tests across 64 files, the React sample type-check and 4 UI tests, and both production builds. The main `docker compose config --quiet` and `git diff --check` validations pass after the Rauthy service removal. Docker Compose was not started for IAM.
+Current verification used pnpm `12.15.0`: root `pnpm check` passed with IAM type-check and 432 tests across 64 files, the React sample type-check and 4 UI tests, and both production builds. The main `docker compose config --quiet` and `git diff --check` validations pass after the Rauthy service removal. Docker Compose was not started for IAM.
 
 ## What is specified, not implemented
 

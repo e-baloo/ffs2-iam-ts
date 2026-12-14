@@ -62,11 +62,25 @@ type PreflightResult =
     | Readonly<{ kind: 'ready'; customerId: CustomerId; context: CustomerSelectionContext }>
     | Readonly<{ kind: 'selection-required'; options: NumberedPage<CustomerSelectionOption> }>;
 
+type ConfirmationCompletion =
+    | Readonly<{
+          kind: 'confirmed';
+          value: Readonly<{
+              accessToken: string;
+              accessTokenExpiresAtMs: number;
+              sessionId: string;
+              refreshCredential: string;
+              refreshCredentialExpiresAtMs: number;
+          }>;
+      }>
+    | Readonly<{ kind: 'selection-required'; options: NumberedPage<CustomerSelectionOption> }>;
+
 /**
  * Internally confirms a current customer choice, signs its IAM access token,
  * and creates its session and initial refresh family atomically with both
- * success audit events. This does not verify OIDC provider evidence,
- * authenticate its caller, or expose an HTTP endpoint.
+ * success audit events. Automatic confirmation rechecks that exactly one
+ * customer remains eligible before consuming the context. This does not verify
+ * OIDC provider evidence, authenticate its caller, or expose an HTTP endpoint.
  */
 export class ConfirmCustomerSelectionService {
     constructor(
@@ -219,22 +233,12 @@ export class ConfirmCustomerSelectionService {
         const familyId = parseUuidV7(this.uuidV7.generate());
         const initialRefreshCredential = this.refreshCredentials.issue();
 
-        const completion = executeAuditedCommand<
-            IamTransactionPort,
-            Readonly<{
-                accessToken: string;
-                accessTokenExpiresAtMs: number;
-                sessionId: string;
-                refreshCredential: string;
-                refreshCredentialExpiresAtMs: number;
-            }>
-        >(this.unitOfWork, transaction => {
+        const completion = executeAuditedCommand<IamTransactionPort, ConfirmationCompletion>(this.unitOfWork, transaction => {
             const { nowSeconds, nowMs } = this.readNow();
-            const context = transaction.customerSelection.finishPendingContext({
+            const context = transaction.customerSelection.findPendingContext({
                 ticketDigest,
                 browserBindingDigest,
                 nowMs,
-                outcome: 'confirmed',
             });
 
             if (context === undefined || context.contextId !== preflightContext.contextId) {
@@ -257,8 +261,55 @@ export class ConfirmCustomerSelectionService {
                 throw this.confirmationDenied(context, command.auditContext, nowMs, 'selection-context-unavailable');
             }
 
+            if (command.customerId === undefined) {
+                const currentOptions = transaction.customerSelection.listEligibleCustomers({
+                    userId: context.userId,
+                    issuer: context.issuer,
+                    subject: context.subject,
+                    connectionId: context.connectionId,
+                    assuranceProfile: SELECTION_ASSURANCE_PROFILE,
+                    page: 1,
+                    pageSize: AUTO_SELECTION_PAGE_SIZE,
+                });
+
+                if (currentOptions.pagination.total_items > 1) {
+                    return {
+                        value: Object.freeze({
+                            kind: 'selection-required' as const,
+                            options: currentOptions,
+                        }),
+                    };
+                }
+
+                if (
+                    currentOptions.pagination.total_items !== 1 ||
+                    currentOptions.items.length !== 1 ||
+                    currentOptions.items[0]?.id !== customerId
+                ) {
+                    throw this.confirmationDenied(context, command.auditContext, nowMs, 'customer-not-eligible');
+                }
+            }
+
             if (!this.isEligibleCustomer(transaction, context, customerId)) {
                 throw this.confirmationDenied(context, command.auditContext, nowMs, 'customer-not-eligible');
+            }
+
+            const confirmedContext = transaction.customerSelection.finishPendingContext({
+                ticketDigest,
+                browserBindingDigest,
+                nowMs,
+                outcome: 'confirmed',
+            });
+
+            if (confirmedContext === undefined || confirmedContext.contextId !== preflightContext.contextId) {
+                throw new IamCommandDenied(
+                    'selection-context-unavailable',
+                    this.selectionAuditEvents.confirmationDenied({
+                        occurredAtMs: nowMs,
+                        context: command.auditContext,
+                        reasonCode: 'selection-context-unavailable',
+                    })
+                );
             }
 
             const deadlines = createSessionDeadlinePlan(nowSeconds, durationProfile);
@@ -349,11 +400,14 @@ export class ConfirmCustomerSelectionService {
 
             return {
                 value: Object.freeze({
-                    accessToken,
-                    accessTokenExpiresAtMs,
-                    sessionId,
-                    refreshCredential: initialRefreshCredential.value,
-                    refreshCredentialExpiresAtMs: refreshFamily.credentialExpiresAtMs,
+                    kind: 'confirmed' as const,
+                    value: Object.freeze({
+                        accessToken,
+                        accessTokenExpiresAtMs,
+                        sessionId,
+                        refreshCredential: initialRefreshCredential.value,
+                        refreshCredentialExpiresAtMs: refreshFamily.credentialExpiresAtMs,
+                    }),
                 }),
                 auditEvents: [
                     this.selectionAuditEvents.confirmed({
@@ -373,13 +427,17 @@ export class ConfirmCustomerSelectionService {
             };
         });
 
-        return completion.status === 'completed'
-            ? Object.freeze({ status: 'confirmed' as const, value: completion.value })
-            : Object.freeze({
-                  status: 'denied' as const,
-                  reasonCode: completion.reasonCode,
-                  auditPersisted: completion.auditPersisted,
-              });
+        if (completion.status === 'denied') {
+            return Object.freeze({
+                status: 'denied' as const,
+                reasonCode: completion.reasonCode,
+                auditPersisted: completion.auditPersisted,
+            });
+        }
+
+        return completion.value.kind === 'selection-required'
+            ? Object.freeze({ status: 'selection-required' as const, options: completion.value.options })
+            : Object.freeze({ status: 'confirmed' as const, value: completion.value.value });
     }
 
     private isEligibleCustomer(
