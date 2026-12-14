@@ -92,4 +92,13 @@ export interface CustomerSelectionRepositoryPort {
         readonly page: number;
         readonly pageSize: number;
     }): NumberedPage<CustomerSelectionOption>;
+    /** Rechecks one concrete customer against the exact User, identity, connection and assurance profile. */
+    isEligibleCustomer(input: {
+        readonly userId: string;
+        readonly issuer: string;
+        readonly subject: string;
+        readonly connectionId: string;
+        readonly assuranceProfile: CustomerHumanAssuranceProfile;
+        readonly customerId: CustomerId;
+    }): boolean;
 }

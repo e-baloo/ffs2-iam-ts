@@ -64,11 +64,12 @@ KEYCLOAK_POC_ISSUER=http://localhost:18081/realms/iam-passkey-test \
   - [x] Callback applicatif normal séparé du bootstrap : consommer l’état OIDC lié au navigateur, échanger le code PKCE, vérifier la preuve OIDC puis résoudre le User préprovisionné actif; tests isolés, sans câblage HTTP/DI ni effet session/token.
   - [x] Base de lecture d’éligibilité fail-closed : approbations explicites customer/connection et profil d’assurance WebAuthn-UV v1 stockés en SQLite; requête transactionnelle qui filtre avant comptage/pagination. Aucune ligne seedée, route ou API de mutation.
   - [x] Ajouter le stockage SQLite du contexte à usage unique : ID de corrélation UUIDv7 non secret, digests du ticket et de la liaison navigateur, identité/connexion exactes, epoch User, preuve vérifiée, expiration bornée, consommation ou annulation atomique et réversible par rollback; aucun use case ni route ne l’émet encore.
-  - [x] Enregistrer les événements d’audit de sélection approuvés et fournir leur factory typée/redacted; les use cases de liste/annulation utilisent uniquement les événements prévus.
+  - [x] Enregistrer les événements d’audit de sélection approuvés et fournir leur factory typée/redacted; les use cases de liste/annulation/confirmation utilisent uniquement les événements prévus.
   - [x] Implémenter le use case interne de liste paginée : liaison navigateur, contexte pending/non expiré/epoch courant et éligibilité recalculée; refus générique audité, succès y compris liste vide non audité.
   - [x] Implémenter l’annulation interne atomique du contexte : liaison navigateur, statut pending, expiration et epoch courant; événement de succès et outbox transactionnels, refus générique.
-  - [ ] Implémenter la confirmation à partir du contexte. Revalider l’éligibilité; la confirmation et l’auto-confirmation doivent créer la session, le refresh, l’audit et l’outbox dans la même transaction.
-- [ ] Relier la preuve vérifiée à la session et appliquer la fraîcheur au moment des opérations sensibles; tester le cycle de vie session, sélection/changement de customer, refresh, révocation, logout et coordination navigateur.
+  - [x] Implémenter la confirmation interne : revalider l’éligibilité et la fraîcheur de preuve; contexte, session, refresh et deux audits/outbox atomiques. L’auto-confirmation avec plusieurs choix rend les options sans consommer le contexte.
+- [x] Persister la preuve vérifiée dans la session et la revalider fraîche au moment de la confirmation. Cela ne qualifie pas encore Keycloak/UV ni la fraîcheur des opérations sensibles ultérieures.
+- [ ] Implémenter le jeton d’accès IAM et compléter le cycle session, sélection/changement de customer, refresh, révocation, logout et coordination navigateur.
 - [ ] Garder les routes métier et d’autorisation fermées tant que l’authentification, les sessions et l’autorisation end-to-end ne sont pas qualifiées.
 
 ## À faire — client machine

@@ -320,6 +320,46 @@ export class SqliteCustomerSelectionRepository implements CustomerSelectionRepos
             }),
         });
     }
+
+    isEligibleCustomer(input: {
+        readonly userId: string;
+        readonly issuer: string;
+        readonly subject: string;
+        readonly connectionId: string;
+        readonly assuranceProfile: CustomerHumanAssuranceProfile;
+        readonly customerId: CustomerSelectionOption['id'];
+    }): boolean {
+        const customerId = parseCustomerId(input.customerId);
+
+        if (
+            input.userId.length === 0 ||
+            input.issuer.length === 0 ||
+            input.subject.length === 0 ||
+            input.connectionId.length === 0 ||
+            input.connectionId.length > 128 ||
+            input.connectionId !== input.connectionId.trim()
+        ) {
+            throw new TypeError('Eligible-customer query is invalid.');
+        }
+
+        const row = this.connection
+            .prepare(`
+                SELECT 1 AS eligible ${ELIGIBLE_CUSTOMER_QUERY}
+                    AND customer_refs.customer_id = ?
+                LIMIT 1
+            `)
+            .get(
+                input.issuer,
+                input.subject,
+                input.connectionId,
+                input.issuer,
+                input.assuranceProfile,
+                input.userId,
+                customerId
+            );
+
+        return row !== undefined;
+    }
 }
 
 const validateContextCreation = (input: CustomerSelectionContextCreation): CustomerSelectionContextCreation => {
