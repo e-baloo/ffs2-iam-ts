@@ -19,6 +19,7 @@ import type { CustomerSelectionAuditContext, CustomerSelectionAuditEventFactoryP
 import type { CustomerSelectionContext } from '../ports/CustomerSelectionRepositoryPort';
 import type { CustomerSessionAuditEventFactoryPort } from '../ports/CustomerSessionAuditEventFactoryPort';
 import type { CustomerConfigPort } from '../ports/CustomerConfigPort';
+import type { CustomerAccessTokenPort } from '../ports/CustomerAccessTokenPort';
 import type { ClockPort } from '../ports/ClockPort';
 import type { DurationParserPort } from '../ports/DurationParserPort';
 import type { IamTransactionPort, IamUnitOfWorkPort } from '../ports/IamTransactionPort';
@@ -47,6 +48,8 @@ export type ConfirmCustomerSelectionResult =
     | Readonly<{
           status: 'confirmed';
           value: Readonly<{
+              accessToken: string;
+              accessTokenExpiresAtMs: number;
               sessionId: string;
               refreshCredential: string;
               refreshCredentialExpiresAtMs: number;
@@ -60,10 +63,10 @@ type PreflightResult =
     | Readonly<{ kind: 'selection-required'; options: NumberedPage<CustomerSelectionOption> }>;
 
 /**
- * Internally confirms a current customer choice and creates its session and
- * initial refresh family atomically with both success audit events. This does
- * not verify OIDC provider evidence, issue an IAM access token, authenticate
- * its caller, or expose an HTTP endpoint.
+ * Internally confirms a current customer choice, signs its IAM access token,
+ * and creates its session and initial refresh family atomically with both
+ * success audit events. This does not verify OIDC provider evidence,
+ * authenticate its caller, or expose an HTTP endpoint.
  */
 export class ConfirmCustomerSelectionService {
     constructor(
@@ -72,6 +75,7 @@ export class ConfirmCustomerSelectionService {
         private readonly refreshCredentials: RefreshCredentialPort,
         private readonly config: CustomerConfigPort,
         private readonly durationParser: DurationParserPort,
+        private readonly accessTokens: CustomerAccessTokenPort,
         private readonly clock: ClockPort,
         private readonly uuidV7: UuidV7Port,
         private readonly selectionAuditEvents: CustomerSelectionAuditEventFactoryPort,
@@ -115,6 +119,15 @@ export class ConfirmCustomerSelectionService {
                         reasonCode: 'selection-context-unavailable',
                     })
                 );
+            }
+
+            if (
+                !isAuthenticationProofFreshAt(context.authenticationEvidence.proof, nowMs, {
+                    clockUncertaintyMs: this.clockUncertaintyMs,
+                    timestampPrecisionMs: context.authenticationEvidence.timestampPrecisionMs,
+                })
+            ) {
+                throw this.confirmationDenied(context, command.auditContext, nowMs, 'selection-context-unavailable');
             }
 
             if (command.customerId === undefined) {
@@ -181,12 +194,36 @@ export class ConfirmCustomerSelectionService {
             durationReference
         );
         const sessionId = parseUuidV7(this.uuidV7.generate());
+        const tokenIssuedAtSeconds = this.readNow().nowSeconds;
+        const tokenDeadlines = createSessionDeadlinePlan(tokenIssuedAtSeconds, durationProfile);
+        const accessTokenExpiresAtMs = tokenDeadlines.jwtExpiresAt * 1_000;
+
+        if (!Number.isSafeInteger(accessTokenExpiresAtMs)) {
+            throw new RangeError('Resolved customer access-token deadline is invalid.');
+        }
+
+        const accessToken = await this.accessTokens.issueCustomerAccessToken({
+            userId: preflightContext.userId,
+            sessionId,
+            customerId,
+            userSecurityEpoch: preflightContext.userSecurityEpoch,
+            issuedAtSeconds: tokenIssuedAtSeconds,
+            notBeforeSeconds: tokenIssuedAtSeconds,
+            expiresAtSeconds: tokenDeadlines.jwtExpiresAt,
+        });
+
+        if (typeof accessToken !== 'string' || accessToken.length === 0 || accessToken.length > 16_384) {
+            throw new TypeError('IAM access-token signer returned an invalid token.');
+        }
+
         const familyId = parseUuidV7(this.uuidV7.generate());
         const initialRefreshCredential = this.refreshCredentials.issue();
 
         const completion = executeAuditedCommand<
             IamTransactionPort,
             Readonly<{
+                accessToken: string;
+                accessTokenExpiresAtMs: number;
                 sessionId: string;
                 refreshCredential: string;
                 refreshCredentialExpiresAtMs: number;
@@ -225,11 +262,18 @@ export class ConfirmCustomerSelectionService {
             }
 
             const deadlines = createSessionDeadlinePlan(nowSeconds, durationProfile);
+            const finalJwtExpiresAtMs = deadlines.jwtExpiresAt * 1_000;
             const absoluteExpiresAtMs = deadlines.absoluteExpiresAt * 1_000;
             const idleTimeoutMs = (deadlines.idleExpiresAt - nowSeconds) * 1_000;
             const refreshLifetimeMs = (deadlines.refreshExpiresAt - nowSeconds) * 1_000;
 
+            const sessionAuditContext = Object.freeze({
+                ...command.auditContext,
+                actor: Object.freeze({ kind: 'user' as const, id: context.userId }),
+            });
+
             if (
+                !Number.isSafeInteger(finalJwtExpiresAtMs) ||
                 !Number.isSafeInteger(absoluteExpiresAtMs) ||
                 !Number.isSafeInteger(idleTimeoutMs) ||
                 idleTimeoutMs < 1 ||
@@ -239,10 +283,23 @@ export class ConfirmCustomerSelectionService {
                 throw new RangeError('Resolved customer session deadlines are invalid.');
             }
 
-            const sessionAuditContext = Object.freeze({
-                ...command.auditContext,
-                actor: Object.freeze({ kind: 'user' as const, id: context.userId }),
-            });
+            if (
+                tokenIssuedAtSeconds > nowSeconds ||
+                accessTokenExpiresAtMs <= nowMs ||
+                accessTokenExpiresAtMs > finalJwtExpiresAtMs
+            ) {
+                throw new IamCommandDenied(
+                    'customer-session-creation-unavailable',
+                    this.sessionAuditEvents.customerSessionCreationDenied({
+                        userId: context.userId,
+                        customerId,
+                        occurredAtMs: nowMs,
+                        context: sessionAuditContext,
+                        reasonCode: 'customer-session-creation-unavailable',
+                    })
+                );
+            }
+
             const createdSession = transaction.sessions.createCustomerSession({
                 sessionId,
                 userId: context.userId,
@@ -292,6 +349,8 @@ export class ConfirmCustomerSelectionService {
 
             return {
                 value: Object.freeze({
+                    accessToken,
+                    accessTokenExpiresAtMs,
                     sessionId,
                     refreshCredential: initialRefreshCredential.value,
                     refreshCredentialExpiresAtMs: refreshFamily.credentialExpiresAtMs,

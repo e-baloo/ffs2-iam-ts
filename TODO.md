@@ -69,9 +69,10 @@ KEYCLOAK_POC_ISSUER=http://localhost:18081/realms/iam-passkey-test \
   - [x] Créer le contexte depuis un résultat de callback validé : revérifier l’identité/epoch, refuser avec un seul `login_denied` si aucun client n’est éligible, puis écrire contexte et audit/outbox ensemble; ne rendre ticket et liaison navigateur qu’après commit.
   - [x] Implémenter le use case interne de liste paginée : liaison navigateur, contexte pending/non expiré/epoch courant et éligibilité recalculée; refus générique audité, succès y compris liste vide non audité.
   - [x] Implémenter l’annulation interne atomique du contexte : liaison navigateur, statut pending, expiration et epoch courant; événement de succès et outbox transactionnels, refus générique.
-  - [x] Implémenter la confirmation interne : revalider l’éligibilité et la fraîcheur de preuve; contexte, session, refresh et deux audits/outbox atomiques. L’auto-confirmation avec plusieurs choix rend les options sans consommer le contexte.
+  - [x] Implémenter la confirmation interne : revalider l’éligibilité et la fraîcheur de preuve; contexte, session, refresh et deux audits/outbox atomiques. L’auto-confirmation avec plusieurs choix rend les options sans consommer le contexte; le JWT est signé avant transaction et restitué uniquement après commit.
 - [x] Persister la preuve vérifiée dans la session et la revalider fraîche au moment de la confirmation. Cela ne qualifie pas encore Keycloak/UV ni la fraîcheur des opérations sensibles ultérieures.
-- [ ] Implémenter le jeton d’accès IAM et compléter le cycle session, sélection/changement de customer, refresh, révocation, logout et coordination navigateur.
+  - [x] Contrat et émission interne du JWT client : claims `iss/aud/sub/sid/cid/epoch/iat/nbf/exp`, signature RS256 avec `kid` et clé fournie par configuration sécurisée; la confirmation ne rend le token qu’après commit. Aucun routeur/verifier/JWKS/key-rotation runtime n’est câblé.
+- [ ] Compléter le cycle d’accès IAM : orchestration confirmation/auto-confirmation, vérification de session/token, sélection/changement de customer, refresh, révocation, logout, configuration/rotation de clés et coordination navigateur.
 - [ ] Garder les routes métier et d’autorisation fermées tant que l’authentification, les sessions et l’autorisation end-to-end ne sont pas qualifiées.
 
 ## À faire — client machine

@@ -14,7 +14,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { CatalogCustomerSelectionAuditEventFactoryAdapter } from '../../adapters/outbound/audit/CatalogCustomerSelectionAuditEventFactoryAdapter';
 import { CatalogCustomerSessionAuditEventFactoryAdapter } from '../../adapters/outbound/audit/CatalogCustomerSessionAuditEventFactoryAdapter';
 import { DefaultConfigAdapter } from '../../adapters/outbound/config/DefaultConfigAdapter';
@@ -28,6 +28,7 @@ import { SqliteMigrationRunner } from '../../adapters/outbound/sqlite/SqliteMigr
 import { SqliteUnitOfWorkAdapter } from '../../adapters/outbound/sqlite/SqliteUnitOfWorkAdapter';
 import { parseUnixTimestampSeconds } from '../../domain/durations';
 import { parseUuidV7 } from '../../types/UuidV7';
+import type { CustomerAccessTokenClaims } from '../ports/CustomerAccessTokenPort';
 import { ConfirmCustomerSelectionService } from './ConfirmCustomerSelectionService';
 
 const ISSUER = 'https://idp.example.test/realms/customer';
@@ -45,6 +46,8 @@ describe('ConfirmCustomerSelectionService', () => {
             expect(result).toMatchObject({
                 status: 'confirmed',
                 value: {
+                    accessToken: 'synthetic-iam-access-token',
+                    accessTokenExpiresAtMs: 3_800_000,
                     sessionId: expect.stringMatching(/^[0-9a-f-]{36}$/),
                     refreshCredential: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/),
                     refreshCredentialExpiresAtMs: 3_800_000,
@@ -53,6 +56,15 @@ describe('ConfirmCustomerSelectionService', () => {
             if (result.status !== 'confirmed') {
                 throw new Error('Expected customer selection confirmation.');
             }
+            expect(fixture.accessTokens.issueCustomerAccessToken).toHaveBeenCalledExactlyOnceWith({
+                userId: 'user-1',
+                sessionId: result.value.sessionId,
+                customerId: CUSTOMER_ALPHA,
+                userSecurityEpoch: 0,
+                issuedAtSeconds: parseUnixTimestampSeconds(200),
+                notBeforeSeconds: parseUnixTimestampSeconds(200),
+                expiresAtSeconds: parseUnixTimestampSeconds(3_800),
+            });
 
             expect(fixture.contextStatus()).toEqual({ status: 'confirmed', consumed_at_ms: 200_000 });
             expect(
@@ -115,6 +127,7 @@ describe('ConfirmCustomerSelectionService', () => {
                 outboxPayloads,
             });
             expect(serializedEvidence).not.toContain(result.value.sessionId);
+            expect(serializedEvidence).not.toContain(result.value.accessToken);
             expect(serializedEvidence).not.toContain(result.value.refreshCredential);
             expect(serializedEvidence).not.toContain(fixture.refreshCredentials.digest(result.value.refreshCredential));
             expect(serializedEvidence).not.toContain(fixture.ticket.value);
@@ -139,6 +152,22 @@ describe('ConfirmCustomerSelectionService', () => {
         });
     });
 
+    it('does not consume the context or create a session when IAM access-token signing fails', async () => {
+        await withConfirmationFixture(async fixture => {
+            fixture.accessTokens.issueCustomerAccessToken.mockRejectedValue(new Error('synthetic-signer-outage'));
+
+            await expect(
+                fixture.service.execute(fixture.command({ customerId: CUSTOMER_ALPHA }))
+            ).rejects.toThrow('synthetic-signer-outage');
+            expect(fixture.contextStatus()?.status).toBe('pending');
+            expect(countRows(fixture.connection, 'sessions')).toBe(0);
+            expect(countRows(fixture.connection, 'refresh_families')).toBe(0);
+            expect(countRows(fixture.connection, 'refresh_credentials')).toBe(0);
+            expect(readAuditEvents(fixture.connection)).toEqual([]);
+            expect(readOutboxPayloads(fixture.connection)).toEqual([]);
+        });
+    });
+
     it('returns refreshed choices without consuming the context when automatic confirmation finds several', async () => {
         await withConfirmationFixture(async fixture => {
             fixture.addEligibleCustomer(CUSTOMER_BETA, 'Customer Beta');
@@ -158,6 +187,7 @@ describe('ConfirmCustomerSelectionService', () => {
 
             expect(fixture.contextStatus()?.status).toBe('pending');
             expect(countRows(fixture.connection, 'sessions')).toBe(0);
+            expect(fixture.accessTokens.issueCustomerAccessToken).not.toHaveBeenCalled();
             expect(readAuditEvents(fixture.connection)).toEqual([]);
             expect(readOutboxPayloads(fixture.connection)).toEqual([]);
         });
@@ -204,6 +234,7 @@ describe('ConfirmCustomerSelectionService', () => {
             });
             expect(fixture.contextStatus()?.status).toBe('pending');
             expect(countRows(fixture.connection, 'sessions')).toBe(0);
+            expect(fixture.accessTokens.issueCustomerAccessToken).not.toHaveBeenCalled();
             expect(readAuditEvents(fixture.connection)).toEqual([
                 expect.objectContaining({
                     action: 'authentication.customer_selection.confirmation_denied',
@@ -313,6 +344,9 @@ interface ConfirmationFixture {
     readonly connection: Database.Database;
     readonly credentials: NodeSelectionCredentialAdapter;
     readonly refreshCredentials: NodeRefreshCredentialAdapter;
+    readonly accessTokens: {
+        readonly issueCustomerAccessToken: ReturnType<typeof vi.fn<(claims: CustomerAccessTokenClaims) => Promise<string>>>;
+    };
     readonly ticket: ReturnType<NodeSelectionCredentialAdapter['issue']>;
     readonly browserBinding: ReturnType<NodeSelectionCredentialAdapter['issue']>;
     readonly service: ConfirmCustomerSelectionService;
@@ -339,6 +373,9 @@ const withConfirmationFixture = async (run: (fixture: ConfirmationFixture) => Pr
         try {
             const credentials = new NodeSelectionCredentialAdapter();
             const refreshCredentials = new NodeRefreshCredentialAdapter();
+            const accessTokens = {
+                issueCustomerAccessToken: vi.fn(async (_claims: CustomerAccessTokenClaims) => 'synthetic-iam-access-token'),
+            };
             const ticket = credentials.issue();
             const browserBinding = credentials.issue();
             let nowSeconds = 200;
@@ -369,13 +406,14 @@ const withConfirmationFixture = async (run: (fixture: ConfirmationFixture) => Pr
                 )
             ).toBe(true);
 
-            const service = createService(runtime, credentials, refreshCredentials, () => nowSeconds);
+            const service = createService(runtime, credentials, refreshCredentials, accessTokens, () => nowSeconds);
 
             await run({
                 runtime,
                 connection,
                 credentials,
                 refreshCredentials,
+                accessTokens,
                 ticket,
                 browserBinding,
                 service,
@@ -404,6 +442,9 @@ const createService = (
     runtime: SqliteApplicationRuntime,
     selectionCredentials: NodeSelectionCredentialAdapter,
     refreshCredentials: NodeRefreshCredentialAdapter,
+    accessTokens: {
+        issueCustomerAccessToken: (claims: CustomerAccessTokenClaims) => Promise<string>;
+    },
     nowSeconds: () => number
 ): ConfirmCustomerSelectionService => {
     const uuidV7 = new NodeUuidV7Adapter();
@@ -414,6 +455,7 @@ const createService = (
         refreshCredentials,
         new DefaultConfigAdapter(),
         new Iso8601DurationParserAdapter(),
+        accessTokens,
         { now: () => parseUnixTimestampSeconds(nowSeconds()) },
         uuidV7,
         new CatalogCustomerSelectionAuditEventFactoryAdapter(uuidV7),

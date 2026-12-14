@@ -22,7 +22,7 @@ These are endpoint responsibilities, not a frozen routing specification. Freeze 
 
 | Group | Responsibilities |
 | --- | --- |
-| Authentication | Controlled provider/connection choice, including approved local Keycloak accounts, and OIDC start/callback returning an opaque selection cookie, not a business JWT. Keycloak is selected; only a bootstrap callback is implemented, not the full flow. |
+| Authentication | Controlled provider/connection choice, including approved local Keycloak accounts, and OIDC start/callback returning an opaque selection cookie, not a business JWT. Internal callback/context and confirmation/token slices exist, but no complete public login flow is wired. |
 | Customer selection | List eligible customers, confirm one and cancel the temporary context; automatically confirm a single eligible customer through the same protected mutation. Only the dedicated opaque ticket is accepted here. |
 | Sessions | Refresh, current session, logout, global customer switch. |
 | Self queries | Current identity and paginated authorized customer/tenant contexts including identifiers and labels; never unrestricted global directories. |
@@ -35,7 +35,7 @@ These are endpoint responsibilities, not a frozen routing specification. Freeze 
 
 There is **no public registration or general-purpose bootstrap API**. The current implementation has a dedicated local, configuration-gated Keycloak start/callback path for the first operator; it is forbidden in production, requires an exact pre-authorized OIDC subject, and must be qualified before use. It does not create sessions or ordinary users. Preserve one-time completion and no startup/rerun regrant; see [ADR-048](19-keycloak-provider-adoption.md).
 
-Keycloak is selected under ADR-048 for human OIDC and machine `client_credentials`. An isolated `26.8.2` passkey-test realm/client and required WebAuthn flow are provisioned, but no user/token flow has been qualified. The verifier and bootstrap-only callback exist, but ordinary login/session and machine integrations remain release gates. The private AMR-to-UV mapping depends on positive and negative qualification of the required WebAuthn realm flow and mapper. The connection model still supports multiple approved records per customer. Entra/Google routing and provider-specific adapters are future reference architecture, not V1 implementation or real-integration gates.
+Keycloak is selected under ADR-048 for human OIDC and machine `client_credentials`. An isolated `26.8.2` passkey-test realm/client and required WebAuthn flow are provisioned, but no complete ordinary user/token flow has been qualified. The bootstrap path is wired; ordinary callback/context, session confirmation and RS256 token signing currently exist only as internal application slices, with no HTTP/DI flow, token verifier or key publication. Machine integration remains outstanding. The private AMR-to-UV mapping depends on positive and negative qualification of the required WebAuthn realm flow and mapper. The connection model still supports multiple approved records per customer. Entra/Google routing and provider-specific adapters are future reference architecture, not V1 implementation or real-integration gates.
 
 SPA/IAM routes share one approved HTTPS origin behind a reverse proxy; Keycloak issuer origin need not match. Exact hostname/routes remain technical and examples synthetic; production proxy certificates belong to Ops/Infra. Preserve Origin/CSRF, Secure/HttpOnly refresh, JWT memory and public Swagger with protected API calls.
 

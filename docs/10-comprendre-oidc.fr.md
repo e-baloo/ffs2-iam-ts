@@ -409,7 +409,7 @@ Ici, l'ID token dit : « le fournisseur a authentifié cette identité pour le c
 }
 ```
 
-Ici, le JWT applicatif dit : « IAM a émis un credential pour cette session, ce User et ce customer ». La convention exacte des claims/audiences reste à figer ; un vrai jeton doit notamment inclure et vérifier ses dates de validité.
+Pour le contrat V1, le JWT client reprend ces claims et ajoute `iat`, `nbf` et `exp`; son en-tête utilise `alg=RS256`, un `kid` configuré et `typ=JWT`. L’issuer et l’audience sont configurés côté IAM, jamais fournis par le navigateur. `nbf=iat`, et `exp` ne dépasse ni l’expiration idle/absolue de la session ni une heure. Le signer interne existe; la publication des clés, leur rotation runtime et la vérification des tokens restent à intégrer avant toute route.
 
 La permission `invoice.read` et les tenants accessibles sont résolus par IAM à partir de l'état actuel, pas supposés éternellement valides parce qu'ils figuraient dans un ancien JWT.
 
