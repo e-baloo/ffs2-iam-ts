@@ -14,11 +14,16 @@ import type Database from 'better-sqlite3';
 import type {
     ExternalIdentityReference,
     UserIdentityRepositoryPort,
+    UserSecurityEpoch,
     UserStatus,
 } from '../../../application/ports/IamTransactionPort';
 
 interface UserStatusRow {
     readonly status: UserStatus;
+}
+
+interface UserSecurityEpochRow {
+    readonly security_epoch: number;
 }
 
 interface ExternalIdentityRow {
@@ -35,6 +40,14 @@ export class SqliteUserIdentityRepository implements UserIdentityRepositoryPort 
             | undefined;
 
         return row?.status;
+    }
+
+    findUserSecurityEpoch(userId: string): UserSecurityEpoch | undefined {
+        const row = this.connection
+            .prepare('SELECT security_epoch FROM users WHERE user_id = ?')
+            .get(userId) as UserSecurityEpochRow | undefined;
+
+        return row?.security_epoch;
     }
 
     findUserIdByExternalIdentity(issuer: string, subject: string): string | undefined {

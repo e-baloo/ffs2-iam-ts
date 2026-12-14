@@ -19,11 +19,223 @@ import { SqliteApplicationRuntime } from './SqliteApplicationRuntime';
 import { IAM_SQLITE_MIGRATIONS } from './SqliteMigrations';
 import { SqliteMigrationRunner } from './SqliteMigrationRunner';
 import { SqliteUnitOfWorkAdapter } from './SqliteUnitOfWorkAdapter';
+import { parseSelectionCredentialDigest } from '../../../types/SelectionCredentialDigest';
 
 const ISSUER = 'https://idp.example.test/realms/customer';
 const CONNECTION_ID = 'keycloak-alpha';
 
 describe('SQLite customer login eligibility repository', () => {
+    it('stores credential digests and reads the verified, epoch-bound pending selection context', () => {
+        withSeededRuntime((runtime, connection) => {
+            const input = selectionContextInput();
+            expect(runtime.runInTransaction(transaction => transaction.customerSelection.createPendingContext(input))).toBe(
+                true
+            );
+
+            expect(
+                runtime.runInTransaction(transaction =>
+                    transaction.customerSelection.findPendingContext(selectionContextLookup(input))
+                )
+            ).toEqual({
+                userId: input.userId,
+                issuer: input.issuer,
+                subject: input.subject,
+                connectionId: input.connectionId,
+                userSecurityEpoch: input.userSecurityEpoch,
+                authenticationEvidence: input.authenticationEvidence,
+                createdAtMs: input.createdAtMs,
+                expiresAtMs: input.expiresAtMs,
+            });
+
+            const persisted = connection
+                .prepare('SELECT * FROM customer_selection_contexts')
+                .get() as Record<string, unknown>;
+            expect(persisted.ticket_digest).toBe(input.ticketDigest);
+            expect(persisted.browser_binding_digest).toBe(input.browserBindingDigest);
+            expect(Object.keys(persisted)).not.toContain('ticket');
+            expect(Object.keys(persisted)).not.toContain('browser_binding_token');
+        });
+    });
+
+    it('requires the current User, exact identity mapping and matching security epoch at context creation', () => {
+        withSeededRuntime((runtime, connection) => {
+            const input = selectionContextInput();
+
+            expect(
+                runtime.runInTransaction(transaction =>
+                    transaction.customerSelection.createPendingContext({ ...input, subject: 'other-subject' })
+                )
+            ).toBe(false);
+            expect(
+                runtime.runInTransaction(transaction =>
+                    transaction.customerSelection.createPendingContext({ ...input, userSecurityEpoch: 1 })
+                )
+            ).toBe(false);
+
+            connection.prepare("UPDATE users SET status = 'suspended' WHERE user_id = 'user-1'").run();
+            expect(runtime.runInTransaction(transaction => transaction.customerSelection.createPendingContext(input))).toBe(
+                false
+            );
+        });
+    });
+
+    it('binds context reads and terminal consumption to the browser and strict expiry boundary', () => {
+        withSeededRuntime((runtime, connection) => {
+            const input = selectionContextInput();
+            const lookup = selectionContextLookup(input);
+            runtime.runInTransaction(transaction => transaction.customerSelection.createPendingContext(input));
+
+            expect(
+                runtime.runInTransaction(transaction =>
+                    transaction.customerSelection.findPendingContext({
+                        ...lookup,
+                        browserBindingDigest: parseSelectionCredentialDigest('c'.repeat(64)),
+                    })
+                )
+            ).toBeUndefined();
+            expect(
+                runtime.runInTransaction(transaction =>
+                    transaction.customerSelection.findPendingContext({ ...lookup, nowMs: input.expiresAtMs })
+                )
+            ).toBeUndefined();
+            expect(
+                runtime.runInTransaction(transaction =>
+                    transaction.customerSelection.finishPendingContext({
+                        ...lookup,
+                        nowMs: input.expiresAtMs,
+                        outcome: 'confirmed',
+                    })
+                )
+            ).toBeUndefined();
+            expect(
+                runtime.runInTransaction(transaction =>
+                    transaction.customerSelection.finishPendingContext({ ...lookup, outcome: 'confirmed' })
+                )
+            ).toBeDefined();
+            expect(
+                runtime.runInTransaction(transaction =>
+                    transaction.customerSelection.finishPendingContext({ ...lookup, outcome: 'confirmed' })
+                )
+            ).toBeUndefined();
+            expect(() =>
+                connection
+                    .prepare("UPDATE customer_selection_contexts SET status = 'pending', consumed_at_ms = NULL")
+                    .run()
+            ).toThrow();
+        });
+    });
+
+    it('supports cancellation as a terminal one-use outcome', () => {
+        withSeededRuntime(runtime => {
+            const input = selectionContextInput();
+            const lookup = selectionContextLookup(input);
+            runtime.runInTransaction(transaction => transaction.customerSelection.createPendingContext(input));
+
+            expect(
+                runtime.runInTransaction(transaction =>
+                    transaction.customerSelection.finishPendingContext({ ...lookup, outcome: 'cancelled' })
+                )
+            ).toMatchObject({ userId: input.userId, expiresAtMs: input.expiresAtMs });
+            expect(
+                runtime.runInTransaction(transaction =>
+                    transaction.customerSelection.findPendingContext(lookup)
+                )
+            ).toBeUndefined();
+            expect(
+                runtime.runInTransaction(transaction =>
+                    transaction.customerSelection.finishPendingContext({ ...lookup, outcome: 'cancelled' })
+                )
+            ).toBeUndefined();
+        });
+    });
+
+    it('invalidates a pending context after User security-epoch change', () => {
+        withSeededRuntime((runtime, connection) => {
+            const input = selectionContextInput();
+            runtime.runInTransaction(transaction => transaction.customerSelection.createPendingContext(input));
+            connection.prepare("UPDATE users SET security_epoch = 1 WHERE user_id = 'user-1'").run();
+
+            expect(
+                runtime.runInTransaction(transaction =>
+                    transaction.customerSelection.findPendingContext(selectionContextLookup(input))
+                )
+            ).toBeUndefined();
+            expect(
+                runtime.runInTransaction(transaction =>
+                    transaction.customerSelection.finishPendingContext({
+                        ...selectionContextLookup(input),
+                        outcome: 'confirmed',
+                    })
+                )
+            ).toBeUndefined();
+        });
+    });
+
+    it('rolls back terminal context consumption with the enclosing transaction', () => {
+        withSeededRuntime(runtime => {
+            const input = selectionContextInput();
+            const lookup = selectionContextLookup(input);
+            runtime.runInTransaction(transaction => transaction.customerSelection.createPendingContext(input));
+
+            expect(() =>
+                runtime.runInTransaction(transaction => {
+                    expect(
+                        transaction.customerSelection.finishPendingContext({ ...lookup, outcome: 'confirmed' })
+                    ).toBeDefined();
+                    throw new Error('simulated session creation failure');
+                })
+            ).toThrow('simulated session creation failure');
+
+            expect(
+                runtime.runInTransaction(transaction =>
+                    transaction.customerSelection.findPendingContext(lookup)
+                )
+            ).toBeDefined();
+        });
+    });
+
+    it('rejects malformed or overlong context input before writing', () => {
+        withSeededRuntime(runtime => {
+            const input = selectionContextInput();
+
+            expect(() =>
+                runtime.runInTransaction(transaction =>
+                    transaction.customerSelection.createPendingContext({
+                        ...input,
+                        expiresAtMs: input.createdAtMs + 300_001,
+                    })
+                )
+            ).toThrow('Customer selection context is invalid.');
+            expect(() =>
+                runtime.runInTransaction(transaction =>
+                    transaction.customerSelection.createPendingContext({
+                        ...input,
+                        expiresAtMs: input.createdAtMs + 999,
+                    })
+                )
+            ).toThrow('Customer selection context is invalid.');
+            expect(() =>
+                runtime.runInTransaction(transaction =>
+                    transaction.customerSelection.createPendingContext({
+                        ...input,
+                        authenticationEvidence: {
+                            ...input.authenticationEvidence,
+                            proof: { ...input.authenticationEvidence.proof, uv: false as never },
+                        },
+                    })
+                )
+            ).toThrow('Customer selection context is invalid.');
+            expect(() =>
+                runtime.runInTransaction(transaction =>
+                    transaction.customerSelection.findPendingContext({
+                        ...selectionContextLookup(input),
+                        ticketDigest: 'not-a-digest' as never,
+                    })
+                )
+            ).toThrow('Customer selection context lookup is invalid.');
+        });
+    });
+
     it('requires active membership, active customer, explicit connection approval and active assurance policy', () => {
         withSeededRuntime((runtime, connection) => {
             insertCustomer(connection, '1000000001', 'Eligible Alpha');
@@ -146,6 +358,33 @@ describe('SQLite customer login eligibility repository', () => {
             );
         });
     });
+});
+
+const selectionContextInput = () => ({
+    ticketDigest: parseSelectionCredentialDigest('a'.repeat(64)),
+    browserBindingDigest: parseSelectionCredentialDigest('b'.repeat(64)),
+    userId: 'user-1',
+    issuer: ISSUER,
+    subject: 'opaque-subject-1',
+    connectionId: CONNECTION_ID,
+    userSecurityEpoch: 0,
+    authenticationEvidence: {
+        proof: {
+            version: 1 as const,
+            method: 'webauthn' as const,
+            uv: true as const,
+            authenticated_at_ms: 10_000,
+        },
+        timestampPrecisionMs: 1_000,
+    },
+    createdAtMs: 100_000,
+    expiresAtMs: 400_000,
+});
+
+const selectionContextLookup = (input: ReturnType<typeof selectionContextInput>) => ({
+    ticketDigest: input.ticketDigest,
+    browserBindingDigest: input.browserBindingDigest,
+    nowMs: input.createdAtMs + 1,
 });
 
 const readEligibleCustomers = (

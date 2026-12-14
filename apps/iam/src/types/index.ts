@@ -13,4 +13,5 @@
 export * from './DiToken';
 export * from './Slug';
 export * from './RefreshCredentialDigest';
+export * from './SelectionCredentialDigest';
 export * from './UuidV7';

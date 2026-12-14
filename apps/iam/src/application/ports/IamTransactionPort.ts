@@ -34,6 +34,7 @@ export interface MembershipRepositoryPort {
 }
 
 export type UserStatus = 'active' | 'suspended' | 'deleted';
+export type UserSecurityEpoch = number;
 
 export interface ExternalIdentityReference {
     readonly issuer: string;
@@ -44,6 +45,7 @@ export interface ExternalIdentityReference {
 /** Transaction-scoped persistence for IAM Users and exact external identities. */
 export interface UserIdentityRepositoryPort {
     findUserStatus(userId: string): UserStatus | undefined;
+    findUserSecurityEpoch(userId: string): UserSecurityEpoch | undefined;
     findUserIdByExternalIdentity(issuer: string, subject: string): string | undefined;
     createUser(userId: string, status: UserStatus, createdAtMs: number): void;
     bindExternalIdentity(identity: ExternalIdentityReference, createdAtMs: number): void;

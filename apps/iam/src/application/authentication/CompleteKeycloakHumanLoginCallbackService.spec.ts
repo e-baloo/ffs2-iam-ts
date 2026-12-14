@@ -75,7 +75,8 @@ describe('CompleteKeycloakHumanLoginCallbackService', () => {
     it('does not consume state for a wrong browser binding, then accepts the matching binding', async () => {
         const fixture = createFixture({ userId: 'user-existing-1', status: 'active' });
         const state = fixture.authorizationUrl.searchParams.get('state') as string;
-        const wrongBinding = `A${fixture.started.browserBindingToken.slice(1)}`;
+        const replacementFirstCharacter = fixture.started.browserBindingToken.charAt(0) === 'A' ? 'B' : 'A';
+        const wrongBinding = `${replacementFirstCharacter}${fixture.started.browserBindingToken.slice(1)}`;
 
         await expect(fixture.service.execute(createCallbackCommand(state, wrongBinding))).rejects.toBeInstanceOf(
             KeycloakHumanLoginCallbackError

@@ -11,6 +11,8 @@
  */
 
 import type { CustomerId } from '../../domain/identifiers';
+import type { CustomerSessionAuthenticationEvidence } from './SessionRepositoryPort';
+import type { SelectionCredentialDigest } from '../../types/SelectionCredentialDigest';
 import type { NumberedPage } from './OrganizationDirectoryPort';
 
 /**
@@ -18,6 +20,8 @@ import type { NumberedPage } from './OrganizationDirectoryPort';
  * No customer is eligible unless this profile is explicitly active.
  */
 export type CustomerHumanAssuranceProfile = 'webauthn_uv_v1';
+export const CUSTOMER_SELECTION_CONTEXT_MIN_TTL_MS = 1_000;
+export const CUSTOMER_SELECTION_CONTEXT_MAX_TTL_MS = 5 * 60 * 1_000;
 
 /** Safe customer option; status and internal membership/policy data are omitted. */
 export interface CustomerSelectionOption {
@@ -25,12 +29,55 @@ export interface CustomerSelectionOption {
     readonly label: string;
 }
 
+export interface CustomerSelectionContextCreation {
+    readonly ticketDigest: SelectionCredentialDigest;
+    readonly browserBindingDigest: SelectionCredentialDigest;
+    readonly userId: string;
+    readonly issuer: string;
+    readonly subject: string;
+    readonly connectionId: string;
+    readonly userSecurityEpoch: number;
+    readonly authenticationEvidence: CustomerSessionAuthenticationEvidence;
+    readonly createdAtMs: number;
+    readonly expiresAtMs: number;
+}
+
+export interface CustomerSelectionContext {
+    readonly userId: string;
+    readonly issuer: string;
+    readonly subject: string;
+    readonly connectionId: string;
+    readonly userSecurityEpoch: number;
+    readonly authenticationEvidence: CustomerSessionAuthenticationEvidence;
+    readonly createdAtMs: number;
+    readonly expiresAtMs: number;
+}
+
+export interface CustomerSelectionContextLookup {
+    readonly ticketDigest: SelectionCredentialDigest;
+    readonly browserBindingDigest: SelectionCredentialDigest;
+    readonly nowMs: number;
+}
+
 /**
- * Read-only transaction-scoped selection query. Its caller must first validate
- * the OIDC selection context and map verified evidence to `assuranceProfile`;
- * it never verifies provider evidence, grants access or creates a ticket/session.
+ * Transaction-scoped storage for browser-bound, one-use selection contexts and
+ * fail-closed eligibility reads. Callers must validate the OIDC callback and
+ * trusted connection configuration; this port never verifies provider evidence,
+ * grants access or creates a session. Context mutations belong in a use case
+ * that appends the required approved audit/outbox evidence in the same unit of work.
  */
 export interface CustomerSelectionRepositoryPort {
+    /** Creates only when active User, exact external identity and security epoch still match. */
+    createPendingContext(input: CustomerSelectionContextCreation): boolean;
+    /** Reads only a pending, unexpired context with matching browser binding and current User epoch. */
+    findPendingContext(input: CustomerSelectionContextLookup): CustomerSelectionContext | undefined;
+    /**
+     * Marks a context terminal inside the caller's transaction. Confirmation
+     * must create the session in that same transaction; rollback restores the ticket.
+     */
+    finishPendingContext(
+        input: CustomerSelectionContextLookup & { readonly outcome: 'confirmed' | 'cancelled' }
+    ): CustomerSelectionContext | undefined;
     listEligibleCustomers(input: {
         readonly userId: string;
         /** Exact subject identity returned by the verified OIDC callback. */

@@ -19,6 +19,7 @@ export * from './ClockPort';
 export * from './CustomerSessionAuditEventFactoryPort';
 export * from './CustomerConfigPort';
 export * from './CustomerSelectionRepositoryPort';
+export * from './SelectionCredentialPort';
 export * from './DurationParserPort';
 export * from './IamTransactionPort';
 export * from './MembershipAuditEventFactoryPort';

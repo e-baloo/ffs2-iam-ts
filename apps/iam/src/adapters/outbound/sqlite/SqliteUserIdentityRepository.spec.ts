@@ -33,6 +33,7 @@ describe('SQLite User identity repository', () => {
             });
 
             expect(readUserStatus(runtime, 'user-1')).toBe('active');
+            expect(readUserSecurityEpoch(runtime, 'user-1')).toBe(0);
             expect(
                 readExternalUserId(runtime, externalIdentity.issuer, externalIdentity.subject)
             ).toBe('user-1');
@@ -69,6 +70,7 @@ describe('SQLite User identity repository', () => {
             ).toThrow();
 
             expect(readUserStatus(runtime, 'user-2')).toBeUndefined();
+            expect(readUserSecurityEpoch(runtime, 'user-2')).toBeUndefined();
             expect(
                 readExternalUserId(runtime, externalIdentity.issuer, externalIdentity.subject)
             ).toBe('user-1');
@@ -127,6 +129,9 @@ describe('SQLite User identity repository', () => {
 
 const readUserStatus = (runtime: SqliteApplicationRuntime, userId: string) =>
     runtime.runInTransaction(transaction => transaction.identities.findUserStatus(userId));
+
+const readUserSecurityEpoch = (runtime: SqliteApplicationRuntime, userId: string) =>
+    runtime.runInTransaction(transaction => transaction.identities.findUserSecurityEpoch(userId));
 
 const readExternalUserId = (runtime: SqliteApplicationRuntime, issuer: string, subject: string) =>
     runtime.runInTransaction(transaction =>
