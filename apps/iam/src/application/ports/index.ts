@@ -17,6 +17,7 @@ export * from './AuditRetentionMaintenancePort';
 export * from './AuditWriteMetricsPort';
 export * from './ClockPort';
 export * from './CustomerSessionAuditEventFactoryPort';
+export * from './CustomerSelectionAuditEventFactoryPort';
 export * from './CustomerConfigPort';
 export * from './CustomerSelectionRepositoryPort';
 export * from './SelectionCredentialPort';

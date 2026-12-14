@@ -1,6 +1,6 @@
 # IAM audit catalog extension proposal
 
-**Status: mixed.** `session.refresh.replay_detected` and the two `iam.bootstrap.*` actions are approved and have internal, non-HTTP implementation slices. The `authentication.customer_selection.*` family below was approved on 2026-12-14 after review of actor/origin, context correlation, empty eligibility and stale auto-confirmation behavior. Every other family in this document remains an unapproved proposal. Approval does not authorize public API exposure or real NATS publication; review every other family independently before coding it.
+**Status: mixed.** `session.refresh.replay_detected` and the two `iam.bootstrap.*` actions are approved and have internal, non-HTTP implementation slices. The `authentication.customer_selection.*` family below was approved on 2026-12-14 after review of actor/origin, context correlation, empty eligibility and stale auto-confirmation behavior, and is registered in the runtime catalog with a redacted factory. No application use case emits it yet. Every other family in this document remains an unapproved proposal. Approval does not authorize public API exposure or real NATS publication; review every other family independently before coding it.
 
 ## Shared constraints
 
@@ -126,4 +126,4 @@ Approve or reject each family separately. Approval must freeze:
 5. Transaction boundary, idempotency, audit-write failure behavior, and whether denial is persisted after rollback.
 6. Required migration/versioning and tests. The outbound MQ adapter/Anti-Corruption Layer mapping, MQ envelope version, subject selection, broker access-control list, acknowledgement/retry behavior, and source-identity contract require separate approval; approving an event family does not authorize real MQ/NATS publication.
 
-Until the approved customer-selection family is registered and implemented, the runtime catalog remains limited to the initial approved actions documented in [the initial catalog proposal](15-audit-event-catalog-proposal.md) plus `session.refresh.replay_detected` and the bootstrap actions above.
+The runtime catalog includes the approved customer-selection family alongside the initial approved actions documented in [the initial catalog proposal](15-audit-event-catalog-proposal.md), `session.refresh.replay_detected`, and the bootstrap actions above. Registration does not itself wire a use case, public route, or NATS publisher.

@@ -12,8 +12,27 @@
 
 import type { AuditOrigin } from './AuditOutboxPort';
 
-/** Initial approved slice only. Additional mutation families need separate review before registration. */
+/** Approved event families only. Additional mutation families need separate review before registration. */
 export const AUDIT_EVENT_CATALOG = Object.freeze({
+    'authentication.customer_selection.context_created': Object.freeze(['completed'] as const),
+    'authentication.customer_selection.context_creation_denied': Object.freeze([
+        'user-unavailable',
+        'security-epoch-changed',
+        'invalid-command',
+    ] as const),
+    'authentication.customer_selection.list_denied': Object.freeze(['selection-context-unavailable'] as const),
+    'authentication.customer_selection.login_denied': Object.freeze(['no-eligible-customer'] as const),
+    'authentication.customer_selection.context_cancelled': Object.freeze(['completed'] as const),
+    'authentication.customer_selection.context_cancellation_denied': Object.freeze([
+        'selection-context-unavailable',
+        'invalid-command',
+    ] as const),
+    'authentication.customer_selection.confirmed': Object.freeze(['completed'] as const),
+    'authentication.customer_selection.confirmation_denied': Object.freeze([
+        'selection-context-unavailable',
+        'customer-not-eligible',
+        'invalid-command',
+    ] as const),
     'user.identity.provisioned': Object.freeze(['completed'] as const),
     'user.identity.provision_denied': Object.freeze([
         'user-id-already-exists',

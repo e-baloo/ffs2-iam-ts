@@ -17,12 +17,14 @@ import { createTenantKey } from '../../../domain/organization';
 import type { UuidV7Port } from '../../../application/ports/UuidV7Port';
 import { parseUuidV7 } from '../../../types/UuidV7';
 import { CatalogCustomerSessionAuditEventFactoryAdapter } from './CatalogCustomerSessionAuditEventFactoryAdapter';
+import { CatalogCustomerSelectionAuditEventFactoryAdapter } from './CatalogCustomerSelectionAuditEventFactoryAdapter';
 import { createCatalogAuditEvent } from './CatalogAuditEventFactorySupport';
 import { CatalogMembershipAuditEventFactoryAdapter } from './CatalogMembershipAuditEventFactoryAdapter';
 import { CatalogUserIdentityAuditEventFactoryAdapter } from './CatalogUserIdentityAuditEventFactoryAdapter';
 
 const eventId = parseUuidV7('018f47a2-7b3c-7def-8abc-1234567890ab');
 const coordinationId = parseUuidV7('018f47a2-7b3c-7def-8abc-1234567890ac');
+const contextId = parseUuidV7('018f47a2-7b3c-7def-8abc-1234567890ad');
 const uuidV7: UuidV7Port = { generate: vi.fn(() => eventId) };
 const actor = { kind: 'platform-operator' as const, id: 'operator-1' };
 const context = { origin: 'internal' as const, actor, coordinationId };
@@ -146,6 +148,131 @@ describe('approved catalog audit event factories', () => {
             coordinationId,
         });
         expect(JSON.stringify(created)).not.toContain('session-secret');
+    });
+
+    it('records customer-selection context creation, cancellation and confirmation with a non-secret context ID', () => {
+        const factory = new CatalogCustomerSelectionAuditEventFactoryAdapter(uuidV7);
+        const selectionContext = {
+            userId: 'user-1',
+            contextId,
+            occurredAtMs: 2_500,
+            context: { origin: 'http' as const, coordinationId, correlationId: 'correlation-1' },
+        };
+
+        expect(factory.contextCreated(selectionContext)).toEqual({
+            eventId,
+            schemaVersion: 1,
+            occurredAtMs: 2_500,
+            action: 'authentication.customer_selection.context_created',
+            reasonCode: 'completed',
+            origin: 'http',
+            actor: { kind: 'user', id: 'user-1' },
+            subject: { type: 'customer-selection-context', id: contextId },
+            correlationId: 'correlation-1',
+            coordinationId,
+        });
+
+        expect(factory.contextCancelled({ ...selectionContext, occurredAtMs: 2_600 })).toMatchObject({
+            action: 'authentication.customer_selection.context_cancelled',
+            reasonCode: 'completed',
+            actor: { kind: 'user', id: 'user-1' },
+            subject: { type: 'customer-selection-context', id: contextId },
+        });
+
+        expect(factory.confirmed({
+            ...selectionContext,
+            occurredAtMs: 2_700,
+            customerId: parseCustomerId('1000000001'),
+        })).toMatchObject({
+            action: 'authentication.customer_selection.confirmed',
+            reasonCode: 'completed',
+            actor: { kind: 'user', id: 'user-1' },
+            subject: { type: 'customer-selection-context', id: contextId },
+            scope: { customerId: '1000000001' },
+        });
+    });
+
+    it('redacts unresolved selection denials and records the one-time empty-login outcome', () => {
+        const factory = new CatalogCustomerSelectionAuditEventFactoryAdapter(uuidV7);
+        const auditContext = { origin: 'http' as const };
+        const creationDenied = factory.contextCreationDenied({
+            occurredAtMs: 2_800,
+            context: auditContext,
+            reasonCode: 'user-unavailable',
+        });
+
+        expect(creationDenied).toMatchObject({
+            action: 'authentication.customer_selection.context_creation_denied',
+            reasonCode: 'user-unavailable',
+            actor: { kind: 'system', id: 'iam' },
+        });
+        expect(creationDenied).not.toHaveProperty('subject');
+
+        const knownUserCreationDenied = factory.contextCreationDenied({
+            occurredAtMs: 2_850,
+            context: auditContext,
+            userId: 'user-1',
+            reasonCode: 'security-epoch-changed',
+        });
+        expect(knownUserCreationDenied).toMatchObject({
+            reasonCode: 'security-epoch-changed',
+            actor: { kind: 'user', id: 'user-1' },
+        });
+        expect(knownUserCreationDenied).not.toHaveProperty('subject');
+
+        const listDenied = factory.listDenied({
+            occurredAtMs: 2_900,
+            context: auditContext,
+            reasonCode: 'selection-context-unavailable',
+        });
+        expect(listDenied).toMatchObject({
+            action: 'authentication.customer_selection.list_denied',
+            actor: { kind: 'system', id: 'iam' },
+        });
+        expect(listDenied).not.toHaveProperty('subject');
+
+        const cancellationDenied = factory.contextCancellationDenied({
+            occurredAtMs: 2_950,
+            context: auditContext,
+            reasonCode: 'selection-context-unavailable',
+        });
+        expect(cancellationDenied).toMatchObject({
+            action: 'authentication.customer_selection.context_cancellation_denied',
+            actor: { kind: 'system', id: 'iam' },
+        });
+        expect(cancellationDenied).not.toHaveProperty('subject');
+
+        expect(
+            factory.loginDenied({
+                occurredAtMs: 3_000,
+                context: auditContext,
+                userId: 'user-1',
+                reasonCode: 'no-eligible-customer',
+            })
+        ).toMatchObject({
+            action: 'authentication.customer_selection.login_denied',
+            reasonCode: 'no-eligible-customer',
+            actor: { kind: 'user', id: 'user-1' },
+            subject: { type: 'user', id: 'user-1' },
+        });
+
+        const invalidConfirmation = factory.confirmationDenied({
+            occurredAtMs: 3_100,
+            context: auditContext,
+            userId: 'user-1',
+            contextId,
+            reasonCode: 'customer-not-eligible',
+        });
+        expect(invalidConfirmation).toMatchObject({
+            action: 'authentication.customer_selection.confirmation_denied',
+            reasonCode: 'customer-not-eligible',
+            actor: { kind: 'user', id: 'user-1' },
+            subject: { type: 'customer-selection-context', id: contextId },
+        });
+        expect(invalidConfirmation).not.toHaveProperty('scope');
+        expect(JSON.stringify([creationDenied, listDenied, cancellationDenied, invalidConfirmation])).not.toMatch(
+            /ticket|browser.binding|digest|issuer|subject-token/i
+        );
     });
 
     it('records refresh replay using the fixed IAM system actor and redacted User/customer context', () => {
