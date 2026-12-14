@@ -29,3 +29,11 @@ export interface CustomerAccessTokenClaims {
 export interface CustomerAccessTokenPort {
     issueCustomerAccessToken(claims: CustomerAccessTokenClaims): Promise<string>;
 }
+
+/** Verifies the configured IAM token contract without consulting request-supplied trust data. */
+export interface CustomerAccessTokenVerifierPort {
+    verifyCustomerAccessToken(
+        token: string,
+        nowSeconds: UnixTimestampSeconds
+    ): Promise<CustomerAccessTokenClaims | undefined>;
+}

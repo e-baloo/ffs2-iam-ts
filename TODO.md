@@ -71,8 +71,9 @@ KEYCLOAK_POC_ISSUER=http://localhost:18081/realms/iam-passkey-test \
   - [x] Implémenter l’annulation interne atomique du contexte : liaison navigateur, statut pending, expiration et epoch courant; événement de succès et outbox transactionnels, refus générique.
   - [x] Implémenter la confirmation interne : revalider l’éligibilité et la fraîcheur de preuve; contexte, session, refresh et deux audits/outbox atomiques. L’auto-confirmation avec plusieurs choix rend les options sans consommer le contexte; le JWT est signé avant transaction et restitué uniquement après commit.
 - [x] Persister la preuve vérifiée dans la session et la revalider fraîche au moment de la confirmation. Cela ne qualifie pas encore Keycloak/UV ni la fraîcheur des opérations sensibles ultérieures.
-  - [x] Contrat et émission interne du JWT client : claims `iss/aud/sub/sid/cid/epoch/iat/nbf/exp`, signature RS256 avec `kid` et clé fournie par configuration sécurisée; la confirmation ne rend le token qu’après commit. Aucun routeur/verifier/JWKS/key-rotation runtime n’est câblé.
+  - [x] Contrat et émission interne du JWT client : claims `iss/aud/sub/sid/cid/epoch/iat/nbf/exp`, signature RS256 avec `kid` et clé injectée par configuration de confiance; la confirmation ne rend le token qu’après commit.
 - [ ] Compléter le cycle d’accès IAM : vérification de session/token, sélection/changement de customer, refresh, révocation, logout, configuration/rotation runtime de clés et coordination navigateur.
+  - [x] Ajouter la vérification interne RS256 du contrat exact et recouper `sid/sub/cid/epoch/exp` avec session, User actif/epoch courant, customer et membership actifs. Elle ne modifie pas l’activité et n’autorise pas une action; aucun guard HTTP/DI, JWKS public ou câblage runtime de clés.
 - [ ] Garder les routes métier et d’autorisation fermées tant que l’authentification, les sessions et l’autorisation end-to-end ne sont pas qualifiées.
 
 ## À faire — client machine
