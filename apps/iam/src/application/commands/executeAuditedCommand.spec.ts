@@ -20,6 +20,7 @@ import { SqliteMigrationRunner } from '../../adapters/outbound/sqlite/SqliteMigr
 import { SqliteMembershipRepository } from '../../adapters/outbound/sqlite/SqliteMembershipRepository';
 import { SqliteSessionRepository } from '../../adapters/outbound/sqlite/SqliteSessionRepository';
 import { SqlitePlatformOperatorRepository } from '../../adapters/outbound/sqlite/SqlitePlatformOperatorRepository';
+import { SqliteCustomerSelectionRepository } from '../../adapters/outbound/sqlite/SqliteCustomerSelectionRepository';
 import { SqliteUserIdentityRepository } from '../../adapters/outbound/sqlite/SqliteUserIdentityRepository';
 import { SqliteUnitOfWorkAdapter } from '../../adapters/outbound/sqlite/SqliteUnitOfWorkAdapter';
 import type { IamTransactionPort } from '../ports/IamTransactionPort';
@@ -178,6 +179,7 @@ const withUnitOfWork = (run: (unitOfWork: SqliteUnitOfWorkAdapter<TestTransactio
         memberships: new SqliteMembershipRepository(connection),
         sessions: new SqliteSessionRepository(connection),
         platformOperators: new SqlitePlatformOperatorRepository(connection),
+        customerSelection: new SqliteCustomerSelectionRepository(connection),
         insertBusinessRecord: id => {
             connection.prepare('INSERT INTO command_test_records (id) VALUES (?)').run(id);
         },

@@ -18,9 +18,10 @@ import customerRefreshSql from './migrations/005_customer_refresh_credentials.sq
 import sessionAuthenticationEvidenceSql from './migrations/006_session_authentication_evidence.sql?raw';
 import initialPlatformOperatorBootstrapSql from './migrations/007_initial_platform_operator_bootstrap.sql?raw';
 import auditPlatformScopeSql from './migrations/008_audit_platform_scope.sql?raw';
+import customerLoginEligibilitySql from './migrations/009_customer_login_eligibility.sql?raw';
 import type { SqliteMigrationDefinition } from './SqliteMigrationRunner';
 
-/** Persisted IAM slices; customer selection, full RBAC, provider policies and machines remain outstanding. */
+/** Persisted IAM slices; selection tickets, full RBAC, provider configuration and machines remain outstanding. */
 export const IAM_SQLITE_MIGRATIONS: readonly SqliteMigrationDefinition[] = Object.freeze([
     Object.freeze({
         version: 1,
@@ -61,5 +62,10 @@ export const IAM_SQLITE_MIGRATIONS: readonly SqliteMigrationDefinition[] = Objec
         version: 8,
         name: 'audit-platform-scope',
         sql: auditPlatformScopeSql,
+    }),
+    Object.freeze({
+        version: 9,
+        name: 'customer-login-eligibility-policy',
+        sql: customerLoginEligibilitySql,
     }),
 ]);

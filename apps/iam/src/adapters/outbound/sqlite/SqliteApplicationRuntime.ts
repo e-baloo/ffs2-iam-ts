@@ -20,6 +20,7 @@ import { SqliteMembershipRepository } from './SqliteMembershipRepository';
 import { SqliteUserIdentityRepository } from './SqliteUserIdentityRepository';
 import { SqliteSessionRepository } from './SqliteSessionRepository';
 import { SqlitePlatformOperatorRepository } from './SqlitePlatformOperatorRepository';
+import { SqliteCustomerSelectionRepository } from './SqliteCustomerSelectionRepository';
 import { SqliteOutboxDeliveryAdapter } from './SqliteOutboxDeliveryAdapter';
 import type {
     OutboxClaimRequest,
@@ -67,6 +68,7 @@ export class SqliteApplicationRuntime
                 memberships: new SqliteMembershipRepository(connection),
                 sessions: new SqliteSessionRepository(connection),
                 platformOperators: new SqlitePlatformOperatorRepository(connection),
+                customerSelection: new SqliteCustomerSelectionRepository(connection),
             })
         );
 

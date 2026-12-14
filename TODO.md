@@ -62,7 +62,8 @@ KEYCLOAK_POC_ISSUER=http://localhost:18081/realms/iam-passkey-test \
 - [ ] Implémenter le login humain normal Keycloak : transaction OIDC, résolution de l’identité `(issuer, sub)`, sélection/provisionnement autorisés, création de session IAM et émission du token IAM.
   - [x] Première tranche applicative non-HTTP : résoudre uniquement une identité `(issuer, sub)` exacte déjà liée à un User IAM actif; identité inconnue/inactive renvoie le même résultat générique. Aucun rapprochement email, provisionnement, session ou token.
   - [x] Callback applicatif normal séparé du bootstrap : consommer l’état OIDC lié au navigateur, échanger le code PKCE, vérifier la preuve OIDC puis résoudre le User préprovisionné actif; tests isolés, sans câblage HTTP/DI ni effet session/token.
-  - [ ] Implémenter le ticket de sélection client et son cycle liste/confirmation avant la session et le token IAM; fixer et tester les règles d’éligibilité, de sélection automatique et de liaison navigateur.
+  - [x] Base de lecture d’éligibilité fail-closed : approbations explicites customer/connection et profil d’assurance WebAuthn-UV v1 stockés en SQLite; requête transactionnelle qui filtre avant comptage/pagination. Aucune ligne seedée, route ou API de mutation.
+  - [ ] Ajouter le contexte durable de sélection à usage unique (digest ticket, liaison navigateur, User/connection/epoch/preuve, expiration/consommation), puis lister/annuler/confirmer avec revalidation. La confirmation et l’auto-confirmation doivent créer la session, refresh, audit et outbox dans la même transaction.
 - [ ] Relier la preuve vérifiée à la session et appliquer la fraîcheur au moment des opérations sensibles; tester le cycle de vie session, sélection/changement de customer, refresh, révocation, logout et coordination navigateur.
 - [ ] Garder les routes métier et d’autorisation fermées tant que l’authentification, les sessions et l’autorisation end-to-end ne sont pas qualifiées.
 
