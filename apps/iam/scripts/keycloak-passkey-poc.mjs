@@ -263,12 +263,25 @@ async function checkRefresh({ delaySeconds, refreshToken, tokenEndpoint, keySet,
 async function waitForCallback(server, expectedState, timeoutSeconds, authorizationUrl, expectedIssuer) {
     return new Promise((resolve, reject) => {
         const timeout = setTimeout(() => reject(new Error('Callback timed out')), timeoutSeconds * 1_000);
+        let authorizationStartIssued = false;
 
         server.on('request', (request, response) => {
             const callbackUrl = new URL(request.url ?? '/', REDIRECT_URI);
 
             if (request.method !== 'GET' || callbackUrl.pathname !== CALLBACK_PATH) {
                 if (request.method === 'GET' && callbackUrl.pathname === '/start') {
+                    if (authorizationStartIssued) {
+                        response.writeHead(409, {
+                            'cache-control': 'no-store',
+                            'content-type': 'text/plain; charset=utf-8',
+                            'content-security-policy': "default-src 'none'; frame-ancestors 'none'",
+                            'referrer-policy': 'no-referrer',
+                            'x-content-type-options': 'nosniff',
+                        }).end('This authorization flow has already started. Do not retry it in another tab; stop this test run.');
+                        return;
+                    }
+
+                    authorizationStartIssued = true;
                     response.writeHead(302, {
                         'cache-control': 'no-store',
                         'location': authorizationUrl.toString(),

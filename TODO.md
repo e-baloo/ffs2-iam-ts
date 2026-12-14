@@ -28,6 +28,7 @@ Dernière mise à jour : 2026-12-13.
 - [x] Cas négatif codes de récupération : compte synthétique avec `password` + `otp` + `recovery-authn-codes`, sans passkey; Keycloak a affiché `Cannot login, credential setup required` et le helper n’a reçu aucun callback OIDC en 90 s.
 - [x] Cas négatif annulation de la passkey : le navigateur a affiché `Passkey Error` après annulation/expiration, puis aucun callback OIDC n’est arrivé en 300 s.
 - [ ] Cas négatif avec un authentificateur qui produit une assertion WebAuthn sans UV (`UV=false`); l’annulation ci-dessus ne teste pas le bit UV d’une assertion.
+  - Tentative du 2026-12-13 avec navigation contrôlée dans le même onglet : capture de la réponse WebAuthn côté navigateur avec `UP=true`, `UV=false` et une signature non vide; 459 événements CDP `credentialAsserted`. La page Keycloak chargeait en boucle; le helper a été arrêté manuellement avant 300 s. Aucun callback OIDC n’avait été observé avant l’arrêt. La production de l’assertion UV=false est démontrée, mais le rejet Keycloak n’est pas qualifié; résultat global inconclusif, ne pas cocher.
 - [x] Tester un cookie SSO existant avec le flow strict, `prompt=login` et `max_age=0` : dans le même Chrome, `auth_time` est passé de `1797177749` à `1797177779` et le marqueur UV est resté présent après une nouvelle cérémonie.
 - [x] Tester un refresh après 310 secondes : observé, `auth_time` reste celui de l’authentification initiale et le marqueur n’est plus présent.
 - [x] Vérifier par tests unitaires la règle stricte de fraîcheur `<300 000 ms` et la précision d’une seconde de `auth_time` Keycloak.
@@ -48,10 +49,20 @@ KEYCLOAK_POC_ISSUER=http://localhost:18081/realms/iam-passkey-test \
 
 ## À faire — intégration OIDC humaine et bootstrap
 
-- [ ] Créer un client confidentiel distinct pour le bootstrap opérateur, avec secret fourni uniquement par une source locale/runtime approuvée.
-- [ ] Qualifier le callback bootstrap contre un realm et une base IAM jetables : issuer, subject exact, audience, nonce, PKCE, état/cookie navigateur, `iss` de réponse, rejeu, erreurs, audit/outbox et atomicité.
-- [ ] Ne tenter le bootstrap opérateur irréversible qu’après qualification complète en état jetable et approbation des prérequis.
+- [x] Créer un client confidentiel distinct pour le bootstrap opérateur, avec secret fourni uniquement par une source locale/runtime approuvée.
+  - `ffs2-iam-bootstrap-test` est créé dans le realm isolé `iam-passkey-test` : code flow uniquement, PKCE S256, flow WebAuthn strict, scope `basic`, mapper AMR et callback fixe. Le secret généré est conservé hors dépôt dans un fichier local protégé (mode `0600`). Le setup client seul ne qualifiait pas le callback; le parcours fonctionnel a depuis été exercé sur la base jetable ci-dessous.
+- [x] Qualifier le parcours fonctionnel du callback bootstrap contre le realm et la base IAM jetables.
+  - Préqualification live des refus (2026-12-13) : démarrage, métadonnées OIDC, cookie sécurisé, erreur provider, rejeu de transaction, issuer incorrect et cookie absent ont donné les refus attendus; la SQLite est restée vide.
+  - Parcours de succès live (2026-12-13) : un aller-retour Authorization Code + PKCE via Keycloak `18081` a validé le callback exact, le sujet synthétique, le jeton signé et la preuve WebAuthn UV fraîche. La réussite est restée limitée à la SQLite jetable `/tmp/opencode/iam-keycloak-bootstrap-test-data/iam.sqlite`.
+  - Vérification en lecture seule après succès : 1 utilisateur, 1 identité externe, 1 liaison opérateur active, 1 état bootstrap; les 3 actions d’audit (`user.identity.provisioned`, `iam.bootstrap.operator_created`, `iam.bootstrap.operator_role_assigned`) ont chacune leur entrée outbox `pending`; aucune violation de clé étrangère. Les tests unitaires couvrent le rollback sur échec d’écriture d’audit; aucun rollback forcé n’a été injecté dans ce parcours live.
+  - Limites : Chrome affichait « Not secure » et l’utilisateur a choisi de continuer pour ce test synthétique local. La confiance TLS du navigateur n’est donc pas qualifiée; aucun rejeu du callback de succès n’a été effectué. Le succès fonctionnel ne vaut pas qualification TLS ni autorisation d’un bootstrap sur une base utile.
+  - Nettoyage : conteneurs IAM/Caddy de qualification arrêtés et réseau temporaire retiré sans supprimer la SQLite; Caddy principal rétabli. Keycloak `18081` et la POC historique `18080` n’ont pas été supprimés.
+- [x] Exercer une fois le bootstrap opérateur de succès uniquement sur la base jetable, après approbation explicite; cela n’autorise aucun bootstrap sur une base durable ou utile.
+- [ ] Qualifier la confiance TLS du navigateur qui détient la passkey (Chrome), puis décider du traitement du rejeu après callback de succès avant toute qualification au-delà du parcours fonctionnel jetable.
 - [ ] Implémenter le login humain normal Keycloak : transaction OIDC, résolution de l’identité `(issuer, sub)`, sélection/provisionnement autorisés, création de session IAM et émission du token IAM.
+  - [x] Première tranche applicative non-HTTP : résoudre uniquement une identité `(issuer, sub)` exacte déjà liée à un User IAM actif; identité inconnue/inactive renvoie le même résultat générique. Aucun rapprochement email, provisionnement, session ou token.
+  - [x] Callback applicatif normal séparé du bootstrap : consommer l’état OIDC lié au navigateur, échanger le code PKCE, vérifier la preuve OIDC puis résoudre le User préprovisionné actif; tests isolés, sans câblage HTTP/DI ni effet session/token.
+  - [ ] Implémenter le ticket de sélection client et son cycle liste/confirmation avant la session et le token IAM; fixer et tester les règles d’éligibilité, de sélection automatique et de liaison navigateur.
 - [ ] Relier la preuve vérifiée à la session et appliquer la fraîcheur au moment des opérations sensibles; tester le cycle de vie session, sélection/changement de customer, refresh, révocation, logout et coordination navigateur.
 - [ ] Garder les routes métier et d’autorisation fermées tant que l’authentification, les sessions et l’autorisation end-to-end ne sont pas qualifiées.
 
