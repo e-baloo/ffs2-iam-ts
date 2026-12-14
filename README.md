@@ -15,6 +15,109 @@ docker compose up --build -d
 
 The local IAM health endpoint is available at `https://localhost:8443/health/live` through Caddy's local internal CA. For a first transport smoke test, `curl -k https://localhost:8443/health/live` skips certificate verification for that one command only; do not disable certificate validation in application code. The Caddy certificate is not automatically trusted by the host/browser.
 
+## Environment variables
+
+### Minimum configuration to start IAM
+
+The main development Compose stack starts without creating a `.env` file and without supplying secrets:
+
+```sh
+docker compose up --build -d
+```
+
+Compose sets `NODE_ENV=development`, `PORT=3000`, and `IAM_DATABASE_PATH=/var/lib/iam/iam.sqlite` for the IAM container. The database is stored in the `iam-data` named volume. The variables below are optional overrides or are needed only to enable additional integrations.
+
+The main Compose file currently passes only those three IAM settings to the container; a root `.env` file is used for Compose port substitutions, not automatically loaded as the IAM process environment. To enable an optional IAM integration in Compose, explicitly pass its settings and mount any secret files through an approved Compose override or runtime secret mechanism.
+
+### Configuration (non-secret)
+
+| Variable | Used by | Default / accepted values | Purpose |
+| --- | --- | --- | --- |
+| `NODE_ENV` | IAM | Compose sets `development`; `production` changes runtime composition | Disables the local console outbox publisher in production. The local Keycloak bootstrap flow is forbidden in production. |
+| `PORT` | IAM | `3000`; integer `1`–`65535` | HTTP listener port inside the IAM container. |
+| `IAM_DATABASE_PATH` | IAM | `/var/lib/iam/iam.sqlite` in Compose | SQLite database file path. The parent directory must be writable and persistent. |
+| `IAM_HTTPS_PORT` | Main Compose | `8443` | Host loopback port for Caddy HTTPS (`127.0.0.1`). |
+| `NATS_PORT` | Main Compose, optional NATS profile | `4222` | Host loopback port for NATS. NATS is not connected to IAM yet; start it separately with `docker compose --profile nats-integration up --build -d`. |
+| `OTEL_METRICS_EXPORTER` | IAM, optional | `none` or `otlp`; inferred as `otlp` if an endpoint is set | Enables optional OTLP metrics export. `otlp` requires one of the endpoint variables below. |
+| `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` | IAM, optional | Absolute `http://` or `https://` URL | Preferred OTLP metrics endpoint. Takes precedence over `OTEL_EXPORTER_OTLP_ENDPOINT`. |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | IAM, optional | Absolute `http://` or `https://` URL | Generic OTLP endpoint used when no metrics-specific endpoint is set. |
+| `OTEL_EXPORTER_OTLP_METRICS_PROTOCOL` | IAM, optional | `http/protobuf` | Metrics-specific OTLP protocol. Other protocols are rejected. |
+| `OTEL_EXPORTER_OTLP_PROTOCOL` | IAM, optional | `http/protobuf` | Generic OTLP protocol fallback. Other protocols are rejected. |
+| `OTEL_METRIC_EXPORT_INTERVAL` | IAM, optional | `60000` | Metrics export interval in positive integer milliseconds. |
+| `OTEL_METRIC_EXPORT_TIMEOUT` | IAM, optional | `30000` | Metrics export timeout in positive integer milliseconds. |
+| `IAM_CUSTOMER_ACCESS_TOKEN_ISSUER` | IAM, optional signing configuration | No default | Issuer claim for IAM customer access tokens. |
+| `IAM_CUSTOMER_ACCESS_TOKEN_AUDIENCE` | IAM, optional signing configuration | No default | Audience claim for IAM customer access tokens. |
+| `IAM_CUSTOMER_ACCESS_TOKEN_KEY_ID` | IAM, optional signing configuration | No default | Key identifier (`kid`) placed in signed access tokens. |
+| `IAM_CUSTOMER_ACCESS_TOKEN_PRIVATE_KEY_FILE` | IAM, optional signing configuration | No default | Absolute path to the private PEM key file; the file contents are secret and must have restrictive permissions. |
+
+OTLP URLs must not contain credentials or fragments. The IAM process does not currently support OTLP authentication headers through environment variables.
+
+### Secrets and protected key material
+
+| Variable / material | Used by | When required | Handling |
+| --- | --- | --- | --- |
+| `IAM_KEYCLOAK_CLIENT_SECRET` | IAM bootstrap callback | Only when enabling the local first-operator bootstrap flow | Secret for the dedicated confidential Keycloak bootstrap client. Supply through an approved runtime secret source; never commit or log it. |
+| `IAM_KEYCLOAK_HUMAN_LOGIN_CLIENT_SECRET` | IAM human-login flow composition | Only when configuring the internal Keycloak human-login flow | Secret for a separate confidential client. Do not reuse the bootstrap client secret. The ordinary login HTTP routes are not yet exposed. |
+| Private PEM file contents referenced by `IAM_CUSTOMER_ACCESS_TOKEN_PRIVATE_KEY_FILE` | IAM access-token signer | Only when configuring customer access-token signing | RSA private key, at least 2048 bits. Mount it as a file readable by IAM only; set restrictive permissions (for example `0600`). The environment variable itself is only a path. |
+| `KC_BOOTSTRAP_ADMIN_PASSWORD` | Separate Keycloak POC | Only when starting `poc/keycloak` | Local Keycloak admin password. Store in the ignored `poc/keycloak/.env`, created from `.env.example`; do not commit or share it. This is not needed to start IAM. |
+
+The IAM signer settings are an all-or-nothing group: `IAM_CUSTOMER_ACCESS_TOKEN_ISSUER`, `IAM_CUSTOMER_ACCESS_TOKEN_AUDIENCE`, `IAM_CUSTOMER_ACCESS_TOKEN_KEY_ID`, and `IAM_CUSTOMER_ACCESS_TOKEN_PRIVATE_KEY_FILE`. These environment values are configuration; the private PEM file they refer to is secret. The file must be absolute, a regular file, and inaccessible to group/other users. When the human-login flow is configured, this signer configuration is also required.
+
+### Optional Keycloak integration settings
+
+These are **not required to start the base IAM Compose stack**. Each integration is configured as a complete group: setting any required key enables validation of the whole group. Do not set only a subset; setting an `ALLOW_INSECURE_LOCALHOST` flag by itself also causes incomplete-group validation to fail.
+
+#### Local first-operator bootstrap callback
+
+Required non-secret settings:
+
+| Variable | Purpose |
+| --- | --- |
+| `IAM_KEYCLOAK_CONNECTION_ID` | IAM connection identifier for this bootstrap provider. |
+| `IAM_KEYCLOAK_ISSUER` | Exact trusted Keycloak issuer URL. |
+| `IAM_KEYCLOAK_CLIENT_ID` | Dedicated confidential bootstrap client ID. |
+| `IAM_KEYCLOAK_BOOTSTRAP_SUBJECT` | Exact pre-approved OIDC `sub` for the intended operator; verify independently. |
+| `IAM_KEYCLOAK_AUTHORIZATION_ENDPOINT` | Keycloak authorization endpoint. |
+| `IAM_KEYCLOAK_TOKEN_ENDPOINT` | Keycloak token endpoint. |
+| `IAM_KEYCLOAK_JWKS_URI` | Trusted issuer JWKS endpoint. |
+| `IAM_KEYCLOAK_REDIRECT_URI` | Must be exactly `https://localhost:8443/auth/oidc/callback`. |
+| `IAM_KEYCLOAK_CLOCK_UNCERTAINTY_MS` | Integer `0`–`60000` milliseconds used for proof freshness checks. |
+| `IAM_KEYCLOAK_ALLOW_INSECURE_LOCALHOST` | Optional `true`/`false`; set to `true` only for isolated loopback HTTP development endpoints. Never allowed in production. |
+
+`IAM_KEYCLOAK_CLIENT_SECRET` is also required, as listed above. The callback is a controlled, one-time bootstrap path, not ordinary login or registration. Enabling it in production is rejected.
+
+#### Internal ordinary human-login flow
+
+Required non-secret settings:
+
+| Variable | Purpose |
+| --- | --- |
+| `IAM_KEYCLOAK_HUMAN_LOGIN_CONNECTION_ID` | IAM connection identifier. |
+| `IAM_KEYCLOAK_HUMAN_LOGIN_ISSUER` | Exact trusted Keycloak issuer URL. |
+| `IAM_KEYCLOAK_HUMAN_LOGIN_CLIENT_ID` | Dedicated human-login client ID, distinct from the bootstrap client. |
+| `IAM_KEYCLOAK_HUMAN_LOGIN_AUTHORIZATION_ENDPOINT` | Keycloak authorization endpoint. |
+| `IAM_KEYCLOAK_HUMAN_LOGIN_TOKEN_ENDPOINT` | Keycloak token endpoint. |
+| `IAM_KEYCLOAK_HUMAN_LOGIN_JWKS_URI` | Trusted issuer JWKS endpoint. |
+| `IAM_KEYCLOAK_HUMAN_LOGIN_REDIRECT_URI` | Callback URI for the future ordinary login integration; must differ from the bootstrap callback. |
+| `IAM_KEYCLOAK_HUMAN_LOGIN_CLOCK_UNCERTAINTY_MS` | Integer `0`–`60000` milliseconds used for proof freshness checks. |
+| `IAM_KEYCLOAK_HUMAN_LOGIN_ALLOW_INSECURE_LOCALHOST` | Optional `true`/`false`; `true` is accepted only outside production and only for loopback HTTP endpoints. |
+
+`IAM_KEYCLOAK_HUMAN_LOGIN_CLIENT_SECRET` and the complete signer configuration are also required. This currently composes an internal flow; it does **not** expose ordinary login HTTP routes or make IAM a production-ready login service.
+
+### Separate local tooling variables
+
+These are for the isolated Keycloak POC or its browser test helper, not the IAM service:
+
+| Variable | Used by | Default / purpose |
+| --- | --- | --- |
+| `KC_BOOTSTRAP_ADMIN_USERNAME` | Keycloak POC | `admin`; local bootstrap administrator name, stored in `poc/keycloak/.env`. |
+| `KC_BOOTSTRAP_ADMIN_PASSWORD` | Keycloak POC | No safe default; generate a local password and store in the ignored `.env` file. |
+| `KEYCLOAK_HOST_PORT` | Keycloak POC Compose | `18080`; use `18081` for the separate qualification project as described in the [POC instructions](poc/keycloak/README.md). |
+| `KEYCLOAK_POC_ISSUER` | Passkey test helper | `http://localhost:18080/realms/iam-passkey-test`; override for another local POC issuer. |
+| `KEYCLOAK_POC_CLOCK_UNCERTAINTY_MS` | Passkey test helper | `1000`; integer `0`–`60000` milliseconds. |
+
+The passkey helper also accepts command-line options such as `--refresh-after-seconds`; these are flags, not environment variables. The Keycloak POC and helper are development-only and do not qualify a production deployment.
+
 NATS JetStream is available on `127.0.0.1:4222` and persists data in a named volume. Its monitoring endpoint is not published to the host. IAM initializes its SQLite schema and has internal persistence slices, but it does not yet expose ordinary business writes or connect to NATS.
 
 Keycloak runs as a separate POC under [`poc/keycloak`](poc/keycloak/README.md), not in this Compose stack. Rauthy has been removed from the checked-in stack; its stopped containers and data volumes are retained for now. The Keycloak POC is development-only and does not qualify the authentication-proof profile or a production deployment.
