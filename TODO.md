@@ -108,6 +108,7 @@ KEYCLOAK_POC_ISSUER=http://localhost:18081/realms/iam-passkey-test \
   - [x] Ajouter un resolver interne qui mappe une identité amont déjà vérifiée au binding/principal/customer actifs; les identités inconnues, retirées, désactivées ou liées à un customer bloqué donnent le même résultat. Aucun contrôle de credential, JWT ou route.
   - [x] Ajouter une validation de plafond de scopes PermissionId exacts contre le catalogue approuvé d’un BC; elle rejette les permissions inconnues/ambiguës et n’accorde aucune autorisation.
   - [x] Ajouter un garde-fou domaine pur pour exiger une audience de ressource machine unique et exacte, à comparer à la ressource dérivée de l’identité BC authentifiée; il ne parse ni ne vérifie de JWT.
+  - [x] Composer ces garde-fous avec l’évaluation RBAC courante : une audience valide et un scope PermissionId correspondent au plafond, mais seul le RBAC IAM peut encore refuser l’opération.
 - [ ] Implémenter/qualifier l’endpoint IAM `client_credentials`, la délégation amont via adaptateur fournisseur, l’émission/vérification du JWT IAM, les plafonds audience/scope et la rotation avec chevauchement puis retrait des bindings. Le Batch et les APIs consommatrices ne doivent pas dépendre du token ni de l’issuer Keycloak.
 
 ## À faire — complétion des tranches IAM V1

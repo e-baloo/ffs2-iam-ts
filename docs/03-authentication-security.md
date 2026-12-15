@@ -239,6 +239,8 @@ A pure domain helper accepts requested exact PermissionIds only when they belong
 
 Another pure helper checks that an already-extracted machine-token audience contains exactly one value equal to the expected resource derived from the authenticated receiving BC. It rejects missing, additional, wildcard or mismatched audiences and performs no token parsing/signature verification; the BC identity-to-resource mapping and token claim format remain unimplemented/technical gates.
 
+A composed pure evaluator now requires that exact audience, an already-verified PermissionId scope ceiling, and the principal's current scoped-RBAC decision to agree; explicit IAM Deny and all existing default-deny RBAC outcomes remain authoritative. Its inputs still require prior token verification and trusted BC/resource resolution. No runtime or transport path consumes these helpers.
+
 ## Transport and operator security
 
 OpenAPI and Swagger UI are publicly readable in V1, as explicitly approved. This exposes API descriptions, not live User/Customer/Tenant directories or credentials. Swagger-initiated calls still obey normal authentication, RBAC, Origin/CSRF and recent phishing-resistant authentication requirements; public documentation never disables them. Use synthetic examples only and do not persist authorization tokens in browser storage or send credentials to external documentation/validation services.
