@@ -237,6 +237,8 @@ Qualify Keycloak machine-client credential rotation before promising dual-secret
 
 A pure domain helper accepts requested exact PermissionIds only when they belong to the supplied approved catalog for one receiving BC; malformed/wildcard requests, malformed catalogs, duplicate catalog IDs, and unapproved IDs fail closed. The caller must supply that BC-specific catalog from trusted state. The helper does not derive BC identity, parse OAuth scope text, authenticate credentials/tokens, or grant authorization; no token flow consumes it yet.
 
+Another pure helper checks that an already-extracted machine-token audience contains exactly one value equal to the expected resource derived from the authenticated receiving BC. It rejects missing, additional, wildcard or mismatched audiences and performs no token parsing/signature verification; the BC identity-to-resource mapping and token claim format remain unimplemented/technical gates.
+
 ## Transport and operator security
 
 OpenAPI and Swagger UI are publicly readable in V1, as explicitly approved. This exposes API descriptions, not live User/Customer/Tenant directories or credentials. Swagger-initiated calls still obey normal authentication, RBAC, Origin/CSRF and recent phishing-resistant authentication requirements; public documentation never disables them. Use synthetic examples only and do not persist authorization tokens in browser storage or send credentials to external documentation/validation services.

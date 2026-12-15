@@ -12,6 +12,7 @@
 
 export * from './AllTenantTargets';
 export * from './AuthorizationScope';
+export * from './MachineTokenAudience';
 export * from './MachineScopedRbac';
 export * from './MachineTokenScopeCeiling';
 export * from './ScopedRbac';
