@@ -280,6 +280,67 @@ describe('ConfirmCustomerSelectionService', () => {
         });
     });
 
+    it('accepts Keycloak second-precision proof at the conservative 299-second edge after token signing', async () => {
+        await withConfirmationFixture(async fixture => {
+            fixture.accessTokens.issueCustomerAccessToken.mockImplementation(async () => {
+                fixture.setNowSeconds(489);
+
+                return 'synthetic-iam-access-token';
+            });
+
+            const result = await fixture.service.execute(fixture.command({ customerId: CUSTOMER_ALPHA }));
+
+            if (result.status !== 'confirmed') {
+                throw new Error('Expected proof just inside the conservative freshness boundary to be accepted.');
+            }
+
+            expect(fixture.contextStatus()).toEqual({ status: 'confirmed', consumed_at_ms: 489_000 });
+            expect(countRows(fixture.connection, 'sessions')).toBe(1);
+            expect(countRows(fixture.connection, 'refresh_families')).toBe(1);
+            expect(countRows(fixture.connection, 'refresh_credentials')).toBe(1);
+            expect(
+                fixture.runtime.runInTransaction(transaction =>
+                    transaction.sessions.findCustomerSession(result.value.sessionId)
+                )
+            ).toMatchObject({ customerId: CUSTOMER_ALPHA });
+            expect(readAuditEvents(fixture.connection).map(event => event.action)).toEqual([
+                'authentication.customer_selection.confirmed',
+                'session.customer.created',
+            ]);
+        });
+    });
+
+    it('denies proof at the five-minute auth_time boundary during signing before committing the session', async () => {
+        await withConfirmationFixture(async fixture => {
+            fixture.accessTokens.issueCustomerAccessToken.mockImplementation(async () => {
+                fixture.setNowSeconds(490);
+
+                return 'synthetic-iam-access-token';
+            });
+
+            expect(await fixture.service.execute(fixture.command({ customerId: CUSTOMER_ALPHA }))).toEqual({
+                status: 'denied',
+                reasonCode: 'selection-context-unavailable',
+                auditPersisted: true,
+            });
+            expect(fixture.contextStatus()).toEqual({ status: 'pending', consumed_at_ms: null });
+            expect(countRows(fixture.connection, 'sessions')).toBe(0);
+            expect(countRows(fixture.connection, 'refresh_families')).toBe(0);
+            expect(countRows(fixture.connection, 'refresh_credentials')).toBe(0);
+            expect(readAuditEvents(fixture.connection)).toEqual([
+                expect.objectContaining({
+                    action: 'authentication.customer_selection.confirmation_denied',
+                    reason_code: 'selection-context-unavailable',
+                    actor_kind: 'user',
+                    actor_id: 'user-1',
+                    subject_id: CONTEXT_ID,
+                    customer_id: null,
+                }),
+            ]);
+            expect(readOutboxPayloads(fixture.connection)).toHaveLength(1);
+        });
+    });
+
     it('revalidates eligibility after asynchronous customer-config reads and keeps a changed context pending', async () => {
         await withConfirmationFixture(async fixture => {
             const confirmation = fixture.service.execute(
