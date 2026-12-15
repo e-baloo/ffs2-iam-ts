@@ -409,7 +409,7 @@ Ici, l'ID token dit : « le fournisseur a authentifié cette identité pour le c
 }
 ```
 
-Pour le contrat V1, le JWT client reprend ces claims et ajoute `iat`, `nbf` et `exp`; son en-tête utilise `alg=RS256`, un `kid` configuré et `typ=JWT`. L’issuer et l’audience sont configurés côté IAM, jamais fournis par le navigateur. `nbf=iat`, et `exp` ne dépasse ni l’expiration idle/absolue de la session ni une heure. Le signer interne existe; la publication des clés, leur rotation runtime et la vérification des tokens restent à intégrer avant toute route.
+Pour le contrat V1, le JWT client reprend ces claims et ajoute `iat`, `nbf` et `exp`; son en-tête utilise `alg=RS256`, un `kid` configuré et `typ=JWT`. L’issuer et l’audience sont configurés côté IAM, jamais fournis par le navigateur. `nbf=iat`, et `exp` ne dépasse ni l’expiration idle/absolue de la session ni une heure. Le signer et le vérificateur internes existent; le vérificateur charge au démarrage un JWKS local de clés publiques courante et retirantes, et refuse un keyring qui ne correspond pas au `kid`/à la clé du signer. La rotation interne passe par un déploiement/redémarrage avec chevauchement. La publication/distribution du JWKS aux API consommatrices, le rechargement à chaud et le guard HTTP restent à intégrer avant toute route.
 
 La permission `invoice.read` et les tenants accessibles sont résolus par IAM à partir de l'état actuel, pas supposés éternellement valides parce qu'ils figuraient dans un ancien JWT.
 

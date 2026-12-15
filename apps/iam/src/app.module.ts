@@ -27,8 +27,11 @@ import { CreateCustomerMembershipService } from './application/memberships/Creat
 import { CreateTenantMembershipService } from './application/memberships/CreateTenantMembershipService';
 import { RevokeCustomerSessionService } from './application/sessions/RevokeCustomerSessionService';
 import { RotateCustomerSessionRefreshCredentialService } from './application/sessions/RotateCustomerSessionRefreshCredentialService';
+import { AuthenticateCustomerAccessTokenService } from './application/authentication/AuthenticateCustomerAccessTokenService';
 import { SystemClockAdapter } from './adapters/outbound/clock/SystemClockAdapter';
 import { DefaultConfigAdapter } from './adapters/outbound/config/DefaultConfigAdapter';
+import { readCustomerAccessTokenVerificationConfiguration } from './adapters/outbound/config/CustomerAccessTokenVerificationConfiguration';
+import { JoseCustomerAccessTokenVerifierAdapter } from './adapters/outbound/crypto/JoseCustomerAccessTokenVerifierAdapter';
 import { OpenTelemetryAuditWriteMetricsAdapter } from './adapters/outbound/metrics/OpenTelemetryAuditWriteMetricsAdapter';
 import { readOpenTelemetryMetricsConfiguration } from './adapters/outbound/metrics/OpenTelemetryMetricsConfiguration';
 import {
@@ -73,7 +76,7 @@ import type { MembershipAuditEventFactoryPort } from './application/ports/Member
 import type { CustomerSessionAuditEventFactoryPort } from './application/ports/CustomerSessionAuditEventFactoryPort';
 import type { UuidV7Port } from './application/ports/UuidV7Port';
 import type { RefreshCredentialPort } from './application/ports/RefreshCredentialPort';
-import type { CustomerAccessTokenPort } from './application/ports/CustomerAccessTokenPort';
+import type { CustomerAccessTokenPort, CustomerAccessTokenVerifierPort } from './application/ports/CustomerAccessTokenPort';
 import type { AuditFailureLoggerPort } from './application/ports/AuditFailureLoggerPort';
 
 const DEFAULT_SQLITE_DATABASE_PATH = '/var/lib/iam/iam.sqlite';
@@ -353,6 +356,34 @@ const readSqliteDatabasePath = (): string => {
 
                 return configuration === undefined ? null : new JoseCustomerAccessTokenAdapter(configuration);
             },
+        },
+        {
+            provide: IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_VERIFIER,
+            useFactory: (): CustomerAccessTokenVerifierPort | null => {
+                const signingConfiguration = readCustomerAccessTokenSigningConfiguration();
+                const verificationConfiguration = readCustomerAccessTokenVerificationConfiguration(
+                    process.env,
+                    signingConfiguration
+                );
+
+                return verificationConfiguration === undefined
+                    ? null
+                    : new JoseCustomerAccessTokenVerifierAdapter(verificationConfiguration);
+            },
+        },
+        {
+            provide: IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_AUTHENTICATOR,
+            inject: [
+                IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_VERIFIER,
+                IAM_DI_TOKENS.SQLITE_RUNTIME,
+                COMMON_DI_TOKENS.CLOCK,
+            ],
+            useFactory: (
+                verifier: CustomerAccessTokenVerifierPort | null,
+                unitOfWork: IamUnitOfWorkPort,
+                clock: ClockPort
+            ): AuthenticateCustomerAccessTokenService | null =>
+                verifier === null ? null : new AuthenticateCustomerAccessTokenService(verifier, unitOfWork, clock),
         },
         KEYCLOAK_HUMAN_LOGIN_FLOW_PROVIDER,
         {

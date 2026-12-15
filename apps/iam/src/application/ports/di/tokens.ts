@@ -29,8 +29,9 @@ import type { UserIdentityAuditEventFactoryPort } from '../UserIdentityAuditEven
 import type { MembershipAuditEventFactoryPort } from '../MembershipAuditEventFactoryPort';
 import type { CustomerSessionAuditEventFactoryPort } from '../CustomerSessionAuditEventFactoryPort';
 import type { KeycloakBootstrapFlowPort } from '../../authentication/KeycloakBootstrapFlowPort';
-import type { CustomerAccessTokenPort } from '../CustomerAccessTokenPort';
+import type { AuthenticateCustomerAccessTokenService } from '../../authentication/AuthenticateCustomerAccessTokenService';
 import type { KeycloakHumanLoginFlowPort } from '../../authentication/KeycloakHumanLoginFlowPort';
+import type { CustomerAccessTokenPort, CustomerAccessTokenVerifierPort } from '../CustomerAccessTokenPort';
 
 /** Sole owner of shared technical token declarations in this application composition. */
 export const COMMON_DI_TOKENS = Object.freeze({
@@ -73,6 +74,14 @@ export const IAM_DI_TOKENS = Object.freeze({
     CUSTOMER_ACCESS_TOKEN_SIGNER: createDiToken<CustomerAccessTokenPort | null>({
         bc: 'iam',
         binding: 'customer-access-token-signer',
+    }),
+    CUSTOMER_ACCESS_TOKEN_VERIFIER: createDiToken<CustomerAccessTokenVerifierPort | null>({
+        bc: 'iam',
+        binding: 'customer-access-token-verifier',
+    }),
+    CUSTOMER_ACCESS_TOKEN_AUTHENTICATOR: createDiToken<AuthenticateCustomerAccessTokenService | null>({
+        bc: 'iam',
+        binding: 'customer-access-token-authenticator',
     }),
     KEYCLOAK_HUMAN_LOGIN_FLOW: createDiToken<KeycloakHumanLoginFlowPort | null>({
         bc: 'iam',

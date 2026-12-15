@@ -21,6 +21,10 @@ const CONFIGURATION_KEYS = Object.freeze([
     'IAM_CUSTOMER_ACCESS_TOKEN_KEY_ID',
     'IAM_CUSTOMER_ACCESS_TOKEN_PRIVATE_KEY_FILE',
 ] as const);
+const SIGNING_ACTIVATION_KEYS = Object.freeze([
+    'IAM_CUSTOMER_ACCESS_TOKEN_KEY_ID',
+    'IAM_CUSTOMER_ACCESS_TOKEN_PRIVATE_KEY_FILE',
+] as const);
 
 const INVALID_CONFIGURATION_MESSAGE = 'IAM customer access-token signing configuration is invalid.';
 
@@ -31,7 +35,7 @@ const INVALID_CONFIGURATION_MESSAGE = 'IAM customer access-token signing configu
 export const readCustomerAccessTokenSigningConfiguration = (
     environment: NodeJS.ProcessEnv = process.env
 ): JoseCustomerAccessTokenConfiguration | undefined => {
-    if (!CONFIGURATION_KEYS.some(key => environment[key] !== undefined)) {
+    if (!SIGNING_ACTIVATION_KEYS.some(key => environment[key] !== undefined)) {
         return undefined;
     }
 

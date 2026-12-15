@@ -10,7 +10,7 @@
  * See LICENSE.md for the full license terms.
  */
 
-import { createPublicKey, generateKeyPairSync } from 'node:crypto';
+import { generateKeyPairSync } from 'node:crypto';
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -19,13 +19,11 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import { SignJWT } from 'jose';
 import { describe, expect, it } from 'vitest';
 import { AuthenticateCustomerAccessTokenService } from './application/authentication/AuthenticateCustomerAccessTokenService';
-import { JoseCustomerAccessTokenVerifierAdapter } from './adapters/outbound/crypto/JoseCustomerAccessTokenVerifierAdapter';
 import { AppModule } from './app.module';
 import type { KeycloakHumanLoginFlowPort } from './application/authentication/KeycloakHumanLoginFlowPort';
 import { KeycloakBootstrapController } from './adapters/inbound/http/KeycloakBootstrapController';
 import { KEYCLOAK_WEBAUTHN_UV_AMR } from './adapters/outbound/oidc/KeycloakAuthenticationEvidenceAdapter';
 import { SqliteUnitOfWorkAdapter } from './adapters/outbound/sqlite/SqliteUnitOfWorkAdapter';
-import type { IamUnitOfWorkPort } from './application/ports/IamTransactionPort';
 import { parseUnixTimestampSeconds } from './domain/durations';
 import { IAM_DI_TOKENS } from './application/ports/di/tokens';
 import { HealthController } from './health/HealthController';
@@ -69,6 +67,7 @@ const CONFIGURATION_KEYS = [
     'IAM_CUSTOMER_ACCESS_TOKEN_AUDIENCE',
     'IAM_CUSTOMER_ACCESS_TOKEN_KEY_ID',
     'IAM_CUSTOMER_ACCESS_TOKEN_PRIVATE_KEY_FILE',
+    'IAM_CUSTOMER_ACCESS_TOKEN_VERIFICATION_JWKS_FILE',
 ] as const;
 
 describe('AppModule ordinary human-login composition', () => {
@@ -78,15 +77,35 @@ describe('AppModule ordinary human-login composition', () => {
 
         expect(controllers).toEqual([HealthController, KeycloakBootstrapController]);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.KEYCLOAK_HUMAN_LOGIN_FLOW);
+        expect(exportedProviders).not.toContain(IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_VERIFIER);
+        expect(exportedProviders).not.toContain(IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_AUTHENTICATOR);
     });
 
     it('completes a synthetic OIDC login through context, session, refresh, and a verifiable IAM token', async () => {
         const directory = mkdtempSync(join(tmpdir(), 'ffs2-iam-human-login-module-'));
         const keyFile = join(directory, 'human-login-signing-key.pem');
+        const verificationJwksFile = join(directory, 'iam-verification-jwks.json');
         const keyPair = generateKeyPairSync('rsa', { modulusLength: 2_048 });
         const providerKeys = generateKeyPairSync('rsa', { modulusLength: 2_048 });
         writeFileSync(keyFile, keyPair.privateKey.export({ format: 'pem', type: 'pkcs8' }), { mode: 0o600 });
         chmodSync(keyFile, 0o600);
+        const signingPublicJwk = keyPair.publicKey.export({ format: 'jwk' });
+        writeFileSync(
+            verificationJwksFile,
+            JSON.stringify({
+                keys: [
+                    {
+                        kty: signingPublicJwk.kty,
+                        kid: IAM_KEY_ID,
+                        use: 'sig',
+                        alg: 'RS256',
+                        n: signingPublicJwk.n,
+                        e: signingPublicJwk.e,
+                    },
+                ],
+            }),
+            { mode: 0o600 }
+        );
         const databaseFile = join(directory, 'iam.sqlite');
         const issuerJwk = {
             ...providerKeys.publicKey.export({ format: 'jwk' }),
@@ -164,6 +183,7 @@ describe('AppModule ordinary human-login composition', () => {
                 IAM_CUSTOMER_ACCESS_TOKEN_AUDIENCE: IAM_AUDIENCE,
                 IAM_CUSTOMER_ACCESS_TOKEN_KEY_ID: IAM_KEY_ID,
                 IAM_CUSTOMER_ACCESS_TOKEN_PRIVATE_KEY_FILE: keyFile,
+                IAM_CUSTOMER_ACCESS_TOKEN_VERIFICATION_JWKS_FILE: verificationJwksFile,
             });
 
             globalThis.fetch = syntheticFetch;
@@ -173,8 +193,12 @@ describe('AppModule ordinary human-login composition', () => {
                 .compile();
 
             const loginFlow = testingModule.get<KeycloakHumanLoginFlowPort | null>(IAM_DI_TOKENS.KEYCLOAK_HUMAN_LOGIN_FLOW);
+            const authenticator = testingModule.get<AuthenticateCustomerAccessTokenService | null>(
+                IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_AUTHENTICATOR
+            );
 
             expect(loginFlow).not.toBeNull();
+            expect(authenticator).not.toBeNull();
 
             seedEligibleIdentity(databaseFile);
             const authorization = loginFlow!.startAuthorization();
@@ -203,36 +227,20 @@ describe('AppModule ordinary human-login composition', () => {
                 throw new Error('The synthetic internal human login did not issue the IAM token.');
             }
 
-            const verifier = new JoseCustomerAccessTokenVerifierAdapter({
-                issuer: IAM_ISSUER,
-                audience: IAM_AUDIENCE,
-                verificationKeys: [{ keyId: IAM_KEY_ID, publicKey: createPublicKey(keyPair.privateKey) }],
-            });
-            const verifiedClaims = await verifier.verifyCustomerAccessToken(
-                loginResult.value.accessToken,
-                parseUnixTimestampSeconds(Math.floor(Date.now() / 1_000))
-            );
-
-            expect(verifiedClaims).toMatchObject({
-                userId: USER_ID,
-                customerId: CUSTOMER_ID,
-                sessionId: loginResult.value.sessionId,
-            });
             expect(tokenEndpointCalls).toBe(1);
             expect(jwksEndpointCalls).toBe(1);
 
-            const runtime = testingModule.get<IamUnitOfWorkPort>(IAM_DI_TOKENS.SQLITE_RUNTIME);
-            const authenticated = await new AuthenticateCustomerAccessTokenService(
-                verifier,
-                runtime,
-                { now: () => parseUnixTimestampSeconds(Math.floor(Date.now() / 1_000)) }
-            ).execute({ accessToken: loginResult.value.accessToken });
+            const authenticated = await authenticator!.execute({ accessToken: loginResult.value.accessToken });
 
             if (authenticated.status !== 'authenticated') {
                 throw new Error('The issued synthetic IAM token did not match its committed session.');
             }
 
-            expect(authenticated.principal).toMatchObject({ userId: USER_ID, customerId: CUSTOMER_ID });
+            expect(authenticated.principal).toMatchObject({
+                userId: USER_ID,
+                customerId: CUSTOMER_ID,
+                sessionId: loginResult.value.sessionId,
+            });
         } finally {
             try {
                 await testingModule?.close();

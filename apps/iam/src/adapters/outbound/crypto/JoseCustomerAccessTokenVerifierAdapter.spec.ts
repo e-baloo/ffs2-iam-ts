@@ -48,6 +48,20 @@ describe('JoseCustomerAccessTokenVerifierAdapter', () => {
         });
     });
 
+    it('continues to verify tokens signed by a configured retiring key during a rotation overlap', async () => {
+        const currentKeyPair = generateKeyPairSync('rsa', { modulusLength: 2_048 });
+        const retiringKeyPair = generateKeyPairSync('rsa', { modulusLength: 2_048 });
+        const verifier = createVerifier([
+            { keyId: KEY_ID, publicKey: currentKeyPair.publicKey },
+            { keyId: 'iam-rs256-v0', publicKey: retiringKeyPair.publicKey },
+        ]);
+        const token = await createToken(retiringKeyPair.privateKey, { keyId: 'iam-rs256-v0' });
+
+        await expect(
+            verifier.verifyCustomerAccessToken(token, parseUnixTimestampSeconds(1_000))
+        ).resolves.toMatchObject({ userId: USER_ID, customerId: parseCustomerId(CUSTOMER_ID) });
+    });
+
     it.each([
         { name: 'unknown key id', options: { keyId: 'untrusted-key' } },
         { name: 'unexpected protected-header field', options: { extraHeader: { jku: 'https://attacker.example/jwks' } } },

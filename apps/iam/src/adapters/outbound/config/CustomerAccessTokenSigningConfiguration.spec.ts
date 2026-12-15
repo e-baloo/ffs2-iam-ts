@@ -29,6 +29,16 @@ describe('readCustomerAccessTokenSigningConfiguration', () => {
         expect(readCustomerAccessTokenSigningConfiguration({})).toBeUndefined();
     });
 
+    it('does not enable signing when shared verifier issuer and audience are the only signing settings', () => {
+        expect(
+            readCustomerAccessTokenSigningConfiguration({
+                IAM_CUSTOMER_ACCESS_TOKEN_ISSUER: 'https://iam.example.test',
+                IAM_CUSTOMER_ACCESS_TOKEN_AUDIENCE: 'ffs2-api',
+                IAM_CUSTOMER_ACCESS_TOKEN_VERIFICATION_JWKS_FILE: '/run/iam/access-token-jwks.json',
+            })
+        ).toBeUndefined();
+    });
+
     it('loads a private RSA key from a restricted absolute secret file without returning PEM text', () => {
         withPrivateKeyFile((directory, privateKeyPem) => {
             const privateKeyFile = writePrivateKey(directory, privateKeyPem);
