@@ -14,6 +14,7 @@ import { createPublicKey, generateKeyPairSync } from 'node:crypto';
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { MODULE_METADATA } from '@nestjs/common/constants';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { SignJWT } from 'jose';
 import { describe, expect, it } from 'vitest';
@@ -21,11 +22,13 @@ import { AuthenticateCustomerAccessTokenService } from './application/authentica
 import { JoseCustomerAccessTokenVerifierAdapter } from './adapters/outbound/crypto/JoseCustomerAccessTokenVerifierAdapter';
 import { AppModule } from './app.module';
 import type { KeycloakHumanLoginFlowPort } from './application/authentication/KeycloakHumanLoginFlowPort';
+import { KeycloakBootstrapController } from './adapters/inbound/http/KeycloakBootstrapController';
 import { KEYCLOAK_WEBAUTHN_UV_AMR } from './adapters/outbound/oidc/KeycloakAuthenticationEvidenceAdapter';
 import { SqliteUnitOfWorkAdapter } from './adapters/outbound/sqlite/SqliteUnitOfWorkAdapter';
 import type { IamUnitOfWorkPort } from './application/ports/IamTransactionPort';
 import { parseUnixTimestampSeconds } from './domain/durations';
 import { IAM_DI_TOKENS } from './application/ports/di/tokens';
+import { HealthController } from './health/HealthController';
 
 const HUMAN_ISSUER = 'https://keycloak.example.test/realms/iam';
 const HUMAN_CLIENT_ID = 'synthetic-human-client';
@@ -69,6 +72,14 @@ const CONFIGURATION_KEYS = [
 ] as const;
 
 describe('AppModule ordinary human-login composition', () => {
+    it('keeps the ordinary login flow internal and registers no human-login HTTP controller', () => {
+        const controllers = Reflect.getMetadata(MODULE_METADATA.CONTROLLERS, AppModule);
+        const exportedProviders = Reflect.getMetadata(MODULE_METADATA.EXPORTS, AppModule) ?? [];
+
+        expect(controllers).toEqual([HealthController, KeycloakBootstrapController]);
+        expect(exportedProviders).not.toContain(IAM_DI_TOKENS.KEYCLOAK_HUMAN_LOGIN_FLOW);
+    });
+
     it('completes a synthetic OIDC login through context, session, refresh, and a verifiable IAM token', async () => {
         const directory = mkdtempSync(join(tmpdir(), 'ffs2-iam-human-login-module-'));
         const keyFile = join(directory, 'human-login-signing-key.pem');
