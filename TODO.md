@@ -105,6 +105,7 @@ KEYCLOAK_POC_ISSUER=http://localhost:18081/realms/iam-passkey-test \
   - [x] Ajouter le schéma SQLite 014 pour les ServicePrincipal customer-bound et les bindings client exacts, sans données initiales.
   - [x] Approuver le contrat d’audit ADR-050 : création initiale atomique du principal et du binding, ajout du binding de chevauchement, retrait terminal audité; secrets et identité client exclus des événements.
   - [x] Ajouter migrations 014–015, repository et use cases transactionnels audités internes pour création/ajout/retrait; aucun endpoint ni vérification Keycloak.
+  - [x] Ajouter un resolver interne qui mappe une identité amont déjà vérifiée au binding/principal/customer actifs; les identités inconnues, retirées, désactivées ou liées à un customer bloqué donnent le même résultat. Aucun contrôle de credential, JWT ou route.
 - [ ] Implémenter/qualifier l’endpoint IAM `client_credentials`, la délégation amont via adaptateur fournisseur, l’émission/vérification du JWT IAM, les plafonds audience/scope et la rotation avec chevauchement puis retrait des bindings. Le Batch et les APIs consommatrices ne doivent pas dépendre du token ni de l’issuer Keycloak.
 
 ## À faire — complétion des tranches IAM V1

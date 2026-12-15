@@ -23,6 +23,7 @@ import { parseServicePrincipalId } from '../../domain/identifiers';
 import { AddMachineClientBindingService } from './AddMachineClientBindingService';
 import { CreateMachinePrincipalService } from './CreateMachinePrincipalService';
 import { RetireMachineClientBindingService } from './RetireMachineClientBindingService';
+import { ResolveMachinePrincipalService } from './ResolveMachinePrincipalService';
 
 const ACTIVE_CUSTOMER_ID = '1000000001';
 const CUSTOMER_ISSUER = 'https://issuer.example.test/realm';
@@ -213,6 +214,147 @@ describe('machine principal application services', () => {
         });
     });
 
+    it('resolves an exact provider-verified identity only while its binding, principal and customer are active', () => {
+        withRuntime((runtime, filename) => {
+            seedCustomer(filename);
+            const { createPrincipal, resolvePrincipal } = createServices(runtime);
+            const created = createPrincipal.execute({
+                customerId: ACTIVE_CUSTOMER_ID,
+                issuer: CUSTOMER_ISSUER,
+                clientIdentifier: 'invoice-worker-v1',
+                auditContext,
+            });
+
+            if (created.status !== 'completed') {
+                throw new Error('Expected machine principal creation to complete.');
+            }
+
+            const identity = Object.freeze({ issuer: CUSTOMER_ISSUER, clientIdentifier: 'invoice-worker-v1' });
+            expect(resolvePrincipal.execute({ verifiedClientIdentity: identity })).toEqual({
+                status: 'resolved',
+                servicePrincipalId: created.value.servicePrincipalId,
+                bindingId: created.value.bindingId,
+                customerId: ACTIVE_CUSTOMER_ID,
+            });
+            expect(resolvePrincipal.execute({
+                verifiedClientIdentity: { issuer: CUSTOMER_ISSUER, clientIdentifier: 'Invoice-worker-v1' },
+            })).toEqual({ status: 'unavailable' });
+            expect(resolvePrincipal.execute({
+                verifiedClientIdentity: { issuer: 'https://other.example.test/realm', clientIdentifier: 'invoice-worker-v1' },
+            })).toEqual({ status: 'unavailable' });
+
+            const reader = new SqliteUnitOfWorkAdapter(filename, () => undefined);
+
+            try {
+                expect(reader.connectionForInfrastructure.prepare('SELECT count(*) AS count FROM audit_events').get())
+                    .toEqual({ count: 2 });
+            } finally {
+                reader.close();
+            }
+        });
+    });
+
+    it('collapses retired bindings, inactive principals and unavailable customers to one outcome', () => {
+        withRuntime((runtime, filename) => {
+            seedCustomer(filename);
+            const { createPrincipal, retireBinding, resolvePrincipal } = createServices(runtime);
+            const retired = createPrincipal.execute({
+                customerId: ACTIVE_CUSTOMER_ID,
+                issuer: CUSTOMER_ISSUER,
+                clientIdentifier: 'retired-worker-v1',
+                auditContext,
+            });
+            const inactive = createPrincipal.execute({
+                customerId: ACTIVE_CUSTOMER_ID,
+                issuer: CUSTOMER_ISSUER,
+                clientIdentifier: 'inactive-worker-v1',
+                auditContext,
+            });
+            const customerSuspended = createPrincipal.execute({
+                customerId: ACTIVE_CUSTOMER_ID,
+                issuer: CUSTOMER_ISSUER,
+                clientIdentifier: 'customer-suspended-worker-v1',
+                auditContext,
+            });
+
+            if (
+                retired.status !== 'completed' ||
+                inactive.status !== 'completed' ||
+                customerSuspended.status !== 'completed'
+            ) {
+                throw new Error('Expected machine principal creation to complete.');
+            }
+
+            retireBinding.execute({
+                servicePrincipalId: retired.value.servicePrincipalId,
+                bindingId: retired.value.bindingId,
+                auditContext,
+            });
+
+            const writer = new SqliteUnitOfWorkAdapter(filename, () => undefined);
+            try {
+                writer.connectionForInfrastructure.prepare(`
+                    UPDATE service_principals SET is_active = 0 WHERE service_principal_id = ?
+                `).run(inactive.value.servicePrincipalId);
+            } finally {
+                writer.close();
+            }
+
+            expect(resolvePrincipal.execute({
+                verifiedClientIdentity: { issuer: CUSTOMER_ISSUER, clientIdentifier: 'retired-worker-v1' },
+            })).toEqual({ status: 'unavailable' });
+            expect(resolvePrincipal.execute({
+                verifiedClientIdentity: { issuer: CUSTOMER_ISSUER, clientIdentifier: 'inactive-worker-v1' },
+            })).toEqual({ status: 'unavailable' });
+            expect(resolvePrincipal.execute({
+                verifiedClientIdentity: {
+                    issuer: CUSTOMER_ISSUER,
+                    clientIdentifier: 'customer-suspended-worker-v1',
+                },
+            })).toEqual({
+                status: 'resolved',
+                servicePrincipalId: customerSuspended.value.servicePrincipalId,
+                bindingId: customerSuspended.value.bindingId,
+                customerId: ACTIVE_CUSTOMER_ID,
+            });
+
+            const customerWriter = new SqliteUnitOfWorkAdapter(filename, () => undefined);
+            try {
+                customerWriter.connectionForInfrastructure.prepare(`
+                    UPDATE customer_refs SET status = 'suspended' WHERE customer_id = ?
+                `).run(ACTIVE_CUSTOMER_ID);
+            } finally {
+                customerWriter.close();
+            }
+
+            expect(resolvePrincipal.execute({
+                verifiedClientIdentity: { issuer: CUSTOMER_ISSUER, clientIdentifier: 'retired-worker-v1' },
+            })).toEqual({ status: 'unavailable' });
+            expect(resolvePrincipal.execute({
+                verifiedClientIdentity: { issuer: CUSTOMER_ISSUER, clientIdentifier: 'inactive-worker-v1' },
+            })).toEqual({ status: 'unavailable' });
+            expect(resolvePrincipal.execute({
+                verifiedClientIdentity: {
+                    issuer: CUSTOMER_ISSUER,
+                    clientIdentifier: 'customer-suspended-worker-v1',
+                },
+            })).toEqual({ status: 'unavailable' });
+        });
+    });
+
+    it('rejects malformed resolution commands without disclosing provider identity values', () => {
+        withRuntime(runtime => {
+            const { resolvePrincipal } = createServices(runtime);
+
+            expect(() => resolvePrincipal.execute({
+                verifiedClientIdentity: { issuer: ' ', clientIdentifier: 'worker' },
+            })).toThrow('Machine principal resolution command is invalid.');
+            expect(() => resolvePrincipal.execute({
+                verifiedClientIdentity: { issuer: 'https://issuer.example.test/realm\0secret', clientIdentifier: 'worker' },
+            })).toThrow('Machine principal resolution command is invalid.');
+        });
+    });
+
     it('caps active bindings at two, allows overlap rotation, retires terminally and treats repeated retirement as a no-op', () => {
         withRuntime((runtime, filename) => {
             seedCustomer(filename);
@@ -378,6 +520,7 @@ const createServices = (runtime: SqliteApplicationRuntime) => {
         createPrincipal: new CreateMachinePrincipalService(runtime, clock, uuidV7, auditEvents),
         addBinding: new AddMachineClientBindingService(runtime, clock, uuidV7, auditEvents),
         retireBinding: new RetireMachineClientBindingService(runtime, clock, auditEvents),
+        resolvePrincipal: new ResolveMachinePrincipalService(runtime),
     };
 };
 

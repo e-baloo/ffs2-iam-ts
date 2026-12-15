@@ -233,7 +233,7 @@ Support a rotation overlap of at most two active client identities/bindings per 
 
 Qualify Keycloak machine-client credential rotation before promising dual-secret support. Batch clients use the stable IAM token boundary rather than a provider token endpoint; backend provider-specific behavior stays behind the adapter. The approved token boundary is narrow to machine `client_credentials`, not a separate general-purpose authorization server.
 
-**Internal IAM lifecycle slice:** IAM can now create a customer-bound principal with its first exact upstream issuer/client-identifier binding, add a second distinct binding for overlap, and retire a binding terminally, with transactional audit/outbox. These use cases accept an exact client identifier already resolved by a trusted registration caller; they do not prove the identifier from provider evidence, authenticate/authorize the caller, store client secrets, issue/verify machine tokens, or expose an API. They are not machine-token support.
+**Internal IAM machine-state slice:** IAM can create a customer-bound principal with its first exact upstream issuer/client-identifier binding, add a second distinct binding for overlap, and retire a binding terminally, with transactional audit/outbox. A read-only internal resolver also maps an exact client identity already verified by a trusted provider adapter to its active binding, principal, and customer; unknown, retired, inactive, or customer-blocked identities share one unavailable result. These services do not verify provider credentials/claims, authenticate or authorize their caller, store client secrets, issue/verify machine tokens, or expose an API. They are not machine-token support.
 
 ## Transport and operator security
 

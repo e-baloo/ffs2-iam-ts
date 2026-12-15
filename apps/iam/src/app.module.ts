@@ -29,6 +29,7 @@ import { CreateTenantMembershipService } from './application/memberships/CreateT
 import { CreateMachinePrincipalService } from './application/machines/CreateMachinePrincipalService';
 import { AddMachineClientBindingService } from './application/machines/AddMachineClientBindingService';
 import { RetireMachineClientBindingService } from './application/machines/RetireMachineClientBindingService';
+import { ResolveMachinePrincipalService } from './application/machines/ResolveMachinePrincipalService';
 import { RevokeCustomerSessionService } from './application/sessions/RevokeCustomerSessionService';
 import { LogoutCustomerSessionService } from './application/sessions/LogoutCustomerSessionService';
 import { RotateCustomerSessionRefreshCredentialService } from './application/sessions/RotateCustomerSessionRefreshCredentialService';
@@ -375,6 +376,11 @@ const readSqliteDatabasePath = (): string => {
                 clock: ClockPort,
                 auditEvents: MachinePrincipalAuditEventFactoryPort
             ) => new RetireMachineClientBindingService(unitOfWork, clock, auditEvents),
+        },
+        {
+            provide: ResolveMachinePrincipalService,
+            inject: [IAM_DI_TOKENS.SQLITE_RUNTIME],
+            useFactory: (unitOfWork: IamUnitOfWorkPort) => new ResolveMachinePrincipalService(unitOfWork),
         },
         {
             provide: CreateCustomerMembershipService,

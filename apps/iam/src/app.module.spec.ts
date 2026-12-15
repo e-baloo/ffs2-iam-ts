@@ -32,6 +32,7 @@ import { HealthController } from './health/HealthController';
 import type { CustomerAccessTokenPort } from './application/ports/CustomerAccessTokenPort';
 import { parseCustomerId } from './domain/identifiers';
 import { parseUuidV7 } from './types/UuidV7';
+import { ResolveMachinePrincipalService } from './application/machines/ResolveMachinePrincipalService';
 
 const HUMAN_ISSUER = 'https://keycloak.example.test/realms/iam';
 const HUMAN_CLIENT_ID = 'synthetic-human-client';
@@ -88,6 +89,10 @@ describe('AppModule ordinary human-login composition', () => {
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.CUSTOMER_SESSION_SWITCHER);
         expect(exportedProviders).not.toContain(LogoutCustomerSessionService);
         expect(exportedProviders).not.toContain(ReloadCustomerAccessTokenRuntimeConfigurationService);
+        expect(exportedProviders).not.toContain(ResolveMachinePrincipalService);
+
+        const providers = Reflect.getMetadata(MODULE_METADATA.PROVIDERS, AppModule) as readonly unknown[];
+        expect(providers).toContainEqual(expect.objectContaining({ provide: ResolveMachinePrincipalService }));
     });
 
     it('completes a synthetic OIDC login through context, session, refresh, and a verifiable IAM token', async () => {
