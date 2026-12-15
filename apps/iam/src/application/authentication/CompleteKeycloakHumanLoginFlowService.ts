@@ -38,7 +38,12 @@ export type CompleteKeycloakHumanLoginFlowResult =
       }>
     | Readonly<{
           status: 'denied';
-          reasonCode: 'no-eligible-customer' | 'invalid-command' | 'user-unavailable' | 'security-epoch-changed';
+          reasonCode:
+              | 'no-eligible-customer'
+              | 'invalid-command'
+              | 'user-unavailable'
+              | 'security-epoch-changed'
+              | 'authentication-proof-stale';
           auditPersisted: boolean;
       }>;
 

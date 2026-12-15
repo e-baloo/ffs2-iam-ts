@@ -17,6 +17,7 @@ import type { UuidV7 } from '../../types/UuidV7';
 export type CustomerSelectionContextCreationDenialReason =
     | 'user-unavailable'
     | 'security-epoch-changed'
+    | 'authentication-proof-stale'
     | 'invalid-command';
 export type CustomerSelectionListDenialReason = 'selection-context-unavailable';
 export type CustomerSelectionLoginDenialReason = 'no-eligible-customer';

@@ -31,6 +31,7 @@ const SUBJECT = 'opaque-subject-1';
 const CONNECTION_ID = 'keycloak-alpha';
 const NOW_SECONDS = 100;
 const TICKET_LIFETIME_MS = 60_000;
+const CLOCK_UNCERTAINTY_MS = 1_000;
 
 describe('CreateCustomerSelectionContextService', () => {
     it('creates a digest-only browser-bound context and commits its audit before returning credentials', () => {
@@ -88,6 +89,39 @@ describe('CreateCustomerSelectionContextService', () => {
             expect(serializedAuditEvidence).not.toContain(fixture.credentials.digest(result.browserBindingToken));
             expect(serializedAuditEvidence).not.toContain(ISSUER);
             expect(serializedAuditEvidence).not.toContain(SUBJECT);
+        });
+    });
+
+    it('accepts proof at the last conservative whole-second age when creating the selection context', () => {
+        withContextFixture(fixture => {
+            fixture.setNowSeconds(397);
+
+            const result = fixture.service.execute(fixture.command());
+
+            expect(result).toMatchObject({ status: 'created', expiresAtMs: 457_000 });
+            expect(readContexts(fixture.connection)).toMatchObject([{ created_at_ms: 397_000 }]);
+        });
+    });
+
+    it('audits and refuses proof that became stale before selection-context creation', () => {
+        withContextFixture(fixture => {
+            fixture.setNowSeconds(398);
+
+            expect(fixture.service.execute(fixture.command())).toEqual({
+                status: 'denied',
+                reasonCode: 'authentication-proof-stale',
+                auditPersisted: true,
+            });
+            expect(readContexts(fixture.connection)).toEqual([]);
+            expect(readAuditEvents(fixture.connection)).toEqual([
+                expect.objectContaining({
+                    action: 'authentication.customer_selection.context_creation_denied',
+                    reason_code: 'authentication-proof-stale',
+                    actor_kind: 'user',
+                    actor_id: 'user-1',
+                }),
+            ]);
+            expect(readOutboxPayloads(fixture.connection)).toHaveLength(1);
         });
     });
 
@@ -222,7 +256,8 @@ describe('CreateCustomerSelectionContextService', () => {
                         new NodeUuidV7Adapter(),
                         { now: () => parseUnixTimestampSeconds(NOW_SECONDS) },
                         new CatalogCustomerSelectionAuditEventFactoryAdapter(new NodeUuidV7Adapter()),
-                        0
+                        0,
+                        CLOCK_UNCERTAINTY_MS
                     )
             ).toThrow('Customer-selection ticket lifetime is invalid.');
         });
@@ -235,6 +270,7 @@ interface ContextFixture {
     readonly credentials: NodeSelectionCredentialAdapter;
     readonly service: CreateCustomerSelectionContextService;
     readonly login: CompletedKeycloakHumanLogin;
+    setNowSeconds(value: number): void;
     command(login?: CompletedKeycloakHumanLogin): Parameters<CreateCustomerSelectionContextService['execute']>[0];
 }
 
@@ -252,6 +288,8 @@ const withContextFixture = (run: (fixture: ContextFixture) => void): void => {
 
         try {
             const credentials = new NodeSelectionCredentialAdapter();
+            const time = { nowSeconds: NOW_SECONDS };
+            const clock = { now: () => parseUnixTimestampSeconds(time.nowSeconds) };
             const login: CompletedKeycloakHumanLogin = Object.freeze({
                 connectionId: CONNECTION_ID,
                 userId: 'user-1',
@@ -272,9 +310,10 @@ const withContextFixture = (run: (fixture: ContextFixture) => void): void => {
                 runtime,
                 credentials,
                 new NodeUuidV7Adapter(),
-                { now: () => parseUnixTimestampSeconds(NOW_SECONDS) },
+                clock,
                 new CatalogCustomerSelectionAuditEventFactoryAdapter(new NodeUuidV7Adapter()),
-                TICKET_LIFETIME_MS
+                TICKET_LIFETIME_MS,
+                CLOCK_UNCERTAINTY_MS
             );
 
             run({
@@ -283,6 +322,9 @@ const withContextFixture = (run: (fixture: ContextFixture) => void): void => {
                 credentials,
                 service,
                 login,
+                setNowSeconds: (value: number) => {
+                    time.nowSeconds = value;
+                },
                 command: (selectedLogin = login) => ({
                     login: selectedLogin,
                     auditContext: { origin: 'internal' },

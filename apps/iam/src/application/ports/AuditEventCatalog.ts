@@ -18,6 +18,7 @@ export const AUDIT_EVENT_CATALOG = Object.freeze({
     'authentication.customer_selection.context_creation_denied': Object.freeze([
         'user-unavailable',
         'security-epoch-changed',
+        'authentication-proof-stale',
         'invalid-command',
     ] as const),
     'authentication.customer_selection.list_denied': Object.freeze(['selection-context-unavailable'] as const),

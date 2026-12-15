@@ -237,7 +237,8 @@ const KEYCLOAK_HUMAN_LOGIN_FLOW_PROVIDER = {
             uuidV7,
             clock,
             selectionAuditEvents,
-            CUSTOMER_SELECTION_CONTEXT_MAX_TTL_MS
+            CUSTOMER_SELECTION_CONTEXT_MAX_TTL_MS,
+            configuration.clockUncertaintyMs
         );
         const confirmation = new ConfirmCustomerSelectionService(
             unitOfWork,

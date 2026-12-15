@@ -10,7 +10,7 @@
  * See LICENSE.md for the full license terms.
  */
 
-import { AuthenticationProofV1Schema } from '../authentication/AuthenticationProof';
+import { AuthenticationProofV1Schema, isAuthenticationProofFreshAt } from '../authentication/AuthenticationProof';
 import type { CompletedKeycloakHumanLogin } from '../authentication/CompleteKeycloakHumanLoginCallbackService';
 import { IamCommandDenied, executeAuditedCommand } from '../commands/executeAuditedCommand';
 import type {
@@ -62,7 +62,8 @@ export class CreateCustomerSelectionContextService {
         private readonly uuidV7: UuidV7Port,
         private readonly clock: ClockPort,
         private readonly auditEvents: CustomerSelectionAuditEventFactoryPort,
-        private readonly ticketLifetimeMs: number
+        private readonly ticketLifetimeMs: number,
+        private readonly clockUncertaintyMs: number
     ) {
         if (
             !Number.isSafeInteger(ticketLifetimeMs) ||
@@ -70,6 +71,10 @@ export class CreateCustomerSelectionContextService {
             ticketLifetimeMs > CUSTOMER_SELECTION_CONTEXT_MAX_TTL_MS
         ) {
             throw new RangeError('Customer-selection ticket lifetime is invalid.');
+        }
+
+        if (!Number.isSafeInteger(clockUncertaintyMs) || clockUncertaintyMs < 0) {
+            throw new RangeError('Provider clock uncertainty must be a non-negative safe integer.');
         }
     }
 
@@ -129,15 +134,31 @@ export class CreateCustomerSelectionContextService {
                 );
             }
 
-            const expiresAtMs = occurredAtMs + this.ticketLifetimeMs;
-
-            if (!Number.isSafeInteger(expiresAtMs)) {
-                throw this.denied('invalid-command', command.auditContext, login.userId, occurredAtMs);
-            }
-
             const ticket = this.credentials.issue();
             const browserBinding = this.credentials.issue();
             const contextId = parseUuidV7(this.uuidV7.generate());
+            const contextCreatedAtMs = this.readNowMs();
+
+            if (
+                !isAuthenticationProofFreshAt(login.proof, contextCreatedAtMs, {
+                    clockUncertaintyMs: this.clockUncertaintyMs,
+                    timestampPrecisionMs: login.timestampPrecisionMs,
+                })
+            ) {
+                throw this.denied(
+                    'authentication-proof-stale',
+                    command.auditContext,
+                    login.userId,
+                    contextCreatedAtMs
+                );
+            }
+
+            const expiresAtMs = contextCreatedAtMs + this.ticketLifetimeMs;
+
+            if (!Number.isSafeInteger(expiresAtMs)) {
+                throw this.denied('invalid-command', command.auditContext, login.userId, contextCreatedAtMs);
+            }
+
             const created = transaction.customerSelection.createPendingContext({
                 contextId,
                 ticketDigest: ticket.digest,
@@ -151,7 +172,7 @@ export class CreateCustomerSelectionContextService {
                     proof: login.proof,
                     timestampPrecisionMs: login.timestampPrecisionMs,
                 },
-                createdAtMs: occurredAtMs,
+                createdAtMs: contextCreatedAtMs,
                 expiresAtMs,
             });
 
@@ -159,7 +180,7 @@ export class CreateCustomerSelectionContextService {
                 const latestEpoch = transaction.identities.findUserSecurityEpoch(login.userId);
                 const reasonCode =
                     latestEpoch !== login.userSecurityEpoch ? 'security-epoch-changed' : 'user-unavailable';
-                throw this.denied(reasonCode, command.auditContext, login.userId, occurredAtMs);
+                throw this.denied(reasonCode, command.auditContext, login.userId, contextCreatedAtMs);
             }
 
             return {
@@ -169,7 +190,7 @@ export class CreateCustomerSelectionContextService {
                     expiresAtMs,
                 }),
                 auditEvent: this.auditEvents.contextCreated({
-                    occurredAtMs,
+                    occurredAtMs: contextCreatedAtMs,
                     context: command.auditContext,
                     userId: login.userId,
                     contextId,
