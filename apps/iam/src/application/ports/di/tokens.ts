@@ -27,6 +27,7 @@ import type { RefreshCredentialPort } from '../RefreshCredentialPort';
 import type { AuditFailureLoggerPort } from '../AuditFailureLoggerPort';
 import type { UserIdentityAuditEventFactoryPort } from '../UserIdentityAuditEventFactoryPort';
 import type { MembershipAuditEventFactoryPort } from '../MembershipAuditEventFactoryPort';
+import type { MachinePrincipalAuditEventFactoryPort } from '../MachinePrincipalAuditEventFactoryPort';
 import type { CustomerSessionAuditEventFactoryPort } from '../CustomerSessionAuditEventFactoryPort';
 import type { KeycloakBootstrapFlowPort } from '../../authentication/KeycloakBootstrapFlowPort';
 import type { AuthenticateCustomerAccessTokenService } from '../../authentication/AuthenticateCustomerAccessTokenService';
@@ -72,6 +73,10 @@ export const IAM_DI_TOKENS = Object.freeze({
     CUSTOMER_SESSION_AUDIT_EVENTS: createDiToken<CustomerSessionAuditEventFactoryPort>({
         bc: 'iam',
         binding: 'customer-session-audit-events',
+    }),
+    MACHINE_PRINCIPAL_AUDIT_EVENTS: createDiToken<MachinePrincipalAuditEventFactoryPort>({
+        bc: 'iam',
+        binding: 'machine-principal-audit-events',
     }),
     CUSTOMER_ACCESS_TOKEN_SIGNER: createDiToken<CustomerAccessTokenPort | null>({
         bc: 'iam',

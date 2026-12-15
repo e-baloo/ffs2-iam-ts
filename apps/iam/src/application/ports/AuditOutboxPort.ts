@@ -33,6 +33,8 @@ export interface AuditEvent {
     readonly previousCustomerId?: string;
     /** Present only on `session.customer.switched`; fixed, reviewed switch metadata. */
     readonly targetCustomerId?: string;
+    /** Present on machine-binding events to link the binding to its IAM principal. */
+    readonly machinePrincipalId?: string;
     readonly correlationId?: string;
     readonly coordinationId?: UuidV7;
 }

@@ -11,6 +11,7 @@
  */
 
 import { z } from 'zod';
+import { UuidV7Schema } from '../../types/UuidV7';
 
 const MAX_RAW_IDENTIFIER_BYTES = 128;
 const utf8Encoder = new TextEncoder();
@@ -34,6 +35,14 @@ export const TenantIdSchema = z
 
 /** A canonical tenant identifier; uniqueness is scoped to its CustomerId. */
 export type TenantId = z.infer<typeof TenantIdSchema>;
+
+/** Stable, distinct IAM identity for a customer-bound machine principal. */
+export const ServicePrincipalIdSchema = UuidV7Schema.brand<'ServicePrincipalId'>();
+export type ServicePrincipalId = z.infer<typeof ServicePrincipalIdSchema>;
+
+/** Stable, distinct identity for one exact external OAuth client binding. */
+export const MachineClientBindingIdSchema = UuidV7Schema.brand<'MachineClientBindingId'>();
+export type MachineClientBindingId = z.infer<typeof MachineClientBindingIdSchema>;
 
 /** Safe validation error that does not include the rejected identifier. */
 export class InvalidCustomerIdError extends Error {
@@ -78,6 +87,26 @@ export const parseTenantId = (raw: string): TenantId => {
 
     if (!result.success) {
         throw new InvalidTenantIdError();
+    }
+
+    return result.data;
+};
+
+export const parseServicePrincipalId = (raw: string): ServicePrincipalId => {
+    const result = ServicePrincipalIdSchema.safeParse(raw);
+
+    if (!result.success) {
+        throw new TypeError('ServicePrincipalId is not valid.');
+    }
+
+    return result.data;
+};
+
+export const parseMachineClientBindingId = (raw: string): MachineClientBindingId => {
+    const result = MachineClientBindingIdSchema.safeParse(raw);
+
+    if (!result.success) {
+        throw new TypeError('MachineClientBindingId is not valid.');
     }
 
     return result.data;

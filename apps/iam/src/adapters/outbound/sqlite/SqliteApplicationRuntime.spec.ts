@@ -100,6 +100,15 @@ describe('SQLite application runtime and core schema', () => {
                     service_principal_id, customer_id, is_active, created_at_ms, updated_at_ms
                 ) VALUES (?, ?, 0, 1, 1)
             `).run('machine-principal-inactive', '1000000001');
+            connection.prepare(`
+                INSERT INTO customer_refs (customer_id, label, status, source_revision, updated_at_ms)
+                VALUES ('1000000002', 'Customer Suspended', 'suspended', 1, 1)
+            `).run();
+            connection.prepare(`
+                INSERT INTO service_principals (
+                    service_principal_id, customer_id, is_active, created_at_ms, updated_at_ms
+                ) VALUES (?, ?, 1, 1, 1)
+            `).run('machine-principal-suspended-customer', '1000000002');
 
             const insertBinding = connection.prepare(`
                 INSERT INTO machine_client_bindings (
@@ -123,6 +132,15 @@ describe('SQLite application runtime and core schema', () => {
                 )
             ).toThrow(/binding is unavailable/);
             expect(() =>
+                insertBinding.run(
+                    'binding-suspended-customer',
+                    'machine-principal-suspended-customer',
+                    'https://issuer.example/realm',
+                    'suspended-customer-client',
+                    12
+                )
+            ).toThrow(/binding is unavailable/);
+            expect(() =>
                 insertBinding.run('binding-duplicate', 'machine-principal-1', 'https://issuer.example/realm', 'importer-v1', 13)
             ).toThrow();
             expect(() =>
@@ -133,6 +151,10 @@ describe('SQLite application runtime and core schema', () => {
                 connection.prepare('UPDATE service_principals SET service_principal_id = ? WHERE service_principal_id = ?')
                     .run('machine-principal-renamed', 'machine-principal-1')
             ).toThrow(/identity is immutable/);
+            expect(() =>
+                connection.prepare('DELETE FROM service_principals WHERE service_principal_id = ?')
+                    .run('machine-principal-1')
+            ).toThrow(/principals are retained/);
             expect(() =>
                 connection.prepare('UPDATE machine_client_bindings SET service_principal_id = ? WHERE binding_id = ?')
                     .run('another-principal', 'binding-1')
@@ -146,13 +168,16 @@ describe('SQLite application runtime and core schema', () => {
                 connection.prepare('UPDATE machine_client_bindings SET retired_at_ms = NULL WHERE binding_id = ?')
                     .run('binding-1')
             ).toThrow(/retirement is terminal/);
+            expect(() =>
+                connection.prepare('DELETE FROM machine_client_bindings WHERE binding_id = ?').run('binding-1')
+            ).toThrow(/bindings are retained/);
         } finally {
             unitOfWork.close();
             rmSync(directory, { recursive: true, force: true });
         }
     });
 
-    it('adds machine identity tables in migration 14 without changing existing IAM records', () => {
+    it('adds machine identity and audit metadata in migrations 14 and 15 without changing existing IAM records', () => {
         const directory = mkdtempSync(join(tmpdir(), 'ffs2-iam-machine-upgrade-'));
         const filename = join(directory, 'iam.sqlite');
         const unitOfWork = new SqliteUnitOfWorkAdapter(filename, () => undefined);
@@ -166,7 +191,8 @@ describe('SQLite application runtime and core schema', () => {
                 VALUES ('1000000001', 'Customer Alpha', 'active', 3, 10)
             `).run();
 
-            expect(new SqliteMigrationRunner(connection, IAM_SQLITE_MIGRATIONS).migrate()).toEqual([14]);
+            const migrations = new SqliteMigrationRunner(connection, IAM_SQLITE_MIGRATIONS);
+            expect(migrations.migrate()).toEqual([14, 15]);
             expect(
                 connection.prepare('SELECT customer_id, label, source_revision FROM customer_refs').get()
             ).toEqual({ customer_id: '1000000001', label: 'Customer Alpha', source_revision: 3 });
@@ -176,6 +202,11 @@ describe('SQLite application runtime and core schema', () => {
             expect(
                 connection.prepare('SELECT count(*) AS count FROM machine_client_bindings').get()
             ).toEqual({ count: 0 });
+            expect(
+                (connection.prepare('PRAGMA table_info(audit_events)').all() as readonly { name: string }[]).map(
+                    column => column.name
+                )
+            ).toContain('machine_principal_id');
         } finally {
             unitOfWork.close();
             rmSync(directory, { recursive: true, force: true });
@@ -497,6 +528,57 @@ describe('SQLite application runtime and core schema', () => {
                         action: 'membership.customer.created',
                         reasonCode: 'user-id-already-exists',
                         origin: 'internal',
+                    })
+                )
+            ).toThrow('Audit event is invalid.');
+
+            expect(() =>
+                runtime.runInTransaction(transaction =>
+                    transaction.auditOutbox.append({
+                        eventId: 'event-malformed-machine-principal-link',
+                        schemaVersion: 1,
+                        occurredAtMs: 1,
+                        action: 'machine.binding.created',
+                        reasonCode: 'completed',
+                        origin: 'internal',
+                        subject: {
+                            type: 'machine-binding',
+                            id: '018f47a2-7b3c-7def-8abc-1234567890af',
+                        },
+                        scope: { customerId: '1000000001' },
+                        machinePrincipalId: 'not-a-service-principal-id',
+                    })
+                )
+            ).toThrow('Audit event is invalid.');
+
+            expect(() =>
+                runtime.runInTransaction(transaction =>
+                    transaction.auditOutbox.append({
+                        eventId: 'event-missing-machine-principal-link',
+                        schemaVersion: 1,
+                        occurredAtMs: 1,
+                        action: 'machine.binding.created',
+                        reasonCode: 'completed',
+                        origin: 'internal',
+                        subject: {
+                            type: 'machine-binding',
+                            id: '018f47a2-7b3c-7def-8abc-1234567890af',
+                        },
+                        scope: { customerId: '1000000001' },
+                    })
+                )
+            ).toThrow('Audit event is invalid.');
+
+            expect(() =>
+                runtime.runInTransaction(transaction =>
+                    transaction.auditOutbox.append({
+                        eventId: 'event-machine-field-on-human-event',
+                        schemaVersion: 1,
+                        occurredAtMs: 1,
+                        action: 'membership.customer.created',
+                        reasonCode: 'completed',
+                        origin: 'internal',
+                        machinePrincipalId: 'principal-1',
                     })
                 )
             ).toThrow('Audit event is invalid.');

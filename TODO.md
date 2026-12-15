@@ -102,8 +102,9 @@ KEYCLOAK_POC_ISSUER=http://localhost:18081/realms/iam-passkey-test \
 - [ ] Qualifier le profil Keycloak : claim client signé, mappers d'audience/scope, issuer/JWKS/algorithme, durée/skew et stratégie de rotation. Ces détails ne sont pas déduits du client humain ni du POC existant.
 - [ ] Implémenter l’enregistrement et la validation des clients machine sans les confondre avec les identités humaines `(issuer, sub)`.
   - [x] Ajouter un garde-fou domaine pur : le scope PermissionId vérifié du token borne l’évaluation RBAC; aucune émission, vérification cryptographique, persistance ni route n’est câblée.
-  - [x] Ajouter le schéma SQLite 014 pour les ServicePrincipal customer-bound et les bindings client exacts, sans lignes initiales ni use case d’écriture.
-  - [ ] Définir/approuver l’audit de création/rotation/retrait, puis ajouter les use cases transactionnels et les repositories internes; ne pas exposer de route dans cette tranche.
+  - [x] Ajouter le schéma SQLite 014 pour les ServicePrincipal customer-bound et les bindings client exacts, sans données initiales.
+  - [x] Approuver le contrat d’audit ADR-050 : création initiale atomique du principal et du binding, ajout du binding de chevauchement, retrait terminal audité; secrets et identité client exclus des événements.
+  - [x] Ajouter migrations 014–015, repository et use cases transactionnels audités internes pour création/ajout/retrait; aucun endpoint ni vérification Keycloak.
 - [ ] Qualifier l’émission/vérification de tokens machine, les restrictions d’audience/scope et la rotation avec chevauchement puis retrait des credentials.
 
 ## À faire — complétion des tranches IAM V1

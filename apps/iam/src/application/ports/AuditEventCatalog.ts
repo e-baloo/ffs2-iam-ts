@@ -10,7 +10,8 @@
  * See LICENSE.md for the full license terms.
  */
 
-import type { AuditOrigin } from './AuditOutboxPort';
+import type { AuditEvent, AuditOrigin } from './AuditOutboxPort';
+import { MachineClientBindingIdSchema, ServicePrincipalIdSchema } from '../../domain/identifiers';
 
 /** Approved event families only. Additional mutation families need separate review before registration. */
 export const AUDIT_EVENT_CATALOG = Object.freeze({
@@ -91,6 +92,22 @@ export const AUDIT_EVENT_CATALOG = Object.freeze({
         'assignment-already-exists',
         'invalid-command',
     ] as const),
+    'machine.principal.created': Object.freeze(['completed'] as const),
+    'machine.principal.creation_denied': Object.freeze([
+        'customer-unavailable',
+        'machine-principal-already-exists',
+        'client-identity-already-bound',
+        'invalid-command',
+    ] as const),
+    'machine.binding.created': Object.freeze(['completed'] as const),
+    'machine.binding.creation_denied': Object.freeze([
+        'machine-principal-unavailable',
+        'client-identity-already-bound',
+        'active-binding-limit-reached',
+        'invalid-command',
+    ] as const),
+    'machine.binding.retired': Object.freeze(['completed'] as const),
+    'machine.binding.retirement_denied': Object.freeze(['binding-not-found', 'invalid-command'] as const),
 } as const);
 
 export type AuditAction = keyof typeof AUDIT_EVENT_CATALOG;
@@ -115,3 +132,43 @@ export const isApprovedAuditEvent = (action: string, reasonCode: string): boolea
 
     return reasons !== undefined && (reasons as readonly string[]).includes(reasonCode);
 };
+
+/** Enforces the fixed subject/scope/link shape for the approved machine lifecycle events. */
+export const isValidMachinePrincipalAuditMetadata = (
+    event: Pick<AuditEvent, 'action' | 'machinePrincipalId' | 'scope' | 'subject'>
+): boolean => {
+    switch (event.action) {
+        case 'machine.principal.created':
+            return (
+                event.machinePrincipalId === undefined &&
+                event.subject?.type === 'machine-principal' &&
+                ServicePrincipalIdSchema.safeParse(event.subject.id).success &&
+                hasCustomerOnlyScope(event.scope)
+            );
+        case 'machine.principal.creation_denied':
+            return event.machinePrincipalId === undefined && event.subject === undefined && event.scope === undefined;
+        case 'machine.binding.created':
+        case 'machine.binding.retired':
+            return (
+                isValidServicePrincipalId(event.machinePrincipalId) &&
+                event.subject?.type === 'machine-binding' &&
+                MachineClientBindingIdSchema.safeParse(event.subject.id).success &&
+                hasCustomerOnlyScope(event.scope)
+            );
+        case 'machine.binding.creation_denied':
+        case 'machine.binding.retirement_denied':
+            return (
+                isValidServicePrincipalId(event.machinePrincipalId) &&
+                event.subject === undefined &&
+                event.scope === undefined
+            );
+        default:
+            return event.machinePrincipalId === undefined;
+    }
+};
+
+const isValidServicePrincipalId = (value: string | undefined): boolean =>
+    value !== undefined && ServicePrincipalIdSchema.safeParse(value).success;
+
+const hasCustomerOnlyScope = (scope: AuditEvent['scope']): boolean =>
+    scope !== undefined && !('kind' in scope) && scope.customerId.length > 0 && scope.tenantId === undefined;

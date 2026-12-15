@@ -11,7 +11,11 @@
  */
 
 import type { AuditEvent } from '../../../application/ports/AuditOutboxPort';
-import { isApprovedAuditEvent, isAuditOrigin } from '../../../application/ports/AuditEventCatalog';
+import {
+    isApprovedAuditEvent,
+    isAuditOrigin,
+    isValidMachinePrincipalAuditMetadata,
+} from '../../../application/ports/AuditEventCatalog';
 import type { UuidV7Port } from '../../../application/ports/UuidV7Port';
 import { UuidV7Schema } from '../../../types/UuidV7';
 
@@ -28,7 +32,8 @@ export const createCatalogAuditEvent = (uuidV7: UuidV7Port, input: CatalogAuditE
         !Number.isSafeInteger(input.occurredAtMs) ||
         input.occurredAtMs < 0 ||
         (input.coordinationId !== undefined && !UuidV7Schema.safeParse(input.coordinationId).success) ||
-        !hasValidCustomerSwitchFields(input)
+        !hasValidCustomerSwitchFields(input) ||
+        !isValidMachinePrincipalAuditMetadata(input)
     ) {
         throw new TypeError('Catalog audit event is invalid.');
     }
@@ -64,6 +69,7 @@ export const createCatalogAuditEvent = (uuidV7: UuidV7Port, input: CatalogAuditE
                 }),
         ...('previousCustomerId' in input ? { previousCustomerId: input.previousCustomerId } : {}),
         ...('targetCustomerId' in input ? { targetCustomerId: input.targetCustomerId } : {}),
+        ...('machinePrincipalId' in input ? { machinePrincipalId: input.machinePrincipalId } : {}),
         ...(input.correlationId === undefined ? {} : { correlationId: input.correlationId }),
         ...(input.coordinationId === undefined ? {} : { coordinationId: input.coordinationId }),
     });

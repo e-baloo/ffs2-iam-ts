@@ -11,7 +11,12 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
-import { parseCustomerId, parseTenantId } from '../../../domain/identifiers';
+import {
+    parseCustomerId,
+    parseMachineClientBindingId,
+    parseServicePrincipalId,
+    parseTenantId,
+} from '../../../domain/identifiers';
 import { createCustomerMembership, createTenantMembership } from '../../../domain/memberships';
 import { createTenantKey } from '../../../domain/organization';
 import type { UuidV7Port } from '../../../application/ports/UuidV7Port';
@@ -21,6 +26,7 @@ import { CatalogCustomerSelectionAuditEventFactoryAdapter } from './CatalogCusto
 import { createCatalogAuditEvent } from './CatalogAuditEventFactorySupport';
 import { CatalogMembershipAuditEventFactoryAdapter } from './CatalogMembershipAuditEventFactoryAdapter';
 import { CatalogUserIdentityAuditEventFactoryAdapter } from './CatalogUserIdentityAuditEventFactoryAdapter';
+import { CatalogMachinePrincipalAuditEventFactoryAdapter } from './CatalogMachinePrincipalAuditEventFactoryAdapter';
 
 const eventId = parseUuidV7('018f47a2-7b3c-7def-8abc-1234567890ab');
 const coordinationId = parseUuidV7('018f47a2-7b3c-7def-8abc-1234567890ac');
@@ -394,6 +400,86 @@ describe('approved catalog audit event factories', () => {
         expect(JSON.stringify(replay)).not.toContain('refresh-token');
     });
 
+    it('records machine principal and binding lifecycle with fixed linkage and no provider identity values', () => {
+        const factory = new CatalogMachinePrincipalAuditEventFactoryAdapter(uuidV7);
+        const servicePrincipalId = parseServicePrincipalId('018f47a2-7b3c-7def-8abc-1234567890ae');
+        const bindingId = parseMachineClientBindingId('018f47a2-7b3c-7def-8abc-1234567890af');
+        const customerId = parseCustomerId('1000000001');
+        const principalInput = { servicePrincipalId, customerId, occurredAtMs: 4_000, context };
+
+        expect(factory.principalCreated(principalInput)).toEqual({
+            eventId,
+            schemaVersion: 1,
+            occurredAtMs: 4_000,
+            action: 'machine.principal.created',
+            reasonCode: 'completed',
+            origin: 'internal',
+            actor,
+            subject: { type: 'machine-principal', id: servicePrincipalId },
+            scope: { customerId },
+            coordinationId,
+        });
+
+        const principalDenied = factory.principalCreationDenied({
+            occurredAtMs: 4_001,
+            context,
+            reasonCode: 'client-identity-already-bound',
+        });
+        expect(principalDenied).toMatchObject({
+            action: 'machine.principal.creation_denied',
+            reasonCode: 'client-identity-already-bound',
+            actor,
+        });
+        expect(principalDenied).not.toHaveProperty('subject');
+        expect(principalDenied).not.toHaveProperty('scope');
+
+        const bindingInput = { ...principalInput, bindingId };
+        expect(factory.bindingCreated(bindingInput)).toMatchObject({
+            action: 'machine.binding.created',
+            reasonCode: 'completed',
+            subject: { type: 'machine-binding', id: bindingId },
+            scope: { customerId },
+            machinePrincipalId: servicePrincipalId,
+        });
+        expect(factory.bindingRetired({ ...bindingInput, occurredAtMs: 4_002 })).toMatchObject({
+            action: 'machine.binding.retired',
+            reasonCode: 'completed',
+            subject: { type: 'machine-binding', id: bindingId },
+            machinePrincipalId: servicePrincipalId,
+        });
+
+        const bindingDenied = factory.bindingCreationDenied({
+            servicePrincipalId,
+            occurredAtMs: 4_003,
+            context,
+            reasonCode: 'active-binding-limit-reached',
+        });
+        expect(bindingDenied).toMatchObject({
+            action: 'machine.binding.creation_denied',
+            reasonCode: 'active-binding-limit-reached',
+            machinePrincipalId: servicePrincipalId,
+        });
+        expect(bindingDenied).not.toHaveProperty('subject');
+        expect(bindingDenied).not.toHaveProperty('scope');
+
+        const retirementDenied = factory.bindingRetirementDenied({
+            servicePrincipalId,
+            occurredAtMs: 4_004,
+            context,
+            reasonCode: 'binding-not-found',
+        });
+        expect(retirementDenied).toMatchObject({
+            action: 'machine.binding.retirement_denied',
+            reasonCode: 'binding-not-found',
+            machinePrincipalId: servicePrincipalId,
+        });
+        expect(retirementDenied).not.toHaveProperty('subject');
+
+        expect(JSON.stringify([principalDenied, bindingDenied, retirementDenied])).not.toMatch(
+            /issuer|clientIdentifier|client-secret|bearer-token/i
+        );
+    });
+
     it('rejects origins and reason codes outside the approved catalog', () => {
         expect(() =>
             createCatalogAuditEvent(uuidV7, {
@@ -419,6 +505,21 @@ describe('approved catalog audit event factories', () => {
                 action: 'toString',
                 reasonCode: 'completed',
                 origin: 'internal',
+            })
+        ).toThrow('Catalog audit event is invalid.');
+
+        expect(() =>
+            createCatalogAuditEvent(uuidV7, {
+                occurredAtMs: 1,
+                action: 'machine.binding.created',
+                reasonCode: 'completed',
+                origin: 'internal',
+                subject: {
+                    type: 'machine-binding',
+                    id: '018f47a2-7b3c-7def-8abc-1234567890af',
+                },
+                scope: { customerId: '1000000001' },
+                machinePrincipalId: 'not-a-service-principal-id',
             })
         ).toThrow('Catalog audit event is invalid.');
     });

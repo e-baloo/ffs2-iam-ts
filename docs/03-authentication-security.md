@@ -206,7 +206,7 @@ Machine principals are customer-bound, with explicit customer/tenant permissions
 
 ### V1 machine client-credentials semantics (approved; Keycloak profile pending)
 
-The V1 semantic contract is approved: each consuming business BC has an exact resource audience, and access-token scopes map to exact permission identifiers as a ceiling over IAM RBAC, never as an authorization grant. The remaining provider-profile details below are not implementation approval: machine tokens, client registration, and machine routes do not yet exist. Keycloak remains the selected authority, separate from the human OIDC client profile.
+The V1 semantic contract is approved: each consuming business BC has an exact resource audience, and access-token scopes map to exact permission identifiers as a ceiling over IAM RBAC, never as an authorization grant. The remaining provider-profile details below are not implementation approval: machine tokens, provider-integrated client verification, and machine routes do not yet exist. Keycloak remains the selected authority, separate from the human OIDC client profile.
 
 - **Token and issuer:** accept only an access token from an explicitly approved machine issuer. The V1 Keycloak profile is proposed to use signed JWT access tokens verified locally against the preconfigured issuer/JWKS trust; do not accept an ID token, opaque token, or issuer/JWKS URL taken from an unverified token. Check signature using a configured algorithm allowlist, exact `iss`, `exp`, `nbf` when present, and the receiver-specific audience. Token lifetime, clock-skew bounds, algorithm, and Keycloak signing-key rotation still require a provider profile and qualification.
 - **Audience/resource (approved 2026-12-15):** each consuming business BC has one stable, exact resource identifier. A machine token is issued for only that BC resource, not a shared wildcard or a generic IAM audience. The API validates its configured resource locally. IAM independently validates the forwarded token and derives the expected resource from the caller BC identity authenticated by mandatory gRPC mTLS; it must not trust a resource/audience supplied in the request body. The resource identifier format and exact Keycloak audience mapper remain to be frozen and tested.
@@ -231,6 +231,8 @@ Support a rotation overlap of at most two active client identities/bindings per 
 - Existing tokens from a retired secret may remain cryptographically valid. Removing the IAM binding makes the application stop accepting that client identity; key rotation alone is not token revocation.
 
 Qualify Keycloak machine-client credential rotation before promising dual-secret support. The fallback is dual clients, not a homemade OAuth2 authorization server.
+
+**Internal IAM lifecycle slice:** IAM can now create a customer-bound principal with its first exact issuer/client-identifier binding, add a second distinct binding for overlap, and retire a binding terminally, with transactional audit/outbox. These use cases accept an exact client identifier already resolved by a trusted registration caller; they do not prove the identifier from a Keycloak token, authenticate/authorize the caller, store client secrets, or expose an API. They are not machine-token support.
 
 ## Transport and operator security
 

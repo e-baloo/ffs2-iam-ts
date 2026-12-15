@@ -22,9 +22,13 @@ import { CatalogPlatformOperatorBootstrapAuditEventFactoryAdapter } from './adap
 import { CatalogMembershipAuditEventFactoryAdapter } from './adapters/outbound/audit/CatalogMembershipAuditEventFactoryAdapter';
 import { CatalogCustomerSessionAuditEventFactoryAdapter } from './adapters/outbound/audit/CatalogCustomerSessionAuditEventFactoryAdapter';
 import { CatalogCustomerSelectionAuditEventFactoryAdapter } from './adapters/outbound/audit/CatalogCustomerSelectionAuditEventFactoryAdapter';
+import { CatalogMachinePrincipalAuditEventFactoryAdapter } from './adapters/outbound/audit/CatalogMachinePrincipalAuditEventFactoryAdapter';
 import { ProvisionUserIdentityService } from './application/identities/ProvisionUserIdentityService';
 import { CreateCustomerMembershipService } from './application/memberships/CreateCustomerMembershipService';
 import { CreateTenantMembershipService } from './application/memberships/CreateTenantMembershipService';
+import { CreateMachinePrincipalService } from './application/machines/CreateMachinePrincipalService';
+import { AddMachineClientBindingService } from './application/machines/AddMachineClientBindingService';
+import { RetireMachineClientBindingService } from './application/machines/RetireMachineClientBindingService';
 import { RevokeCustomerSessionService } from './application/sessions/RevokeCustomerSessionService';
 import { LogoutCustomerSessionService } from './application/sessions/LogoutCustomerSessionService';
 import { RotateCustomerSessionRefreshCredentialService } from './application/sessions/RotateCustomerSessionRefreshCredentialService';
@@ -82,6 +86,7 @@ import type { IamUnitOfWorkPort } from './application/ports/IamTransactionPort';
 import type { UserIdentityAuditEventFactoryPort } from './application/ports/UserIdentityAuditEventFactoryPort';
 import type { MembershipAuditEventFactoryPort } from './application/ports/MembershipAuditEventFactoryPort';
 import type { CustomerSessionAuditEventFactoryPort } from './application/ports/CustomerSessionAuditEventFactoryPort';
+import type { MachinePrincipalAuditEventFactoryPort } from './application/ports/MachinePrincipalAuditEventFactoryPort';
 import type { UuidV7Port } from './application/ports/UuidV7Port';
 import type { RefreshCredentialPort } from './application/ports/RefreshCredentialPort';
 import type { CustomerAccessTokenPort, CustomerAccessTokenVerifierPort } from './application/ports/CustomerAccessTokenPort';
@@ -315,6 +320,11 @@ const readSqliteDatabasePath = (): string => {
                 new CatalogCustomerSessionAuditEventFactoryAdapter(uuidV7),
         },
         {
+            provide: IAM_DI_TOKENS.MACHINE_PRINCIPAL_AUDIT_EVENTS,
+            inject: [COMMON_DI_TOKENS.UUID_V7],
+            useFactory: (uuidV7: UuidV7Port) => new CatalogMachinePrincipalAuditEventFactoryAdapter(uuidV7),
+        },
+        {
             provide: ProvisionUserIdentityService,
             inject: [
                 IAM_DI_TOKENS.SQLITE_RUNTIME,
@@ -326,6 +336,45 @@ const readSqliteDatabasePath = (): string => {
                 clock: ClockPort,
                 auditEvents: UserIdentityAuditEventFactoryPort
             ) => new ProvisionUserIdentityService(unitOfWork, clock, auditEvents),
+        },
+        {
+            provide: CreateMachinePrincipalService,
+            inject: [
+                IAM_DI_TOKENS.SQLITE_RUNTIME,
+                COMMON_DI_TOKENS.CLOCK,
+                COMMON_DI_TOKENS.UUID_V7,
+                IAM_DI_TOKENS.MACHINE_PRINCIPAL_AUDIT_EVENTS,
+            ],
+            useFactory: (
+                unitOfWork: IamUnitOfWorkPort,
+                clock: ClockPort,
+                uuidV7: UuidV7Port,
+                auditEvents: MachinePrincipalAuditEventFactoryPort
+            ) => new CreateMachinePrincipalService(unitOfWork, clock, uuidV7, auditEvents),
+        },
+        {
+            provide: AddMachineClientBindingService,
+            inject: [
+                IAM_DI_TOKENS.SQLITE_RUNTIME,
+                COMMON_DI_TOKENS.CLOCK,
+                COMMON_DI_TOKENS.UUID_V7,
+                IAM_DI_TOKENS.MACHINE_PRINCIPAL_AUDIT_EVENTS,
+            ],
+            useFactory: (
+                unitOfWork: IamUnitOfWorkPort,
+                clock: ClockPort,
+                uuidV7: UuidV7Port,
+                auditEvents: MachinePrincipalAuditEventFactoryPort
+            ) => new AddMachineClientBindingService(unitOfWork, clock, uuidV7, auditEvents),
+        },
+        {
+            provide: RetireMachineClientBindingService,
+            inject: [IAM_DI_TOKENS.SQLITE_RUNTIME, COMMON_DI_TOKENS.CLOCK, IAM_DI_TOKENS.MACHINE_PRINCIPAL_AUDIT_EVENTS],
+            useFactory: (
+                unitOfWork: IamUnitOfWorkPort,
+                clock: ClockPort,
+                auditEvents: MachinePrincipalAuditEventFactoryPort
+            ) => new RetireMachineClientBindingService(unitOfWork, clock, auditEvents),
         },
         {
             provide: CreateCustomerMembershipService,
