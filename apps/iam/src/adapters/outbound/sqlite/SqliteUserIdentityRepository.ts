@@ -50,6 +50,37 @@ export class SqliteUserIdentityRepository implements UserIdentityRepositoryPort 
         return row?.security_epoch;
     }
 
+    advanceUserSecurityEpoch(
+        userId: string,
+        expectedEpoch: UserSecurityEpoch,
+        updatedAtMs: number
+    ): UserSecurityEpoch | undefined {
+        if (
+            userId.length === 0 ||
+            !Number.isSafeInteger(expectedEpoch) ||
+            expectedEpoch < 0 ||
+            expectedEpoch >= Number.MAX_SAFE_INTEGER ||
+            !Number.isSafeInteger(updatedAtMs) ||
+            updatedAtMs < 0
+        ) {
+            throw new TypeError('User security epoch transition is invalid.');
+        }
+
+        const row = this.connection
+            .prepare(`
+                UPDATE users
+                SET security_epoch = security_epoch + 1,
+                    updated_at_ms = max(updated_at_ms, ?)
+                WHERE user_id = ?
+                    AND status = 'active'
+                    AND security_epoch = ?
+                RETURNING security_epoch
+            `)
+            .get(updatedAtMs, userId, expectedEpoch) as UserSecurityEpochRow | undefined;
+
+        return row?.security_epoch;
+    }
+
     findUserIdByExternalIdentity(issuer: string, subject: string): string | undefined {
         const row = this.connection
             .prepare('SELECT user_id FROM external_identities WHERE issuer = ? AND subject = ?')

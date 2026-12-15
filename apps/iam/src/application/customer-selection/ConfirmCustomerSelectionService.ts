@@ -331,6 +331,7 @@ export class ConfirmCustomerSelectionService {
                     createdAtMs: nowMs,
                     idleTimeoutMs,
                     absoluteExpiresAtMs,
+                    authenticationConnectionId: context.connectionId,
                     authenticationEvidence: {
                         proof: AuthenticationProofV1Schema.parse(context.authenticationEvidence.proof),
                         timestampPrecisionMs: context.authenticationEvidence.timestampPrecisionMs,

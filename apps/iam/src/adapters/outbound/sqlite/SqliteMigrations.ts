@@ -21,6 +21,8 @@ import auditPlatformScopeSql from './migrations/008_audit_platform_scope.sql?raw
 import customerLoginEligibilitySql from './migrations/009_customer_login_eligibility.sql?raw';
 import customerSelectionContextsSql from './migrations/010_customer_selection_contexts.sql?raw';
 import customerSelectionContextIdSql from './migrations/011_customer_selection_context_id.sql?raw';
+import customerSessionAuthenticationConnectionSql from './migrations/012_customer_session_authentication_connection.sql?raw';
+import auditCustomerSwitchMetadataSql from './migrations/013_audit_customer_switch_metadata.sql?raw';
 import type { SqliteMigrationDefinition } from './SqliteMigrationRunner';
 
 /** Persisted IAM slices; selection orchestration, full RBAC, provider configuration and machines remain outstanding. */
@@ -79,5 +81,15 @@ export const IAM_SQLITE_MIGRATIONS: readonly SqliteMigrationDefinition[] = Objec
         version: 11,
         name: 'customer-selection-context-id',
         sql: customerSelectionContextIdSql,
+    }),
+    Object.freeze({
+        version: 12,
+        name: 'customer-session-authentication-connection',
+        sql: customerSessionAuthenticationConnectionSql,
+    }),
+    Object.freeze({
+        version: 13,
+        name: 'audit-customer-switch-metadata',
+        sql: auditCustomerSwitchMetadataSql,
     }),
 ]);

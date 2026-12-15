@@ -47,6 +47,7 @@ describe('AuthenticateCustomerAccessTokenService', () => {
                 userSecurityEpoch: 7,
                 accessTokenExpiresAtMs: 115_000,
                 sessionVersion: 3,
+                authenticationConnectionId: 'human-connection-v1',
                 authenticationEvidence: fixture.session?.authenticationEvidence,
             },
         });
@@ -134,6 +135,7 @@ const createFixture = (options: FixtureOptions = {}) => {
                   createdAtMs: 100_000,
                   idleTimeoutMs: 20_000,
                   absoluteExpiresAtMs: 200_000,
+                  authenticationConnectionId: 'human-connection-v1',
                   lastActivityAtMs: 100_000,
                   idleExpiresAtMs: 120_000,
                   revokedAtMs: null,

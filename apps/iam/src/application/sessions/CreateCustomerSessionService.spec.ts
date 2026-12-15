@@ -50,6 +50,7 @@ const sessionCommand = (overrides: Partial<Parameters<CreateCustomerSessionServi
     idleTimeoutMs: 2_000,
     refreshLifetimeMs: 3_000,
     absoluteExpiresAtMs: 5_000,
+    authenticationConnectionId: 'human-connection-v1',
     verifiedAuthenticationEvidence: verifiedEvidence,
     auditContext: {
         origin: 'internal' as const,
@@ -261,6 +262,30 @@ const createService = (
             ...(input.context.actor === undefined ? {} : { actor: input.context.actor }),
             ...(input.context.correlationId === undefined ? {} : { correlationId: input.context.correlationId }),
         }),
+        customerSessionSwitched: input => ({
+            ...buildEvent(`customer-session-event-${++eventNumber}`, 'session.customer.switched', 'completed', {
+                userId: input.userId,
+                customerId: input.targetCustomerId,
+                occurredAtMs: input.occurredAtMs,
+                context: input.context,
+            }),
+            previousCustomerId: input.previousCustomerId,
+            targetCustomerId: input.targetCustomerId,
+        }),
+        customerSessionSwitchDenied: input => ({
+            eventId: `customer-session-event-${++eventNumber}`,
+            schemaVersion: 1,
+            occurredAtMs: input.occurredAtMs,
+            action: 'session.customer.switch_denied',
+            reasonCode: input.reasonCode,
+            origin: input.context.origin,
+            ...(input.userId === undefined
+                ? { actor: { kind: 'system' as const, id: 'iam' } }
+                : {
+                      actor: { kind: 'user' as const, id: input.userId },
+                      subject: { type: 'customer-session' as const, id: input.userId },
+                  }),
+        }),
         refreshCredentialReplayDetected: input =>
             buildEvent(
                 `customer-session-event-${++eventNumber}`,
@@ -314,6 +339,12 @@ const withSeededRuntime = (
             VALUES ('https://keycloak.example.test/oidc', 'subject-user-active', 'user-active', 1);
             INSERT INTO customer_refs (customer_id, label, status, source_revision, updated_at_ms)
             VALUES ('1000000001', 'Customer Alpha', 'active', 1, 1);
+            INSERT INTO customer_oidc_connection_approvals (
+                customer_id, connection_id, issuer, status, created_at_ms, updated_at_ms
+            ) VALUES ('1000000001', 'human-connection-v1', 'https://keycloak.example.test/oidc', 'active', 1, 1);
+            INSERT INTO customer_human_authentication_policies (
+                customer_id, required_assurance_profile, status, created_at_ms, updated_at_ms
+            ) VALUES ('1000000001', 'webauthn_uv_v1', 'active', 1, 1);
         `);
 
         if (includeMembership) {

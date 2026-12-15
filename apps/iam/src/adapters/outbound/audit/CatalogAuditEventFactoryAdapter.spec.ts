@@ -150,6 +150,48 @@ describe('approved catalog audit event factories', () => {
         expect(JSON.stringify(created)).not.toContain('session-secret');
     });
 
+    it('records a customer switch with fixed old/new customer fields and no session credential metadata', () => {
+        const factory = new CatalogCustomerSessionAuditEventFactoryAdapter(uuidV7);
+        const switched = factory.customerSessionSwitched({
+            userId: 'user-1',
+            previousCustomerId: '1000000001',
+            targetCustomerId: '1000000002',
+            occurredAtMs: 3_500,
+            context,
+        });
+
+        expect(switched).toEqual({
+            eventId,
+            schemaVersion: 1,
+            occurredAtMs: 3_500,
+            action: 'session.customer.switched',
+            reasonCode: 'completed',
+            origin: 'internal',
+            actor: { kind: 'user', id: 'user-1' },
+            subject: { type: 'customer-session', id: 'user-1' },
+            scope: { customerId: '1000000002' },
+            previousCustomerId: '1000000001',
+            targetCustomerId: '1000000002',
+            coordinationId,
+        });
+        expect(JSON.stringify(switched)).not.toMatch(/session-id|refresh|credential|cookie/i);
+
+        const denied = factory.customerSessionSwitchDenied({
+            occurredAtMs: 3_600,
+            context,
+            userId: 'user-1',
+            reasonCode: 'target-customer-unavailable',
+        });
+        expect(denied).toMatchObject({
+            action: 'session.customer.switch_denied',
+            reasonCode: 'target-customer-unavailable',
+            actor: { kind: 'user', id: 'user-1' },
+            subject: { type: 'customer-session', id: 'user-1' },
+        });
+        expect(denied).not.toHaveProperty('scope');
+        expect(denied).not.toHaveProperty('targetCustomerId');
+    });
+
     it('records customer-selection context creation, cancellation and confirmation with a non-secret context ID', () => {
         const factory = new CatalogCustomerSelectionAuditEventFactoryAdapter(uuidV7);
         const selectionContext = {

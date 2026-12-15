@@ -27,7 +27,8 @@ export const createCatalogAuditEvent = (uuidV7: UuidV7Port, input: CatalogAuditE
         !isApprovedAuditEvent(input.action, input.reasonCode) ||
         !Number.isSafeInteger(input.occurredAtMs) ||
         input.occurredAtMs < 0 ||
-        (input.coordinationId !== undefined && !UuidV7Schema.safeParse(input.coordinationId).success)
+        (input.coordinationId !== undefined && !UuidV7Schema.safeParse(input.coordinationId).success) ||
+        !hasValidCustomerSwitchFields(input)
     ) {
         throw new TypeError('Catalog audit event is invalid.');
     }
@@ -61,7 +62,26 @@ export const createCatalogAuditEvent = (uuidV7: UuidV7Port, input: CatalogAuditE
                       ...(input.scope.tenantId === undefined ? {} : { tenantId: input.scope.tenantId }),
                   }),
                 }),
+        ...('previousCustomerId' in input ? { previousCustomerId: input.previousCustomerId } : {}),
+        ...('targetCustomerId' in input ? { targetCustomerId: input.targetCustomerId } : {}),
         ...(input.correlationId === undefined ? {} : { correlationId: input.correlationId }),
         ...(input.coordinationId === undefined ? {} : { coordinationId: input.coordinationId }),
     });
+};
+
+const hasValidCustomerSwitchFields = (input: CatalogAuditEventInput): boolean => {
+    const hasPrevious = input.previousCustomerId !== undefined;
+    const hasTarget = input.targetCustomerId !== undefined;
+
+    if (input.action === 'session.customer.switched') {
+        return (
+            hasPrevious &&
+            hasTarget &&
+            input.previousCustomerId!.length > 0 &&
+            input.targetCustomerId!.length > 0 &&
+            input.previousCustomerId !== input.targetCustomerId
+        );
+    }
+
+    return !hasPrevious && !hasTarget;
 };

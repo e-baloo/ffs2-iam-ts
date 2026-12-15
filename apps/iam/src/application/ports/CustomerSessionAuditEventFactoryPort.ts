@@ -18,6 +18,11 @@ export type CustomerSessionCreationDenialReason =
     | 'customer-session-creation-unavailable'
     | 'invalid-command';
 export type CustomerSessionRevocationDenialReason = 'session-not-found' | 'invalid-command';
+export type CustomerSessionSwitchDenialReason =
+    | 'session-not-found'
+    | 'target-customer-unavailable'
+    | 'membership-unavailable'
+    | 'invalid-command';
 
 export interface CustomerSessionAuditContext {
     readonly origin: AuditOrigin;
@@ -40,6 +45,23 @@ export interface CustomerSessionRevocationDenialAuditInput {
     readonly context: CustomerSessionAuditContext;
 }
 
+/** Fixed, redacted switch event input; session IDs and credentials are excluded. */
+export interface CustomerSessionSwitchedAuditInput {
+    readonly userId: string;
+    readonly previousCustomerId: string;
+    readonly targetCustomerId: string;
+    readonly occurredAtMs: number;
+    readonly context: CustomerSessionAuditContext;
+}
+
+/** Denial input deliberately excludes any unresolved customer identifier. */
+export interface CustomerSessionSwitchDenialAuditInput {
+    readonly occurredAtMs: number;
+    readonly context: CustomerSessionAuditContext;
+    readonly userId?: string;
+    readonly reasonCode: CustomerSessionSwitchDenialReason;
+}
+
 export interface CustomerSessionAuditEventFactoryPort {
     customerSessionCreated(input: CustomerSessionAuditInput): AuditEvent;
     customerSessionCreationDenied(
@@ -49,5 +71,7 @@ export interface CustomerSessionAuditEventFactoryPort {
     customerSessionRevocationDenied(
         input: CustomerSessionRevocationDenialAuditInput & { readonly reasonCode: CustomerSessionRevocationDenialReason }
     ): AuditEvent;
+    customerSessionSwitched(input: CustomerSessionSwitchedAuditInput): AuditEvent;
+    customerSessionSwitchDenied(input: CustomerSessionSwitchDenialAuditInput): AuditEvent;
     refreshCredentialReplayDetected(input: CustomerSessionAuditInput): AuditEvent;
 }

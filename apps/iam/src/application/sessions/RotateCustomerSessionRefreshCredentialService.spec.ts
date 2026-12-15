@@ -449,6 +449,7 @@ const createSession = (
         idleTimeoutMs: 7_000,
         refreshLifetimeMs: 20_000,
         absoluteExpiresAtMs: 10_000,
+        authenticationConnectionId: 'human-connection-v1',
         verifiedAuthenticationEvidence: {
             issuer: 'https://keycloak.example.test/oidc',
             subject: 'subject-user-refresh-1',
@@ -489,6 +490,14 @@ const withSeededRuntime = async (
             VALUES ('1000000001', 'Customer Alpha', 'active', 1, 1);
             INSERT INTO customer_memberships (user_id, customer_id, status, created_at_ms, updated_at_ms)
             VALUES ('user-refresh-1', '1000000001', 'active', 1, 1);
+            INSERT INTO customer_oidc_connection_approvals (
+                customer_id, connection_id, issuer, status, created_at_ms, updated_at_ms
+            ) VALUES (
+                '1000000001', 'human-connection-v1', 'https://keycloak.example.test/oidc', 'active', 1, 1
+            );
+            INSERT INTO customer_human_authentication_policies (
+                customer_id, required_assurance_profile, status, created_at_ms, updated_at_ms
+            ) VALUES ('1000000001', 'webauthn_uv_v1', 'active', 1, 1);
         `);
     } finally {
         bootstrap.close();

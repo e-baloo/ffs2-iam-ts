@@ -26,6 +26,8 @@ export interface CustomerSessionCreation {
     readonly createdAtMs: number;
     readonly idleTimeoutMs: number;
     readonly absoluteExpiresAtMs: number;
+    /** Trusted server-side OIDC connection used to authenticate this session; null disables customer switching. */
+    readonly authenticationConnectionId: string | null;
     /** Null means no verified provider evidence is available; protected effects must fail closed. */
     readonly authenticationEvidence: CustomerSessionAuthenticationEvidence | null;
 }
@@ -107,6 +109,8 @@ export interface SessionRepositoryPort {
      * revocation also closes the session's active refresh family atomically.
      */
     revokeCustomerSession(sessionId: string, revokedAtMs: number): SessionRevocationOutcome;
+    /** Revokes all sessions and refresh families at or before a User epoch in the caller's transaction. */
+    revokePriorCustomerSessionsForUser(userId: string, throughSecurityEpoch: number, revokedAtMs: number): void;
     /** Creates the first digest-only refresh family for a newly-created session. */
     createCustomerRefreshFamily(input: CustomerRefreshFamilyCreation): CustomerRefreshFamilyCreationOutcome;
     /** Read-only preflight for signing a replacement access token before consuming refresh. */

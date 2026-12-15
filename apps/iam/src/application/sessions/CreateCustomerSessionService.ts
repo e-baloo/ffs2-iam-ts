@@ -33,6 +33,7 @@ export interface CreateCustomerSessionCommand {
     readonly refreshLifetimeMs: number;
     /** Absolute deadline is resolved before the transaction and is never rebased here. */
     readonly absoluteExpiresAtMs: number;
+    readonly authenticationConnectionId: string;
     /** Expected output of AuthenticationEvidencePort; never derive this from browser-provided claims. */
     readonly verifiedAuthenticationEvidence: VerifiedAuthenticationEvidence;
     readonly auditContext: CustomerSessionAuditContext;
@@ -44,7 +45,9 @@ export interface CreateCustomerSessionCommand {
  * the output of AuthenticationEvidencePort; this service checks its shape and its
  * exact issuer/subject mapping, but does not validate OIDC state/nonce or
  * independently verify the provider signature. It does not authenticate or
- * authorize its caller, select a customer, or issue an access token.
+ * authorize its caller, verify the upstream provider signature, select a
+ * customer, or issue an access token. The supplied connection ID is checked
+ * against current customer eligibility before it is persisted for later switches.
  */
 export class CreateCustomerSessionService {
     constructor(
@@ -60,6 +63,9 @@ export class CreateCustomerSessionService {
             command.sessionId.length === 0 ||
             command.userId.length === 0 ||
             command.customerId.length === 0 ||
+            command.authenticationConnectionId.length === 0 ||
+            command.authenticationConnectionId.length > 128 ||
+            command.authenticationConnectionId !== command.authenticationConnectionId.trim() ||
             !Number.isSafeInteger(command.idleTimeoutMs) ||
             command.idleTimeoutMs < 1 ||
             !Number.isSafeInteger(command.refreshLifetimeMs) ||
@@ -121,6 +127,25 @@ export class CreateCustomerSessionService {
                 );
             }
 
+            if (
+                !transaction.customerSelection.isEligibleCustomer({
+                    userId: command.userId,
+                    issuer: verifiedEvidence.issuer,
+                    subject: verifiedEvidence.subject,
+                    connectionId: command.authenticationConnectionId,
+                    assuranceProfile: 'webauthn_uv_v1',
+                    customerId,
+                })
+            ) {
+                throw new IamCommandDenied(
+                    'customer-session-creation-unavailable',
+                    this.auditEvents.customerSessionCreationDenied({
+                        ...auditInput,
+                        reasonCode: 'customer-session-creation-unavailable',
+                    })
+                );
+            }
+
             const sessionCreation = createCustomerSessionAndRefreshFamilyInTransaction(transaction, {
                 session: {
                     sessionId: command.sessionId,
@@ -129,6 +154,7 @@ export class CreateCustomerSessionService {
                     createdAtMs: occurredAtMs,
                     idleTimeoutMs: command.idleTimeoutMs,
                     absoluteExpiresAtMs: command.absoluteExpiresAtMs,
+                    authenticationConnectionId: command.authenticationConnectionId,
                     authenticationEvidence: sessionAuthenticationEvidence,
                 },
                 refreshFamily: {

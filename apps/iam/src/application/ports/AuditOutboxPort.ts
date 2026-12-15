@@ -29,6 +29,10 @@ export interface AuditEvent {
     readonly actor?: Readonly<{ kind: AuditActorKind; id: string }>;
     readonly subject?: Readonly<{ type: string; id: string }>;
     readonly scope?: AuditScope;
+    /** Present only on `session.customer.switched`; fixed, reviewed switch metadata. */
+    readonly previousCustomerId?: string;
+    /** Present only on `session.customer.switched`; fixed, reviewed switch metadata. */
+    readonly targetCustomerId?: string;
     readonly correlationId?: string;
     readonly coordinationId?: UuidV7;
 }

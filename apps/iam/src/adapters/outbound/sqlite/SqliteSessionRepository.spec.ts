@@ -31,6 +31,7 @@ const defaultSession = {
     createdAtMs: 1_000,
     idleTimeoutMs: 1_000,
     absoluteExpiresAtMs: 3_000,
+    authenticationConnectionId: null,
     authenticationEvidence: null,
 };
 

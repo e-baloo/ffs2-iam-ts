@@ -98,6 +98,7 @@ describe('SQLite application runtime and core schema', () => {
                         createdAtMs: 1_000,
                         idleTimeoutMs: 500,
                         absoluteExpiresAtMs: 2_000,
+                        authenticationConnectionId: null,
                         authenticationEvidence: null,
                     })
                 )
@@ -148,6 +149,7 @@ describe('SQLite application runtime and core schema', () => {
                 runtime.runInTransaction(transaction => transaction.sessions.findCustomerSession('legacy-session'))
             ).toMatchObject({
                 userId: 'legacy-session-user',
+                authenticationConnectionId: null,
                 authenticationEvidence: null,
             });
         } finally {

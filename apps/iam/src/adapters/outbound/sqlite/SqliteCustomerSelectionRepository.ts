@@ -337,7 +337,8 @@ export class SqliteCustomerSelectionRepository implements CustomerSelectionRepos
             input.subject.length === 0 ||
             input.connectionId.length === 0 ||
             input.connectionId.length > 128 ||
-            input.connectionId !== input.connectionId.trim()
+            input.connectionId !== input.connectionId.trim() ||
+            input.issuer.length === 0
         ) {
             throw new TypeError('Eligible-customer query is invalid.');
         }
@@ -357,6 +358,54 @@ export class SqliteCustomerSelectionRepository implements CustomerSelectionRepos
                 input.userId,
                 customerId
             );
+
+        return row !== undefined;
+    }
+
+    isEligibleCustomerForSession(input: {
+        readonly userId: string;
+        readonly connectionId: string;
+        readonly issuer: string;
+        readonly assuranceProfile: CustomerHumanAssuranceProfile;
+        readonly customerId: CustomerSelectionOption['id'];
+    }): boolean {
+        const customerId = parseCustomerId(input.customerId);
+
+        if (
+            input.userId.length === 0 ||
+            input.connectionId.length === 0 ||
+            input.connectionId.length > 128 ||
+            input.connectionId !== input.connectionId.trim() ||
+            input.issuer.length === 0
+        ) {
+            throw new TypeError('Eligible-customer query is invalid.');
+        }
+
+        const row = this.connection
+            .prepare(`
+                SELECT 1 AS eligible
+                FROM users
+                INNER JOIN customer_memberships
+                    ON customer_memberships.user_id = users.user_id
+                    AND customer_memberships.status = 'active'
+                INNER JOIN customer_refs
+                    ON customer_refs.customer_id = customer_memberships.customer_id
+                    AND customer_refs.status = 'active'
+                INNER JOIN customer_oidc_connection_approvals
+                    ON customer_oidc_connection_approvals.customer_id = customer_refs.customer_id
+                    AND customer_oidc_connection_approvals.connection_id = ?
+                    AND customer_oidc_connection_approvals.issuer = ?
+                    AND customer_oidc_connection_approvals.status = 'active'
+                INNER JOIN customer_human_authentication_policies
+                    ON customer_human_authentication_policies.customer_id = customer_refs.customer_id
+                    AND customer_human_authentication_policies.required_assurance_profile = ?
+                    AND customer_human_authentication_policies.status = 'active'
+                WHERE users.user_id = ?
+                    AND users.status = 'active'
+                    AND customer_refs.customer_id = ?
+                LIMIT 1
+            `)
+            .get(input.connectionId, input.issuer, input.assuranceProfile, input.userId, customerId);
 
         return row !== undefined;
     }

@@ -148,7 +148,7 @@ When exactly one customer is eligible at the start of the flow, the SPA invokes 
 
 Confirmation revalidates membership, authentication policy, current User epoch and ticket expiry/consumption, then atomically creates one customer-bound session and consumes the ticket. Return JWT/refresh only after commit. After a lost confirmation/switch response, normal refresh is allowed only with a usable new refresh cookie if received; otherwise start a new OIDC login. Never reconsume the old ticket, reuse an old revoked epoch or revive an old session; no new recovery credential/retry-idempotency protocol is approved.
 
-Browser tabs must coordinate one refresh rotation in flight. Server single-consumption is authoritative; replay revokes only the affected family/session, not all User sessions. A lost refresh response may require new OIDC login; no refresh retry idempotency or grace window is approved. Customer switch still globally revokes all prior contexts of the affected User.
+Browser tabs must coordinate one refresh rotation in flight. Server single-consumption is authoritative; replay revokes only the affected family/session, not all User sessions. A lost refresh response may require new OIDC login; no refresh retry idempotency or grace window is approved. The internal non-HTTP customer switch globally revokes all prior sessions/families of the affected User; browser coordination and endpoint integration remain absent.
 
 Business and management endpoints must reject the selection ticket even when it identifies a valid User. It is not accepted by gRPC `IntrospectSession` or permission checks. Never expose it in URLs or generated diagnostic examples.
 

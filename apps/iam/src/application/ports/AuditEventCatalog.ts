@@ -64,6 +64,13 @@ export const AUDIT_EVENT_CATALOG = Object.freeze({
     ] as const),
     'session.customer.revoked': Object.freeze(['completed'] as const),
     'session.customer.revocation_denied': Object.freeze(['session-not-found', 'invalid-command'] as const),
+    'session.customer.switched': Object.freeze(['completed'] as const),
+    'session.customer.switch_denied': Object.freeze([
+        'session-not-found',
+        'target-customer-unavailable',
+        'membership-unavailable',
+        'invalid-command',
+    ] as const),
     'session.refresh.replay_detected': Object.freeze(['refresh-credential-reuse'] as const),
     'iam.bootstrap.operator_created': Object.freeze(['completed'] as const),
     'iam.bootstrap.operator_creation_denied': Object.freeze([

@@ -181,14 +181,16 @@ Audit's `P1Y` cap uses the same UTC calendar rules, not a fixed 365-day substitu
 
 ## Global customer switch
 
-1. Authenticate the current session and verify the target customer's identity policy and membership.
-2. Check an expected epoch/version to reject competing stale switch operations.
-3. In one transaction increment the User epoch, invalidate all prior user sessions/refresh families, and create the replacement session bound to the target customer.
-4. Commit required switch/revocation and session-creation audit/outbox with business changes in the same local transaction; do not claim success before commit.
+1. Authenticate the current access token against its persisted session, then recheck its expiry at the transaction effect point. Verify the target customer's active membership, the exact configured OIDC connection ID bound to the session and its trusted issuer, the target's active connection approval and assurance policy, and a fresh phishing-resistant proof.
+2. Use the token's User security epoch as the expected version so competing or stale switch attempts cannot advance it twice.
+3. In one transaction increment the User epoch, revoke every prior session and refresh family for that User, and create a new immutable session bound to the target customer and incremented epoch. Never mutate or reactivate the source session.
+4. Commit the new-session audit plus one `session.customer.switched` event/outbox with fixed `previousCustomerId` and `targetCustomerId`; do not emit one `session.customer.revoked` event per old session. Do not claim success before commit.
 5. Invalidate relevant RAM entries and ensure stale cache fills cannot restore the old epoch.
-6. Issue/return credentials for the committed new epoch.
+6. Issue/return credentials for the committed new epoch. A switch to the already active customer is a no-op with no mutation or event.
 
-This affects all devices of the same internal User. Older JWT signatures can remain valid, but session/epoch checks must reject them within the nominal revocation objective.
+The non-HTTP application slice implements the authentication, target-policy checks, proof freshness, source-token expiry recheck, epoch fence, global session/family revocation, replacement session, refresh credential, access token and transactional audit. A new session stores the trusted OIDC connection ID; a later switch also uses the issuer from trusted runtime configuration when checking the target approval, rather than inferring it from any identity linked to that User. Existing sessions migrated with no connection ID fail closed for switching and require a new login/session. This does not expose a route or implement cache invalidation, cookie transport, browser coordination, or end-to-end revocation qualification.
+
+This affects all devices of the same internal User. Older JWT signatures can remain valid, but session/epoch checks reject them after the switch transaction commits.
 
 If the switch response is lost, use normal refresh only with the usable new refresh cookie if received; otherwise start a new OIDC login. Do not reuse the previous revoked context, reconsume a selection ticket or introduce a new recovery-credential protocol.
 

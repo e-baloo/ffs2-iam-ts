@@ -46,6 +46,12 @@ export interface ExternalIdentityReference {
 export interface UserIdentityRepositoryPort {
     findUserStatus(userId: string): UserStatus | undefined;
     findUserSecurityEpoch(userId: string): UserSecurityEpoch | undefined;
+    /** Compare-and-increment the current active User epoch; returns the new epoch on success. */
+    advanceUserSecurityEpoch(
+        userId: string,
+        expectedEpoch: UserSecurityEpoch,
+        updatedAtMs: number
+    ): UserSecurityEpoch | undefined;
     findUserIdByExternalIdentity(issuer: string, subject: string): string | undefined;
     createUser(userId: string, status: UserStatus, createdAtMs: number): void;
     bindExternalIdentity(identity: ExternalIdentityReference, createdAtMs: number): void;

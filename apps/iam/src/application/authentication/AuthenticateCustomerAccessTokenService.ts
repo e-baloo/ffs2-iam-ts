@@ -27,6 +27,7 @@ export interface AuthenticatedCustomerPrincipal {
     readonly userSecurityEpoch: number;
     readonly accessTokenExpiresAtMs: number;
     readonly sessionVersion: number;
+    readonly authenticationConnectionId: string | null;
     readonly authenticationEvidence: CustomerSessionAuthenticationEvidence;
 }
 
@@ -119,6 +120,7 @@ export class AuthenticateCustomerAccessTokenService {
                     userSecurityEpoch: claims.userSecurityEpoch,
                     accessTokenExpiresAtMs,
                     sessionVersion: session.version,
+                    authenticationConnectionId: session.authenticationConnectionId,
                     authenticationEvidence: session.authenticationEvidence,
                 }),
             });

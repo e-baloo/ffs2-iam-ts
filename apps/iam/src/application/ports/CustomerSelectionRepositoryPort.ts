@@ -101,4 +101,13 @@ export interface CustomerSelectionRepositoryPort {
         readonly assuranceProfile: CustomerHumanAssuranceProfile;
         readonly customerId: CustomerId;
     }): boolean;
+    /** Rechecks target eligibility using the exact connection bound to an existing authenticated session. */
+    isEligibleCustomerForSession(input: {
+        readonly userId: string;
+        readonly connectionId: string;
+        /** Issuer resolved from trusted server-side connection configuration. */
+        readonly issuer: string;
+        readonly assuranceProfile: CustomerHumanAssuranceProfile;
+        readonly customerId: CustomerId;
+    }): boolean;
 }

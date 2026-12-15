@@ -40,5 +40,6 @@ describe('shared technical DI token declarations', () => {
         expect(Symbol.keyFor(IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_AUTHENTICATOR)).toBe(
             'iam:customer-access-token-authenticator'
         );
+        expect(Symbol.keyFor(IAM_DI_TOKENS.CUSTOMER_SESSION_SWITCHER)).toBe('iam:customer-session-switcher');
     });
 });

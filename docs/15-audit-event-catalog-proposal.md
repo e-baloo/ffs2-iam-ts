@@ -1,12 +1,12 @@
 # Minimal IAM audit event catalog proposal
 
-**Status: approved for the listed internal User/identity, membership, and customer-session slices only.** This does not approve the remaining V1 security-event catalog, public management APIs, a real NATS publisher, or NATS wire/ACL contracts.
+**Status: approved for the listed internal User/identity, membership, customer-session creation/revocation/refresh-replay, and customer-switch slices only.** The customer-switch extension adds fixed previous/target customer fields to its event. This does not approve the remaining V1 security-event catalog, public management APIs, a real NATS publisher, or NATS wire/ACL contracts.
 
 ## Scope
 
 This proposal establishes a small, fixed-shape catalog for the internal User, membership, and customer-session slices already present in the application. It does not claim to freeze every V1 security event, the NATS wire format, subject ACLs, privacy review, or retention behavior.
 
-Required security-mutation events outside these slices remain to be added before their implementations are enabled: roles and assignments (including role-attached `Deny` rules), membership/status changes, refresh replay, logout/switch/revocation variants, machine bindings, authentication configuration, catalog import/approval, Organization status application, and operator/bootstrap interventions.
+Required security-mutation events outside these slices remain to be added before their implementations are enabled: roles and assignments (including role-attached `Deny` rules), membership/status changes, logout, machine bindings, authentication configuration, catalog import/approval, Organization status application, and operator/bootstrap interventions.
 
 ## Initial event envelope
 
@@ -25,6 +25,7 @@ Keep a closed event shape rather than adding arbitrary metadata. The TypeScript 
 | `scope` | Include only the relevant concrete `customerId` and, when applicable, concrete `tenantId`; omit unrelated scope. |
 | `correlationId` | Optional bounded opaque request/correlation identifier; never a token or arbitrary header value. |
 | `coordinationId` | UUIDv7 shared by events belonging to one operation. An API controller reads the optional dedicated request header, validates and forwards the value to its Handler unchanged; if absent, it generates one through the UUIDv7 application port. At an inbound or outbound gRPC boundary, use gRPC metadata: forward an existing value unchanged; if absent, generate one through the port and propagate it through the Handler/call. Reuse it for all events and downstream calls in the same operation. It is correlation metadata only, never identity or authorization evidence. Local-only internal operations with no API/gRPC boundary may omit it. |
+| `previousCustomerId`, `targetCustomerId` | Present only on `session.customer.switched`; both are required, distinct customer IDs. The target is also the event's customer scope. No session identifiers, credentials, or arbitrary metadata are allowed. |
 | `sourceBc` | Optional authenticated source-BC identity for inter-BC calls, derived from the verified mTLS peer identity; never accept it from the caller's payload or header. Omit when no BC caller exists. |
 
 `coordinationId` is distinct from `correlationId` (request-level correlation), OpenTelemetry `traceId`/trace context (telemetry), and event `causationId` (event-chain causality). `origin: grpc` identifies a transport, not the calling BC. The canonical `sourceBc` representation is the approved lowercase kebab-case BC slug resolved through the trusted certificate-to-BC mapping, and only after mTLS peer verification.

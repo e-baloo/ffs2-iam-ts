@@ -34,6 +34,7 @@ interface SessionCoreRow {
     readonly idle_timeout_ms: number;
     readonly idle_expires_at_ms: number;
     readonly absolute_expires_at_ms: number;
+    readonly authentication_connection_id: string | null;
     readonly revoked_at_ms: number | null;
     readonly version: number;
 }
@@ -96,13 +97,15 @@ export class SqliteSessionRepository implements SessionRepositoryPort {
                     last_activity_at_ms,
                     idle_timeout_ms,
                     idle_expires_at_ms,
-                    absolute_expires_at_ms
+                    absolute_expires_at_ms,
+                    authentication_connection_id
                 )
                 SELECT
                     ?,
                     users.user_id,
                     ?,
                     users.security_epoch,
+                    ?,
                     ?,
                     ?,
                     ?,
@@ -127,6 +130,7 @@ export class SqliteSessionRepository implements SessionRepositoryPort {
                 session.idleTimeoutMs,
                 idleExpiresAtMs,
                 session.absoluteExpiresAtMs,
+                session.authenticationConnectionId,
                 session.customerId,
                 session.userId
             );
@@ -309,6 +313,41 @@ export class SqliteSessionRepository implements SessionRepositoryPort {
             : latest.revoked_at_ms === null
               ? { status: 'not-found' }
               : { status: 'already-revoked' };
+    }
+
+    revokePriorCustomerSessionsForUser(userId: string, throughSecurityEpoch: number, revokedAtMs: number): void {
+        if (
+            userId.length === 0 ||
+            !Number.isSafeInteger(throughSecurityEpoch) ||
+            throughSecurityEpoch < 0
+        ) {
+            throw new TypeError('Customer session switch context is invalid.');
+        }
+        validateTimestamp(revokedAtMs, 'Customer session switch timestamp');
+
+        this.connection
+            .prepare(`
+                UPDATE refresh_families
+                SET revoked_at_ms = ?, version = version + 1
+                WHERE revoked_at_ms IS NULL
+                    AND created_at_ms <= ?
+                    AND session_id IN (
+                        SELECT session_id FROM sessions
+                        WHERE user_id = ? AND user_security_epoch <= ?
+                    )
+            `)
+            .run(revokedAtMs, revokedAtMs, userId, throughSecurityEpoch);
+
+        this.connection
+            .prepare(`
+                UPDATE sessions
+                SET revoked_at_ms = ?, version = version + 1
+                WHERE user_id = ?
+                    AND user_security_epoch <= ?
+                    AND revoked_at_ms IS NULL
+                    AND created_at_ms <= ?
+            `)
+            .run(revokedAtMs, userId, throughSecurityEpoch, revokedAtMs);
     }
 
     createCustomerRefreshFamily(
@@ -599,6 +638,7 @@ const mapSessionRow = (row: SessionRow): CustomerSessionRecord => ({
     userId: row.user_id,
     customerId: row.customer_id,
     userSecurityEpoch: row.user_security_epoch,
+    authenticationConnectionId: row.authentication_connection_id,
     createdAtMs: row.created_at_ms,
     lastActivityAtMs: row.last_activity_at_ms,
     idleTimeoutMs: row.idle_timeout_ms,
@@ -676,6 +716,15 @@ const validateSessionCreation = (session: CustomerSessionCreation): void => {
         ) {
             throw new TypeError('Session authentication evidence is invalid.');
         }
+    }
+
+    if (
+        session.authenticationConnectionId !== null &&
+        (session.authenticationConnectionId.length === 0 ||
+            session.authenticationConnectionId.length > 128 ||
+            session.authenticationConnectionId !== session.authenticationConnectionId.trim())
+    ) {
+        throw new TypeError('Session authentication connection is invalid.');
     }
 };
 

@@ -28,6 +28,7 @@ import { CreateTenantMembershipService } from './application/memberships/CreateT
 import { RevokeCustomerSessionService } from './application/sessions/RevokeCustomerSessionService';
 import { RotateCustomerSessionRefreshCredentialService } from './application/sessions/RotateCustomerSessionRefreshCredentialService';
 import { AuthenticateCustomerAccessTokenService } from './application/authentication/AuthenticateCustomerAccessTokenService';
+import { SwitchCustomerSessionService } from './application/sessions/SwitchCustomerSessionService';
 import { SystemClockAdapter } from './adapters/outbound/clock/SystemClockAdapter';
 import { DefaultConfigAdapter } from './adapters/outbound/config/DefaultConfigAdapter';
 import { readCustomerAccessTokenVerificationConfiguration } from './adapters/outbound/config/CustomerAccessTokenVerificationConfiguration';
@@ -384,6 +385,52 @@ const readSqliteDatabasePath = (): string => {
                 clock: ClockPort
             ): AuthenticateCustomerAccessTokenService | null =>
                 verifier === null ? null : new AuthenticateCustomerAccessTokenService(verifier, unitOfWork, clock),
+        },
+        {
+            provide: IAM_DI_TOKENS.CUSTOMER_SESSION_SWITCHER,
+            inject: [
+                IAM_DI_TOKENS.SQLITE_RUNTIME,
+                IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_AUTHENTICATOR,
+                IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_SIGNER,
+                COMMON_DI_TOKENS.REFRESH_CREDENTIALS,
+                IAM_DI_TOKENS.CUSTOMER_CONFIG,
+                COMMON_DI_TOKENS.DURATION_PARSER,
+                COMMON_DI_TOKENS.CLOCK,
+                COMMON_DI_TOKENS.UUID_V7,
+                IAM_DI_TOKENS.CUSTOMER_SESSION_AUDIT_EVENTS,
+            ],
+            useFactory: (
+                unitOfWork: IamUnitOfWorkPort,
+                authenticator: AuthenticateCustomerAccessTokenService | null,
+                accessTokens: CustomerAccessTokenPort | null,
+                refreshCredentials: RefreshCredentialPort,
+                customerConfig: CustomerConfigPort,
+                durationParser: DurationParserPort,
+                clock: ClockPort,
+                uuidV7: UuidV7Port,
+                auditEvents: CustomerSessionAuditEventFactoryPort
+            ): SwitchCustomerSessionService | null => {
+                const humanLoginConfiguration = readKeycloakHumanLoginConfiguration();
+
+                if (authenticator === null || accessTokens === null || humanLoginConfiguration === undefined) {
+                    return null;
+                }
+
+                return new SwitchCustomerSessionService(
+                    unitOfWork,
+                    authenticator,
+                    accessTokens,
+                    refreshCredentials,
+                    customerConfig,
+                    durationParser,
+                    clock,
+                    uuidV7,
+                    auditEvents,
+                    humanLoginConfiguration.connectionId,
+                    humanLoginConfiguration.issuer,
+                    humanLoginConfiguration.clockUncertaintyMs
+                );
+            },
         },
         KEYCLOAK_HUMAN_LOGIN_FLOW_PROVIDER,
         {

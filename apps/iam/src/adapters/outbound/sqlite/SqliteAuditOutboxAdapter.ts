@@ -14,6 +14,7 @@ import type Database from 'better-sqlite3';
 import type { AuditEvent, AuditOutboxPort } from '../../../application/ports/AuditOutboxPort';
 import { isApprovedAuditEvent, isAuditOrigin } from '../../../application/ports/AuditEventCatalog';
 import { UuidV7Schema } from '../../../types/UuidV7';
+import { parseCustomerId } from '../../../domain/identifiers';
 
 /** Writes a minimal fixed-shape event pair; the caller must supply the active local transaction. */
 export class SqliteAuditOutboxAdapter implements AuditOutboxPort {
@@ -29,11 +30,11 @@ export class SqliteAuditOutboxAdapter implements AuditOutboxPort {
             INSERT INTO audit_events (
                 event_id, schema_version, occurred_at_ms, action, reason_code, origin,
                 actor_kind, actor_id, subject_type, subject_id, customer_id, tenant_id, platform_scope, correlation_id,
-                coordination_id
+                coordination_id, previous_customer_id, target_customer_id
             ) VALUES (
                 @eventId, @schemaVersion, @occurredAtMs, @action, @reasonCode, @origin,
                 @actorKind, @actorId, @subjectType, @subjectId, @customerId, @tenantId, @platformScope, @correlationId,
-                @coordinationId
+                @coordinationId, @previousCustomerId, @targetCustomerId
             )
         `);
         const insertOutbox = this.connection.prepare(`
@@ -58,6 +59,8 @@ export class SqliteAuditOutboxAdapter implements AuditOutboxPort {
             platformScope: snapshot.scope !== undefined && 'kind' in snapshot.scope ? 1 : 0,
             correlationId: snapshot.correlationId ?? null,
             coordinationId: snapshot.coordinationId ?? null,
+            previousCustomerId: snapshot.previousCustomerId ?? null,
+            targetCustomerId: snapshot.targetCustomerId ?? null,
         });
         insertOutbox.run(
             snapshot.eventId,
@@ -82,7 +85,8 @@ const validateAuditEvent = (event: AuditEvent): void => {
         (event.subject !== undefined && (event.subject.type.length === 0 || event.subject.id.length === 0)) ||
         !isValidAuditScope(event.scope) ||
         (event.correlationId !== undefined && event.correlationId.length === 0) ||
-        (event.coordinationId !== undefined && !UuidV7Schema.safeParse(event.coordinationId).success)
+        (event.coordinationId !== undefined && !UuidV7Schema.safeParse(event.coordinationId).success) ||
+        !hasValidCustomerSwitchFields(event)
     ) {
         throw new TypeError('Audit event is invalid.');
     }
@@ -113,8 +117,45 @@ const snapshotAuditEvent = (event: AuditEvent): AuditEvent =>
                   }),
                 }),
         ...(event.correlationId === undefined ? {} : { correlationId: event.correlationId }),
+        ...(event.previousCustomerId === undefined ? {} : { previousCustomerId: event.previousCustomerId }),
+        ...(event.targetCustomerId === undefined ? {} : { targetCustomerId: event.targetCustomerId }),
         ...(event.coordinationId === undefined ? {} : { coordinationId: event.coordinationId }),
     });
+
+const hasValidCustomerSwitchFields = (event: AuditEvent): boolean => {
+    const isSwitch = event.action === 'session.customer.switched';
+    const hasPrevious = event.previousCustomerId !== undefined;
+    const hasTarget = event.targetCustomerId !== undefined;
+
+    if (isSwitch) {
+        const validCustomerIds = (() => {
+            try {
+                parseCustomerId(event.previousCustomerId!);
+                parseCustomerId(event.targetCustomerId!);
+                return true;
+            } catch {
+                return false;
+            }
+        })();
+
+        return (
+            hasPrevious &&
+            hasTarget &&
+            validCustomerIds &&
+            event.previousCustomerId!.length > 0 &&
+            event.targetCustomerId!.length > 0 &&
+            event.previousCustomerId !== event.targetCustomerId &&
+            event.actor?.kind === 'user' &&
+            event.subject?.type === 'customer-session' &&
+            event.subject.id === event.actor.id &&
+            event.scope !== undefined &&
+            !('kind' in event.scope) &&
+            event.scope.customerId === event.targetCustomerId
+        );
+    }
+
+    return !hasPrevious && !hasTarget;
+};
 
 const isValidAuditScope = (scope: AuditEvent['scope']): boolean => {
     if (scope === undefined) {

@@ -76,6 +76,41 @@ export class CatalogCustomerSessionAuditEventFactoryAdapter implements CustomerS
         });
     }
 
+    customerSessionSwitched(input: Parameters<CustomerSessionAuditEventFactoryPort['customerSessionSwitched']>[0]) {
+        return createCatalogAuditEvent(this.uuidV7, {
+            occurredAtMs: input.occurredAtMs,
+            action: 'session.customer.switched',
+            reasonCode: 'completed',
+            origin: input.context.origin,
+            actor: { kind: 'user', id: input.userId },
+            subject: { type: 'customer-session', id: input.userId },
+            scope: { customerId: input.targetCustomerId },
+            previousCustomerId: input.previousCustomerId,
+            targetCustomerId: input.targetCustomerId,
+            ...(input.context.correlationId === undefined ? {} : { correlationId: input.context.correlationId }),
+            ...(input.context.coordinationId === undefined ? {} : { coordinationId: input.context.coordinationId }),
+        });
+    }
+
+    customerSessionSwitchDenied(
+        input: Parameters<CustomerSessionAuditEventFactoryPort['customerSessionSwitchDenied']>[0]
+    ) {
+        return createCatalogAuditEvent(this.uuidV7, {
+            occurredAtMs: input.occurredAtMs,
+            action: 'session.customer.switch_denied',
+            reasonCode: input.reasonCode,
+            origin: input.context.origin,
+            ...(input.userId === undefined
+                ? { actor: { kind: 'system' as const, id: 'iam' } }
+                : {
+                      actor: { kind: 'user' as const, id: input.userId },
+                      subject: { type: 'customer-session' as const, id: input.userId },
+                  }),
+            ...(input.context.correlationId === undefined ? {} : { correlationId: input.context.correlationId }),
+            ...(input.context.coordinationId === undefined ? {} : { coordinationId: input.context.coordinationId }),
+        });
+    }
+
     refreshCredentialReplayDetected(
         input: Parameters<CustomerSessionAuditEventFactoryPort['refreshCredentialReplayDetected']>[0]
     ) {

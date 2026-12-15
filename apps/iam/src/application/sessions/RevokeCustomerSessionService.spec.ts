@@ -170,6 +170,7 @@ const seedSession = (runtime: SqliteApplicationRuntime, sessionId: string): void
                 createdAtMs: 1_000,
                 idleTimeoutMs: 2_000,
                 absoluteExpiresAtMs: 10_000,
+                authenticationConnectionId: null,
                 authenticationEvidence: null,
             });
             const family = transaction.sessions.createCustomerRefreshFamily({
