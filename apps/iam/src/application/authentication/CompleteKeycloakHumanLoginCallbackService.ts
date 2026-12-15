@@ -11,6 +11,7 @@
  */
 
 import type { AuthenticationEvidencePort, VerifiedAuthenticationEvidence } from './AuthenticationEvidencePort';
+import { isAuthenticationProofFreshAt } from './AuthenticationProof';
 import type { ClockPort } from '../ports/ClockPort';
 import type { OidcAuthorizationCodeExchangePort } from '../ports/OidcAuthorizationCodeExchangePort';
 import type { OidcLoginTransactionPort } from '../ports/OidcLoginTransactionPort';
@@ -34,6 +35,7 @@ export interface CompleteKeycloakHumanLoginCallbackConfiguration {
     readonly issuer: string;
     readonly clientId: string;
     readonly redirectUri: string;
+    readonly clockUncertaintyMs: number;
 }
 
 export interface CompletedKeycloakHumanLogin {
@@ -121,6 +123,25 @@ export class CompleteKeycloakHumanLoginCallbackService {
         }
 
         if (evidence.issuer !== transaction.issuer) {
+            throw new KeycloakHumanLoginCallbackError();
+        }
+
+        let evidenceCheckedAtMs: number;
+
+        try {
+            evidenceCheckedAtMs = this.clock.now() * 1_000;
+        } catch {
+            throw new KeycloakHumanLoginCallbackError();
+        }
+
+        if (
+            !Number.isSafeInteger(evidenceCheckedAtMs) ||
+            evidenceCheckedAtMs < 0 ||
+            !isAuthenticationProofFreshAt(evidence.proof, evidenceCheckedAtMs, {
+                clockUncertaintyMs: this.configuration.clockUncertaintyMs,
+                timestampPrecisionMs: evidence.timestampPrecisionMs,
+            })
+        ) {
             throw new KeycloakHumanLoginCallbackError();
         }
 

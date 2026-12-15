@@ -32,6 +32,7 @@ const configuration = Object.freeze({
     authorizationEndpoint: 'http://localhost:19401/oidc/auth',
     redirectUri: 'https://localhost:8443/auth/oidc/callback',
     allowInsecureLocalhost: true,
+    clockUncertaintyMs: 1_000,
 });
 const verifiedEvidence = Object.freeze({
     issuer: configuration.issuer,
@@ -98,6 +99,39 @@ describe('CompleteKeycloakHumanLoginCallbackService', () => {
             fixture.service.execute(createCallbackCommand(state, fixture.started.browserBindingToken))
         ).rejects.toBeInstanceOf(KeycloakHumanLoginCallbackError);
         expect(fixture.codeExchange.exchange).not.toHaveBeenCalled();
+    });
+
+    it('rechecks proof freshness after token exchange and before resolving the existing User', async () => {
+        const fixture = createFixture({
+            userId: 'user-existing-1',
+            status: 'active',
+            exchangeDelaySeconds: 299,
+        });
+        const state = fixture.authorizationUrl.searchParams.get('state') as string;
+
+        await expect(
+            fixture.service.execute(createCallbackCommand(state, fixture.started.browserBindingToken))
+        ).rejects.toBeInstanceOf(KeycloakHumanLoginCallbackError);
+        expect(fixture.codeExchange.exchange).toHaveBeenCalledOnce();
+        expect(fixture.authenticationEvidence.verifyAndMapIdToken).toHaveBeenCalledOnce();
+        expect(fixture.findUserIdByExternalIdentity).not.toHaveBeenCalled();
+    });
+
+    it('accepts proof at the last whole-second age within configured clock and auth_time uncertainty', async () => {
+        const fixture = createFixture({
+            userId: 'user-existing-1',
+            status: 'active',
+            exchangeDelaySeconds: 298,
+        });
+        const state = fixture.authorizationUrl.searchParams.get('state') as string;
+
+        await expect(
+            fixture.service.execute(createCallbackCommand(state, fixture.started.browserBindingToken))
+        ).resolves.toMatchObject({ userId: 'user-existing-1' });
+        expect(fixture.findUserIdByExternalIdentity).toHaveBeenCalledExactlyOnceWith(
+            verifiedEvidence.issuer,
+            verifiedEvidence.subject
+        );
     });
 
     it.each([
@@ -187,6 +221,7 @@ const createFixture = (options: {
     readonly userId: string | undefined;
     readonly status: 'active' | 'suspended' | 'deleted' | undefined;
     readonly exchangeFailure?: Error;
+    readonly exchangeDelaySeconds?: number;
     readonly evidenceFailure?: Error;
     readonly evidenceIssuer?: string;
 }) => {
@@ -201,6 +236,8 @@ const createFixture = (options: {
             if (options.exchangeFailure !== undefined) {
                 throw options.exchangeFailure;
             }
+
+            time.nowSeconds += options.exchangeDelaySeconds ?? 0;
 
             return { idToken: 'synthetic-id-token' };
         }),
@@ -229,6 +266,7 @@ const createFixture = (options: {
             issuer: configuration.issuer,
             clientId: configuration.clientId,
             redirectUri: configuration.redirectUri,
+            clockUncertaintyMs: configuration.clockUncertaintyMs,
         },
         transactions,
         codeExchange,

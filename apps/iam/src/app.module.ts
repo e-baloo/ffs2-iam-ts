@@ -223,6 +223,7 @@ const KEYCLOAK_HUMAN_LOGIN_FLOW_PROVIDER = {
                 issuer: configuration.issuer,
                 clientId: configuration.clientId,
                 redirectUri: configuration.redirectUri,
+                clockUncertaintyMs: configuration.clockUncertaintyMs,
             },
             transactions,
             codeExchange,
