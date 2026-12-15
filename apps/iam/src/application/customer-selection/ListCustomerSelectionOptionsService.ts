@@ -17,6 +17,7 @@ import type { NumberedPage, NumberedPageRequest } from '../ports/OrganizationDir
 import type { SelectionCredentialPort } from '../ports/SelectionCredentialPort';
 import type { IamUnitOfWorkPort } from '../ports/IamTransactionPort';
 import { IamCommandDenied, executeAuditedCommand } from '../commands/executeAuditedCommand';
+import { isAuthenticationProofFreshAt } from '../authentication/AuthenticationProof';
 
 export interface ListCustomerSelectionOptionsCommand extends NumberedPageRequest {
     /** Opaque ticket cookie value; never included in an error or audit event. */
@@ -37,8 +38,13 @@ export class ListCustomerSelectionOptionsService {
         private readonly unitOfWork: IamUnitOfWorkPort,
         private readonly credentials: SelectionCredentialPort,
         private readonly clock: ClockPort,
-        private readonly auditEvents: CustomerSelectionAuditEventFactoryPort
-    ) {}
+        private readonly auditEvents: CustomerSelectionAuditEventFactoryPort,
+        private readonly clockUncertaintyMs: number
+    ) {
+        if (!Number.isSafeInteger(clockUncertaintyMs) || clockUncertaintyMs < 0) {
+            throw new RangeError('Provider clock uncertainty must be a non-negative safe integer.');
+        }
+    }
 
     execute(command: ListCustomerSelectionOptionsCommand): ListCustomerSelectionOptionsResult {
         const pageRequest = normalizePageRequest(command);
@@ -65,6 +71,22 @@ export class ListCustomerSelectionOptionsService {
             });
 
             if (context === undefined) {
+                throw new IamCommandDenied(
+                    'selection-context-unavailable',
+                    this.auditEvents.listDenied({
+                        occurredAtMs: nowMs,
+                        context: command.auditContext,
+                        reasonCode: 'selection-context-unavailable',
+                    })
+                );
+            }
+
+            if (
+                !isAuthenticationProofFreshAt(context.authenticationEvidence.proof, nowMs, {
+                    clockUncertaintyMs: this.clockUncertaintyMs,
+                    timestampPrecisionMs: context.authenticationEvidence.timestampPrecisionMs,
+                })
+            ) {
                 throw new IamCommandDenied(
                     'selection-context-unavailable',
                     this.auditEvents.listDenied({

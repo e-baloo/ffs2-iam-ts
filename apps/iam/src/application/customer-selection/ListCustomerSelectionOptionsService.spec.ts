@@ -28,6 +28,7 @@ import { ListCustomerSelectionOptionsService } from './ListCustomerSelectionOpti
 
 const ISSUER = 'https://idp.example.test/realms/customer';
 const CONNECTION_ID = 'keycloak-alpha';
+const CLOCK_UNCERTAINTY_MS = 1_000;
 
 describe('ListCustomerSelectionOptionsService', () => {
     it('derives eligibility from the browser-bound context and keeps successful reads unaudited', () => {
@@ -128,6 +129,22 @@ describe('ListCustomerSelectionOptionsService', () => {
         });
     });
 
+    it.each([
+        { nowSeconds: 308, expectedStatus: 'listed' as const },
+        { nowSeconds: 309, expectedStatus: 'unavailable' as const },
+    ])(
+        'requires a fresh proof at the conservative $nowSeconds-second boundary while the context remains live',
+        ({ nowSeconds, expectedStatus }) => {
+            withSelectionFixture(fixture => {
+                fixture.setNowSeconds(nowSeconds);
+
+                expect(fixture.service.execute(fixture.command()).status).toBe(expectedStatus);
+                expect(readAuditEvents(fixture.connection)).toHaveLength(expectedStatus === 'listed' ? 0 : 1);
+                expect(readOutboxPayloads(fixture.connection)).toHaveLength(expectedStatus === 'listed' ? 0 : 1);
+            });
+        }
+    );
+
     it('validates bounded numbered paging before querying the context', () => {
         withSelectionFixture(fixture => {
             expect(() => fixture.service.execute({ ...fixture.command(), page_size: 9 })).toThrow(
@@ -220,7 +237,8 @@ const withSelectionFixture = (run: (fixture: SelectionFixture) => void): void =>
                 runtime,
                 credentials,
                 { now: () => parseUnixTimestampSeconds(nowSeconds) },
-                new CatalogCustomerSelectionAuditEventFactoryAdapter(new NodeUuidV7Adapter())
+                new CatalogCustomerSelectionAuditEventFactoryAdapter(new NodeUuidV7Adapter()),
+                CLOCK_UNCERTAINTY_MS
             );
 
             run({
