@@ -98,7 +98,8 @@ KEYCLOAK_POC_ISSUER=http://localhost:18081/realms/iam-passkey-test \
 
 ## À faire — client machine
 
-- [ ] Valider et figer le contrat proposé `client_credentials` : audience ressource par BC, scopes comme plafond intersecté avec le RBAC IAM, identité client vérifiée, principal lié à un seul customer et moindre privilège. Proposition documentée dans `docs/03-authentication-security.md`; la sémantique n'est pas encore approuvée et le claim Keycloak exact / mapping scope restent à qualifier.
+- [x] Figer la sémantique `client_credentials` : audience ressource exacte par BC et scopes mappés aux PermissionId IAM comme plafond, sans remplacer le RBAC. Confirmé le 2026-12-15, voir ADR-049.
+- [ ] Qualifier le profil Keycloak : claim client signé, mappers d'audience/scope, issuer/JWKS/algorithme, durée/skew et stratégie de rotation. Ces détails ne sont pas déduits du client humain ni du POC existant.
 - [ ] Implémenter l’enregistrement et la validation des clients machine sans les confondre avec les identités humaines `(issuer, sub)`.
 - [ ] Qualifier l’émission/vérification de tokens machine, les restrictions d’audience/scope et la rotation avec chevauchement puis retrait des credentials.
 
