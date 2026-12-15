@@ -3,7 +3,7 @@
 Date: 2026-12-04.
 Scope: the P0.7/P0.10/P1.7 foundation requirements; no authenticated session lifecycle or audit cleanup implementation is claimed.
 
-The five exact key names, ordered integer duration grammar with combinable weeks, UTC calendar-before-time evaluation, same-reference comparisons, and overflow rejection are approved. Defaults, caps, global audit scope, and authentication requirements remain unchanged. The TypeScript representations below are implementation guidance, not a completed Config BC transport contract.
+The five exact key names, ordered integer duration grammar with combinable weeks, UTC calendar-before-time evaluation for calendar settings, same-reference comparisons, and overflow rejection are approved. **Decision update (2026-12-14):** customer and global-operator session durations are configurable elapsed-time values only, with an overall `PT720H` ceiling; the existing stricter per-setting caps remain in force. Session settings reject calendar years/months. Global audit retention continues to use calendar units and UTC calendar arithmetic. The TypeScript representations below are implementation guidance, not a completed Config BC transport contract.
 
 ## Configuration boundary
 
@@ -36,6 +36,8 @@ Use closed local schema/type definitions for the two known namespaces and five k
 | `bc-iam` | `SESSION_ABSOLUTE_TIMEOUT` | `PT1H` | `PT1S` | `P7D` | Concrete customer |
 | `bc-audit` | `AUDIT_RETENTION` | `P30D` | `P1D` | `P1Y` | Common `"*"` only |
 
+All four session settings also have an overall maximum of `PT720H` (720 elapsed hours); this does not relax their stricter per-key maxima in the table. The global operator profile uses the same rule and caps.
+
 `ACCESS_TOKEN_LIFETIME` and `RETENTION` were historical illustrations, not aliases. There is no mandatory `DEF_` prefix. One-second session minima follow from the approved positive whole-second precision.
 
 `DefaultConfigAdapter` returns the supplied string unchanged, including an empty or malformed string. It has no network, common-value store, customer-state lookup, or override. The application validates configured durations separately. Resolve four independent `bc-iam` values for a customer before entering a transaction. Audit retention has no customer argument and uses exactly one common `bc-audit` lookup for every audit scope.
@@ -46,7 +48,7 @@ Global operator profiles use the same four defaults/caps from explicit global st
 
 ## Integer duration grammar
 
-Supported profile:
+The duration parser supports this general profile, used by global audit retention:
 
 ```text
 P[nY][nM][nW][nD][T[nH][nM][nS]]
@@ -60,11 +62,13 @@ P[nY][nM][nW][nD][T[nH][nM][nS]]
 - `P1M` is a calendar month; `PT1M` is sixty seconds.
 - Unknown, repeated, reordered, trailing, or numerically overflowing components fail explicitly.
 
+The four `bc-iam` session keys use a narrower elapsed-time profile: weeks, days, hours, minutes and seconds are accepted; calendar years and date-part months are rejected. Validate the elapsed duration against both its per-key maximum and the overall `PT720H` ceiling. The stricter bound wins. This restriction also applies to the global operator profile. The selection ticket remains a separate fixed global setting, not a customer-configured session duration.
+
 ISO syntax extraction uses `iso8601-duration` behind the application `DurationParserPort`; its outbound adapter requires a full-string match, maps only the seven approved components, and enforces the integer, non-zero, and per-component limits above. The library does not own security policy or calendar evaluation. Validate input length at untrusted boundaries as a separate contract; duration strings do not inherit business-ID normalization or its 128-byte limit. Shared fixtures encode out-of-range Unix-reference examples as decimal strings so JSON parsing cannot silently round them.
 
 ## UTC reference and evaluation
 
-Represent an instant as a branded whole Unix-second value after checking it is a safe integer and falls within the supported JavaScript `Date` range. Keep `Date` and millisecond conversion inside the UTC duration evaluator; do not expose mutable `Date` instances as domain values. Reject invalid dates and sub-second references. No local timezone, daylight-saving interpretation, implicit system-clock read, or leap-second encoding is used.
+Represent an instant as a branded whole Unix-second value after checking it is a safe integer and falls within the supported JavaScript `Date` range. Keep `Date` and millisecond conversion inside the UTC duration evaluator; do not expose mutable `Date` instances as domain values. Reject invalid dates and sub-second references. No local timezone, daylight-saving interpretation, implicit system-clock read, or leap-second encoding is used. Session durations contain no calendar components, so their bounds are elapsed-time comparisons; UTC calendar evaluation remains necessary for audit retention.
 
 Evaluate from the supplied UTC reference in this order:
 
@@ -88,6 +92,6 @@ Audit-retention calculations only derive forward age deadlines from event occurr
 
 ## Verification requirements
 
-Tests must cover shared syntax fixtures, invalid and repeated components, integer overflow, UTC month-end/leap-year clamping, calendar-stage order, same-reference bounds, invalid/out-of-range dates, conversion precision, arithmetic overflow, safe error messages, independent configuration lookups, wildcard isolation, defaults-only adapter behavior, and credential/session deadline clipping.
+Tests must cover shared syntax fixtures, invalid and repeated components, integer overflow, session rejection of calendar years/months, elapsed-time `PT720H` ceiling and stricter per-key caps, audit UTC month-end/leap-year clamping, calendar-stage order, same-reference audit bounds, invalid/out-of-range dates, conversion precision, arithmetic overflow, safe error messages, independent configuration lookups, wildcard isolation, defaults-only adapter behavior, and credential/session deadline clipping.
 
-The TypeScript foundation now implements the local configuration port/default adapter, a library-backed `DurationParserPort`, strict subset validation, the UTC deadline evaluator, bounded duration policies, a pure initial `SessionDeadlinePlan`, and the core calendar-aware audit-retention cleanup service, with tests. No authentication, session lifecycle, scheduled cleanup, production timing, persistence, or durability guarantee follows from the duration calculations; see [implementation status](12-implementation-status.md).
+The TypeScript foundation implements the local configuration port/default adapter, a library-backed `DurationParserPort`, strict subset validation, the UTC deadline evaluator, bounded duration policies, a pure initial `SessionDeadlinePlan`, and the core calendar-aware audit-retention cleanup service, with tests. The 2026-12-14 session elapsed-time/`PT720H` amendment is a specification update; implementation and test alignment remains outstanding. No authentication, session lifecycle, scheduled cleanup, production timing, persistence, or durability guarantee follows from the duration calculations; see [implementation status](12-implementation-status.md).

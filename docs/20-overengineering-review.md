@@ -17,7 +17,7 @@ Three different situations must remain separate:
 
 1. **Necessary complexity:** isolation, current session/epoch checks, verified OIDC evidence, single-use credentials, transactional audit/outbox, and rollback safety.
 2. **Avoidable implementation complexity:** repeated mechanics, small internal frameworks, speculative components, and duplicated implementation-status documentation.
-3. **Product/contract complexity:** calendar durations, mandatory BC caches, two transports, and advanced permission rules. These are documented requirements; reducing them needs an explicit decision, not a unilateral refactor.
+3. **Product/contract complexity at the reviewed baseline:** calendar session durations, mandatory BC caches, two transports, and advanced permission rules. The follow-up scope decisions in §7 supersede specific V1 details; they are not permission for unilateral refactoring.
 
 ## 2. Scope, evidence, and limits
 
@@ -102,7 +102,7 @@ Evidence:
 
 - `apps/iam/src/adapters/outbound/cache/BoundedVersionedCache.ts` implements a standalone bounded/versioned cache; construction is currently found in its spec, not the application composition.
 - `docs/12-implementation-status.md:26` explicitly says integration, TTL and key contracts are unqualified.
-- R51 requires a BC cache while still calling IAM on every protected request. Such a cache can save permission computation, but cannot eliminate the roundtrip, current-state checks, or required activity writes.
+- At the reviewed baseline, R51 required a BC cache while still calling IAM on every protected request. The follow-up decision makes BC caches optional per use case; the required IAM rights check remains for a locally valid JWT, so a cache cannot bypass it.
 
 **Recommendation without changing requirements:** freeze the primitive and defer integration until the uncached complete path is measurable. Keep tests; do not introduce Redis/Valkey, distributed invalidation, or a cache-receipt protocol now.
 
@@ -134,11 +134,11 @@ Examples:
 | --- | --- | --- |
 | R27 / ADR-038: calendar years/months and combinable integer ISO durations | Grammar, clamping, overflow, reference-dependent comparisons and expiry tests | Do session settings genuinely need calendar units, or could they use fixed seconds while audit retention retains calendar semantics? |
 | R02 / R48: HTTP plus mTLS gRPC | Two contract/tooling paths, certificate identity, allowlists and integration qualification | Does the first business consumer require gRPC now? If yes, retain it; if no, would one transport suffice for an initial milestone? |
-| R51: mandatory BC caches | Version/receipt/invalidation semantics without removing the IAM call | Can caching become evidence-driven after measuring the full path? |
+| R51 at the reviewed baseline: mandatory BC caches | Version/receipt/invalidation semantics without removing the IAM call | Can caching become evidence-driven after measuring the full path? |
 | R54: wildcard selectors, prefix matching, explicit Deny, OR-group Deny precedence | Nontrivial policy semantics and administration/import compatibility | Which concrete V1 business cases require all of these capabilities? |
 | R19: eventual multiple storage/cache engines | Future transaction, migration and compatibility commitments | Which backend has an identified adopter and delivery horizon? |
 
-These are **approved requirements, not accidental implementation inventions**. The duration implementation, for example, is not fairly described as excessive solely because it implements the approved calendar rules.
+These were **approved requirements at the reviewed baseline, not accidental implementation inventions**. The follow-up decisions in §7 supersede specific V1 scope details; calendar arithmetic remains required for global audit retention.
 
 **Recommendation:** challenge the minimum useful V1 scope with concrete consumers and scenarios. Record any reduction as a superseding decision and align acceptance tests; do not silently replace semantics or delete working code merely because a future feature is deferred.
 
@@ -146,7 +146,7 @@ These are **approved requirements, not accidental implementation inventions**. T
 
 **Priority: medium for architecture review. Confidence: high on behavior, conditional on benefit.**
 
-`apps/iam/src/application/authentication/AuthenticateCustomerAccessTokenService.ts:55–125` verifies a signed JWT and then reads current session, User epoch, customer and membership state. This is **not a stateless JWT architecture**. Together with R51, other BCs still depend on IAM for every protected request.
+`apps/iam/src/application/authentication/AuthenticateCustomerAccessTokenService.ts:55–125` verifies a signed JWT and then reads current session, User epoch, customer and membership state. This is **not a stateless JWT architecture**. Other BCs locally reject invalid JWTs and still depend on IAM over gRPC for every valid protected request's rights check; the follow-up decision makes their local authorization caches optional.
 
 **Possible simpler alternative:** an opaque application credential referencing a persisted IAM session could remove application-JWT claims/signing/key-publication work for consumers that never independently verify it.
 
@@ -200,7 +200,7 @@ This was **a contract/race question discovered during the review, not a confirme
 
 `ConfirmCustomerSelectionService.ts:133–160` chooses the sole eligible customer during preflight. Configuration and signing then await (`:189–213`). The final transaction rechecks the selected customer's eligibility (`:251–262`), but not that it is still the only eligible customer.
 
-If customer B becomes eligible while A is being prepared, A appears able to be auto-confirmed without presenting the now-multiple choices. A is still authorized; the question is when the “exactly one customer” decision must be authoritative. The documentation leaves some count-change UX details open (`docs/09-decisions-open-questions.md:106`).
+If customer B becomes eligible while A is being prepared, A can still be confirmed without presenting the now-multiple choices. The follow-up decision in §7 fixes this behavior: do not interrupt the current flow for B, but revalidate A's eligibility and security state. The reviewed implementation still needs to be aligned and tested.
 
 **Decision recorded after this assessment:** if a second customer becomes eligible during the flow, do not interrupt the current flow to present it; it can be offered the next time. Add a deterministic test for this behavior when integrating the journey.
 
@@ -235,24 +235,24 @@ The local transactional outbox is justified even while NATS integration is defer
 | 2 | Reconcile duplicated implementation-status statements | Documentation work; no functional change | One status authority, historical provider records clearly separated, no contradictory current-state claims. |
 | 3 | Consolidate session creation, distinguish read/mutation boundaries, and compose the journey with real local adapters and disposable state | Normal implementation/security review; encode the agreed auto-confirmation behavior | Integration tests plus recorded browser/provider qualification, with cookies, CSRF, replay, rollback, count changes, revocation and key configuration covered. |
 | 4 | Measure the complete path without introducing extra caching | Qualification planning | Recorded hardware, request mix, latency distribution, SQLite transaction behavior, audit and activity costs. |
-| 5 | Align normative requirements/ADRs with the scope decisions recorded in §7 | Decisions approved; documentation updates remain | Updated requirement/ADR and acceptance criteria; no hidden semantic weakening. |
+| 5 | Implement and qualify the approved scope/contract updates recorded in §7 | Decisions approved; normal implementation/security review | Code and acceptance tests match the updated requirements/ADRs; no hidden semantic weakening. |
 | 6 | Refactor proven duplication in small steps | Normal code review | Existing negative/transaction tests preserved; same externally observable behavior. |
 
 Avoid a large “simplification rewrite”. No reliable percentage of removable code, effort saving, or delivery-date gain can be inferred from this review.
 
 ## 7. Decisions recorded after the assessment
 
-The following decisions were confirmed on 2026-12-14. They record scope and contract choices; application code was not changed by this review. Normative requirements and ADRs still need to be aligned with these decisions before implementation claims rely on them.
+The following decisions were confirmed on 2026-12-14 and recorded in the normative requirements/ADR documents. Application code was not changed by this review; implementation alignment and qualification remain outstanding where noted in the implementation status and roadmap.
 
 | Area | Decision |
 | --- | --- |
 | Browser journey and transports | The ordinary browser journey uses HTTP. gRPC is a separate BC-to-IAM capability for checking roles/rights; it is not part of the browser login flow. |
 | IAM JWT validation | Every BC API verifies the JWT locally and rejects an invalid JWT without calling IAM. For a valid JWT, the BC calls IAM over gRPC for the role/right check. Keep the signed JWT; IAM remains authoritative for authorization. |
 | Customer auto-confirmation | If a second customer becomes eligible during an in-progress flow, do not present it during that flow; it can be offered the next time. |
-| R27 — session durations | Durations remain configurable and are capped at 720 elapsed hours (30 × 24 hours), not a calendar month. |
+| R27 — session durations | Configurable elapsed-time units only; no calendar years/months. Overall ceiling `PT720H`, with the existing stricter per-setting maxima retained. Audit retention keeps its calendar rules. |
 | R51 — BC caches | Caches are optional and decided per BC/use case, not a universal V1 obligation. A cache must not be assumed to replace the agreed IAM rights-check flow. |
 | R54 — selectors and deny rules | V1 starts with exact selectors. Keep explicit Deny and deny-overrides precedence; defer wildcard and prefix selectors unless a concrete use case requires them. |
-| R19 — storage engines | SQLite is the only V1 engine. PostgreSQL and SurrealDB are both future targets, not V1 support commitments. |
+| R19 — storage/cache engines | SQLite is the only V1 database. PostgreSQL and SurrealDB remain future storage targets; Redis and Valkey remain future cache-engine targets. Cache use by an individual BC is optional. |
 
 ## 8. Personal decision checklist
 

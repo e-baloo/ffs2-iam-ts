@@ -178,14 +178,14 @@ The root `mise.toml` provides Node.js `26` and pnpm `12` pins. The workspace loc
 | HTTP / OpenAPI | NestJS HTTP adapter; public OpenAPI and Swagger UI generated from the same Zod-backed contract |
 | gRPC | NestJS microservices with versioned Protobuf and a generated TypeScript client/server integration; qualify per-BC mTLS, certificates, deadlines, cancellation, and method allowlists in an early spike |
 | SQLite / PostgreSQL | Explicit SQL and mappings, versioned engine-specific migrations, no ORM or automatic schema synchronization |
-| In-process cache | Bounded memory cache with explicit TTL, capacity, and version fencing; the current standalone primitive uses native `Map`, while production integration and any external-library choice follow qualification |
+| IAM in-process cache | Bounded memory cache with explicit TTL, capacity, and version fencing; the current standalone primitive uses native `Map`, while production integration and any external-library choice follow qualification. Separate from the optional per-BC authorization cache under R51. |
 | NATS JetStream | Deferred: add a maintained Node.js client, durable acknowledgements, and bounded relay workers after the audit-event schema and subject ACL contract are frozen. The current local fake only logs and never marks events durably published. |
 | OIDC/OAuth | Maintained OIDC/JOSE libraries; Keycloak is selected for human OIDC and machine `client_credentials`. The Keycloak verifier uses `jose`, a pinned RS256 allowlist, trusted issuer/client/JWKS configuration, nonce and claims. A bootstrap callback is wired separately; the ordinary non-HTTP callback/context/confirmation flow is composed, while HTTP/DI integration, the machine flow and provider qualification remain outstanding. |
 | Application JWT | Maintained JOSE library with an explicit algorithm allowlist, strict validation, and key rotation |
-| Future storage | PostgreSQL, Redis/Valkey, and SurrealDB only after the same invariant/transaction conformance proof; no placeholder adapters advertised as supported |
+| Future storage/cache | SQLite is the only V1 database. PostgreSQL and SurrealDB are future storage targets; Redis/Valkey remain future cache-engine targets under R19. BC cache use is optional in V1. Require the applicable conformance proof; do not advertise placeholder adapters as supported. |
 | Test helpers | Nest testing utilities, deterministic clock/randomness, HTTP/provider fakes, and container-backed dependencies where required |
 
-Keycloak is the selected human and machine authority under [ADR-048](09-decisions-open-questions.md#accepted-architecture-decisions); see [the adoption record](19-keycloak-provider-adoption.md). An isolated passkey-test realm/client and required-WebAuthn/UV flow are provisioned, but no provider flow has been fully qualified. IAM has a bootstrap callback wired separately and a composed non-HTTP ordinary callback/context/confirmation flow with RS256 token signing plus an internal token verifier/session cross-check; no public login/guard, runtime key publication or machine-token integration is wired. Its custom AMR marker maps to UV only after positive and negative qualification of the WebAuthn execution and mapper. Preserve multiple approved connection records per customer. Entra/Google adapters and real sandbox qualification remain future work and are not V1 release gates.
+Keycloak is the selected human and machine authority under [ADR-048](09-decisions-open-questions.md#accepted-architecture-decisions); see [the adoption record](19-keycloak-provider-adoption.md). An isolated passkey-test realm/client and required-WebAuthn/UV flow are provisioned, but no provider flow has been fully qualified. IAM has a bootstrap callback wired separately and a composed non-HTTP ordinary callback/context/confirmation flow with RS256 token signing plus an internal token verifier/session cross-check; no public login/guard, runtime key publication or machine-token integration is wired. Every consuming API BC must verify the IAM JWT locally and reject invalid tokens before calling IAM; valid tokens proceed to IAM gRPC for role/right checks. Publishing and rotating trusted verification keys for BC APIs remains an integration gate. Its custom AMR marker maps to UV only after positive and negative qualification of the WebAuthn execution and mapper. Preserve multiple approved connection records per customer. Entra/Google adapters and real sandbox qualification remain future work and are not V1 release gates.
 
 No ORM is approved. Keep queries and persistence mappings in outbound adapters; migrations, not domain entities, define the database schema. See [schema creation and versioned migrations](04-storage-consistency.md#schema-creation-and-versioned-migrations).
 
@@ -199,7 +199,7 @@ Use cohesive application ports instead of one oversized repository abstraction, 
 - Session/refresh lifecycle persistence.
 - Organization projection persistence and Customer/Tenant directory/snapshot source, with an integrated fake in V1.
 - Transaction/unit-of-work boundary shared by business state, required audit, and outbox writes.
-- Session/authorization cache.
+- IAM session cache; optional per-BC authorization cache only where a concrete use case justifies it.
 - OIDC HTTP/DI authentication and guard wiring, Keycloak human-account status synchronization, and verified notifications only if Keycloak actually supports them. The bootstrap callback is wired; ordinary callback/context/confirmation, RS256 signing, and local token/session verification exist as internal slices, not as a public login/session integration. Runtime key configuration, verification-key publication and rotation remain outstanding.
 - Customer-scoped configuration lookup.
 - Application-token signing, clock, and secure randomness.
@@ -231,7 +231,7 @@ Public documentation is not a public management API. Keep authentication, RBAC, 
 
 ### Customer configuration port and defaults-only adapter
 
-The [duration parser port](13-configuration-duration-contract.md#integer-duration-grammar) isolates the ISO parsing dependency. Its outbound adapter maps the external library result into a validated domain `Duration`; the domain keeps calendar arithmetic and policy independent of that library.
+The [duration parser port](13-configuration-duration-contract.md#integer-duration-grammar) isolates the ISO parsing dependency. Its outbound adapter maps the external library result into a validated domain `Duration`; session policy accepts elapsed units only, while global audit retention retains calendar arithmetic independent of that library.
 
 The approved logical contract is specified in the [configuration/duration contract](13-configuration-duration-contract.md). A TypeScript port can represent the configuration scope as a discriminated union (`Customer` with a canonical `CustomerId`, or `Common` mapped to the literal `"*"` at the Config BC boundary). This marker never widens the domain `CustomerId` and is never a customer, membership, tenant, session, or RBAC scope.
 
@@ -246,6 +246,8 @@ V1 `DefaultConfigAdapter` always returns the supplied string unchanged for both 
 | `bc-iam` | `SESSION_IDLE_TIMEOUT` | `PT1H` | `PT24H` | Customer-bound session inactivity |
 | `bc-iam` | `SESSION_ABSOLUTE_TIMEOUT` | `PT1H` | `P7D` | Customer-bound maximum session age |
 | `bc-audit` | `AUDIT_RETENTION` | `P30D` | `P1Y`; minimum `P1D` | One global infrastructure value, common scope only |
+
+Session duration values are capped at `PT720H` overall, in addition to the stricter per-setting maxima shown above; calendar years/months are not accepted for session settings. The global operator profile follows the same rule.
 
 The four global operator durations use the same defaults/caps without customer lookup. Selection ticket lifetime is global `PT5M`, bounded by `PT1S` and `PT5M`. Resolve customer settings before database transactions. Persist absolute expiry at session creation; refresh, activity, and restart cannot extend it. Credential validity is capped by session validity and is not an authorization-cache TTL.
 

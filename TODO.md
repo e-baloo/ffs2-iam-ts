@@ -78,7 +78,7 @@ KEYCLOAK_POC_ISSUER=http://localhost:18081/realms/iam-passkey-test \
   - [x] Ajouter la vérification interne RS256 du contrat exact et recouper `sid/sub/cid/epoch/exp` avec session, User actif/epoch courant, customer et membership actifs. Elle ne modifie pas l’activité et n’autorise pas une action; aucun guard HTTP/DI, chargement des clés de vérification ou JWKS public.
   - [x] Intégrer le refresh interne à l’émission d’un nouvel access token : prélecture non mutante, signature avant consommation, revalidation atomique de l’état et des bornes d’expiration; un échec de signature ne consomme pas le refresh. Aucun transport cookie ni coordination navigateur.
   - [x] À la révocation interne d’une session, révoquer aussi sa famille refresh dans la même transaction que la session et son audit; l’endpoint logout, l’authentification de son appelant et les cookies restent absents.
-  - [x] Revalider la cardinalité des clients éligibles dans la transaction finale d’auto-confirmation; si elle passe à plusieurs pendant la préparation asynchrone, laisser le contexte pending et renvoyer les choix recalculés.
+  - [ ] Aligner l’auto-confirmation sur la décision du 2026-12-14 : si un deuxième client devient éligible pendant le parcours, ne pas interrompre le flux ni proposer ce client avant la prochaine occasion. Garder la revalidation transactionnelle de l’éligibilité du client choisi et ajouter un test déterministe de cette course.
 - [ ] Garder les routes métier et d’autorisation fermées tant que l’authentification, les sessions et l’autorisation end-to-end ne sont pas qualifiées.
 
 ## À faire — client machine

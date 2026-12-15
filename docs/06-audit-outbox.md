@@ -42,7 +42,7 @@ Separate controlled IAM configuration/seeding establishes the initial Alpha/Beta
 
 No unlimited-throughput promise is possible. The approved V1 overload policy is **fast explicit temporary technical rejection at bounded admission before authorization evaluation**, never fabricated allow or ordinary `allowed=false` success. Numeric limits/HTTP-gRPC status mapping require qualification; no waiting-queue policy is required. Pre-evaluation capacity rejection is a technical outcome, not an invented authorization deny. Once IAM processes a creation/security mutation/denial, do not silently drop/sample its required audit while healthy; a limiter is not audit durability.
 
-BC-local bounded authorization caches still call IAM on every protected request. Cached negatives must recheck/report through IAM; no cache bypass or sampling of processed denials. Every authorized protected call still persists activity without coalescing, distinct from audit. Trusted hit/receipt/RPC details remain technical proposals; no BC-declared `allowed=true` authority or autonomous offline access.
+BC-local bounded authorization caches are optional per BC/use case, not a universal V1 obligation. Each BC API verifies the JWT locally and rejects invalid tokens without an IAM call; valid protected requests proceed to IAM over gRPC for the rights check. An optional cache cannot bypass a required IAM check; cached negatives must recheck/report through IAM, with no sampling of processed denials. Every authorized protected call still persists activity without coalescing, distinct from audit. Trusted hit/receipt/RPC details remain technical proposals; no BC-declared `allowed=true` authority or autonomous offline access.
 
 ## Audit event fields
 
@@ -135,7 +135,7 @@ Audit retention is **global infrastructure configuration**, not a functional cus
 
 | Data | Retention default | Configuration boundary |
 | --- | --- | --- |
-| All IAM audit in SQLite, including customer, platform, unauthenticated and no-customer events | `P30D` — thirty days | Shared infrastructure value: `getConfig("*", "bc-audit", key, "P30D")`, all BCs/customers, no customer override |
+| All IAM audit in SQLite, including customer, platform, unauthenticated and no-customer events | `P30D` — thirty days | Shared infrastructure value: `getConfig("*", "bc-audit", "AUDIT_RETENTION", "P30D")`, all BCs/customers, no customer override |
 | NATS audit-broker data | `P7D` — seven days | Global broker deployment configuration, not customer configuration |
 
 There is **one audit-retention value for all BCs and all customers**, without a customer override. The approved namespace is **`bc-audit`** and lookup scope is explicitly **`customerId="*"`**; `RETENTION` remains an illustrative `UPPER_SNAKE_CASE` key name. This supersedes the earlier customer-specific retention and separate no-customer startup policy. IAM's own settings continue to default to `bc-iam`, but audit retention does not. With a future real adapter, the Config BC reads the common value under `*`, or returns the supplied `defaultValue` if absent; IAM makes one call, without business-customer lookup or duplicated fallback. V1's `DefaultConfigAdapter` **always returns the supplied default**, without real configuration BC/network/common-value store. This is an infrastructure parameter consumed by technical maintenance, not an IAM business API, permission, role or customer-admin option. The configuration-only `*` marker is not an audited business customer: event customer metadata and authorization filters remain unchanged.
