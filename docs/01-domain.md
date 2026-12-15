@@ -38,7 +38,7 @@ A local account means an account hosted by Keycloak, not password storage in IAM
 | Session | User, immutable customer, authorized tenant scope, epoch, lifecycle, expiry, refresh family. |
 | CustomerSelectionContext | Short-lived post-OIDC context: verified User/connection, security version, ticket digest, expiry and consumption state. Not a business session and grants no business access. |
 | OidcConnection / CustomerAuthenticationPolicy | Operator-approved connection metadata and customer eligibility/assurance rules. A customer may accept several connections; approving another connection never links different issuer/sub identities. |
-| ServicePrincipal | Exactly one customer, active status, explicit customer/tenant role assignments, up to two active OAuth client bindings. |
+| ServicePrincipal | Exactly one immutable customer binding, active status, explicit customer/tenant role assignments, and at most two active verified OAuth client-identity bindings during rotation. A binding is keyed by approved issuer plus the provider-verified client identifier, not a human `(issuer, sub)` identity. |
 | OrganizationProjection | Customer/tenant identifiers and display labels, parent linkage, statuses, source revision and tombstone state. V1 data comes from the approved fake source. |
 
 Use small aggregates. A User must not load every membership, tenant, and session to perform a simple operation. Cross-aggregate rules are enforced by application transactions and database constraints.

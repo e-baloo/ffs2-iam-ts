@@ -98,7 +98,7 @@ KEYCLOAK_POC_ISSUER=http://localhost:18081/realms/iam-passkey-test \
 
 ## À faire — client machine
 
-- [ ] Définir le contrat `client_credentials` : audience/ressource, scopes, identité du principal IAM, bindings customer et privilèges minimaux.
+- [ ] Valider et figer le contrat proposé `client_credentials` : audience ressource par BC, scopes comme plafond intersecté avec le RBAC IAM, identité client vérifiée, principal lié à un seul customer et moindre privilège. Proposition documentée dans `docs/03-authentication-security.md`; la sémantique n'est pas encore approuvée et le claim Keycloak exact / mapping scope restent à qualifier.
 - [ ] Implémenter l’enregistrement et la validation des clients machine sans les confondre avec les identités humaines `(issuer, sub)`.
 - [ ] Qualifier l’émission/vérification de tokens machine, les restrictions d’audience/scope et la rotation avec chevauchement puis retrait des credentials.
 
