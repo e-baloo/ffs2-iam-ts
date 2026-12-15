@@ -1,12 +1,12 @@
 # Minimal IAM audit event catalog proposal
 
-**Status: approved for the listed internal User/identity, membership, customer-session creation/revocation/refresh-replay, and customer-switch slices only.** The customer-switch extension adds fixed previous/target customer fields to its event. This does not approve the remaining V1 security-event catalog, public management APIs, a real NATS publisher, or NATS wire/ACL contracts.
+**Status: approved for the listed internal User/identity, membership, customer-session creation/revocation/logout/refresh-replay, and customer-switch slices only.** User logout has a dedicated event pair for revoking the current authenticated session, separate from generic internal revocation. The customer-switch extension adds fixed previous/target customer fields to its event. This does not approve the remaining V1 security-event catalog, public management APIs, a real NATS publisher, or NATS wire/ACL contracts.
 
 ## Scope
 
 This proposal establishes a small, fixed-shape catalog for the internal User, membership, and customer-session slices already present in the application. It does not claim to freeze every V1 security event, the NATS wire format, subject ACLs, privacy review, or retention behavior.
 
-Required security-mutation events outside these slices remain to be added before their implementations are enabled: roles and assignments (including role-attached `Deny` rules), membership/status changes, logout, machine bindings, authentication configuration, catalog import/approval, Organization status application, and operator/bootstrap interventions.
+Required security-mutation events outside these slices remain to be added before their implementations are enabled: roles and assignments (including role-attached `Deny` rules), membership/status changes, machine bindings, authentication configuration, catalog import/approval, Organization status application, and operator interventions.
 
 ## Initial event envelope
 
@@ -64,4 +64,4 @@ Do not silently convert an omitted field to an empty string or copy untrusted at
 3. Keep attempted User IDs, external identities, and missing-session identifiers out of denial audit unless a separate privacy decision approves them.
 4. Add and review each remaining required security-mutation event family before enabling its application use case.
 
-Production factories now map internal User/identity provisioning, customer/tenant membership, and customer-session creation outcomes to the approved action/reason/redaction rules. The internal revocation service audits only the first transition and emits a redacted not-found denial; repeat revocations produce no duplicate event. Internal HTTP-header and gRPC-metadata helpers now resolve/propagate `coordinationId`; they are not yet wired to an HTTP business controller or a gRPC server, and do not authenticate or authorize callers. The audit rows remain local-only; NATS publication and its wire/ACL contracts remain blocked.
+Production factories now map internal User/identity provisioning, customer/tenant membership, customer-session creation/revocation/logout, switch and refresh-replay outcomes to the approved action/reason/redaction rules. The authenticated logout service revokes only the caller's current session and family; the generic internal revocation service audits only its first transition and emits a redacted not-found denial; repeat generic revocations produce no duplicate event. Internal HTTP-header and gRPC-metadata helpers now resolve/propagate `coordinationId`; they are not yet wired to an HTTP business controller or a gRPC server, and do not authenticate or authorize callers. The audit rows remain local-only; NATS publication and its wire/ACL contracts remain blocked.

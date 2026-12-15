@@ -179,6 +179,10 @@ Audit's `P1Y` cap uses the same UTC calendar rules, not a fixed 365-day substitu
 - An automatic refresh does not update application activity or the timestamp of the last verified phishing-resistant authentication. It cannot revive an idle-expired session or extend the existing absolute deadline.
 - Ordinary successful refresh has no separate required audit event. Rotation still changes durable state and must fail if its required writes cannot commit; replay denials and resulting revocation, as well as session creation, remain audited.
 
+## Customer-session logout
+
+The internal logout use case authenticates the current IAM access token and revalidates the token/session/User/customer/membership state at its transaction effect point. It revokes only the authenticated session and its refresh family; other sessions for that User remain active. The session transition and its dedicated `session.customer.logout` audit/outbox event commit atomically. Denials use `session.customer.logout_denied`; unauthenticated attempts omit actor/subject/customer scope, while post-authentication state races may include the resolved User actor/subject and customer scope. Neither event includes a session identifier or credential. Replaying a token after logout is unauthenticated and cannot emit another success event. This internal slice does not clear a browser cookie, end the provider SSO session, or expose an HTTP endpoint.
+
 ## Global customer switch
 
 1. Authenticate the current access token against its persisted session, then recheck its expiry at the transaction effect point. Verify the target customer's active membership, the exact configured OIDC connection ID bound to the session and its trusted issuer, the target's active connection approval and assurance policy, and a fresh phishing-resistant proof.

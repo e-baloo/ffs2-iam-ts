@@ -192,6 +192,58 @@ describe('approved catalog audit event factories', () => {
         expect(denied).not.toHaveProperty('targetCustomerId');
     });
 
+    it('records logout with a dedicated action and redacts session/token data on denial', () => {
+        const factory = new CatalogCustomerSessionAuditEventFactoryAdapter(uuidV7);
+        const loggedOut = factory.customerSessionLoggedOut({
+            userId: 'user-1',
+            customerId: '1000000001',
+            occurredAtMs: 3_700,
+            context,
+        });
+
+        expect(loggedOut).toEqual({
+            eventId,
+            schemaVersion: 1,
+            occurredAtMs: 3_700,
+            action: 'session.customer.logout',
+            reasonCode: 'completed',
+            origin: 'internal',
+            actor: { kind: 'user', id: 'user-1' },
+            subject: { type: 'customer-session', id: 'user-1' },
+            scope: { customerId: '1000000001' },
+            coordinationId,
+        });
+
+        const unauthenticated = factory.customerSessionLogoutDenied({
+            occurredAtMs: 3_800,
+            context: { origin: 'internal' },
+            reasonCode: 'session-not-found',
+        });
+        expect(unauthenticated).toMatchObject({
+            action: 'session.customer.logout_denied',
+            reasonCode: 'session-not-found',
+        });
+        expect(unauthenticated).not.toHaveProperty('actor');
+        expect(unauthenticated).not.toHaveProperty('subject');
+        expect(unauthenticated).not.toHaveProperty('scope');
+
+        const inactive = factory.customerSessionLogoutDenied({
+            occurredAtMs: 3_900,
+            context,
+            userId: 'user-1',
+            customerId: '1000000001',
+            reasonCode: 'session-not-active',
+        });
+        expect(inactive).toMatchObject({
+            action: 'session.customer.logout_denied',
+            reasonCode: 'session-not-active',
+            actor: { kind: 'user', id: 'user-1' },
+            subject: { type: 'customer-session', id: 'user-1' },
+            scope: { customerId: '1000000001' },
+        });
+        expect(JSON.stringify([loggedOut, unauthenticated, inactive])).not.toMatch(/access-token|session-id|credential/i);
+    });
+
     it('records customer-selection context creation, cancellation and confirmation with a non-secret context ID', () => {
         const factory = new CatalogCustomerSelectionAuditEventFactoryAdapter(uuidV7);
         const selectionContext = {

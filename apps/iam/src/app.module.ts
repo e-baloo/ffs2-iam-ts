@@ -26,6 +26,7 @@ import { ProvisionUserIdentityService } from './application/identities/Provision
 import { CreateCustomerMembershipService } from './application/memberships/CreateCustomerMembershipService';
 import { CreateTenantMembershipService } from './application/memberships/CreateTenantMembershipService';
 import { RevokeCustomerSessionService } from './application/sessions/RevokeCustomerSessionService';
+import { LogoutCustomerSessionService } from './application/sessions/LogoutCustomerSessionService';
 import { RotateCustomerSessionRefreshCredentialService } from './application/sessions/RotateCustomerSessionRefreshCredentialService';
 import { AuthenticateCustomerAccessTokenService } from './application/authentication/AuthenticateCustomerAccessTokenService';
 import { SwitchCustomerSessionService } from './application/sessions/SwitchCustomerSessionService';
@@ -349,6 +350,24 @@ const readSqliteDatabasePath = (): string => {
                 clock: ClockPort,
                 auditEvents: CustomerSessionAuditEventFactoryPort
             ) => new RevokeCustomerSessionService(unitOfWork, clock, auditEvents),
+        },
+        {
+            provide: LogoutCustomerSessionService,
+            inject: [
+                IAM_DI_TOKENS.SQLITE_RUNTIME,
+                IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_AUTHENTICATOR,
+                COMMON_DI_TOKENS.CLOCK,
+                IAM_DI_TOKENS.CUSTOMER_SESSION_AUDIT_EVENTS,
+            ],
+            useFactory: (
+                unitOfWork: IamUnitOfWorkPort,
+                authenticator: AuthenticateCustomerAccessTokenService | null,
+                clock: ClockPort,
+                auditEvents: CustomerSessionAuditEventFactoryPort
+            ): LogoutCustomerSessionService | null =>
+                authenticator === null
+                    ? null
+                    : new LogoutCustomerSessionService(unitOfWork, authenticator, clock, auditEvents),
         },
         {
             provide: IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_SIGNER,

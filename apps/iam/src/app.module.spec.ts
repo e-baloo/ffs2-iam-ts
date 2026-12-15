@@ -19,6 +19,7 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import { SignJWT } from 'jose';
 import { describe, expect, it } from 'vitest';
 import { AuthenticateCustomerAccessTokenService } from './application/authentication/AuthenticateCustomerAccessTokenService';
+import { LogoutCustomerSessionService } from './application/sessions/LogoutCustomerSessionService';
 import { AppModule } from './app.module';
 import type { KeycloakHumanLoginFlowPort } from './application/authentication/KeycloakHumanLoginFlowPort';
 import { KeycloakBootstrapController } from './adapters/inbound/http/KeycloakBootstrapController';
@@ -80,6 +81,7 @@ describe('AppModule ordinary human-login composition', () => {
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_VERIFIER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_AUTHENTICATOR);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.CUSTOMER_SESSION_SWITCHER);
+        expect(exportedProviders).not.toContain(LogoutCustomerSessionService);
     });
 
     it('completes a synthetic OIDC login through context, session, refresh, and a verifiable IAM token', async () => {
@@ -241,6 +243,18 @@ describe('AppModule ordinary human-login composition', () => {
                 userId: USER_ID,
                 customerId: CUSTOMER_ID,
                 sessionId: loginResult.value.sessionId,
+            });
+
+            const logout = testingModule.get<LogoutCustomerSessionService | null>(LogoutCustomerSessionService);
+            expect(logout).not.toBeNull();
+            await expect(
+                logout!.execute({
+                    accessToken: loginResult.value.accessToken,
+                    auditContext: { origin: 'internal' },
+                })
+            ).resolves.toEqual({ status: 'logged-out' });
+            await expect(authenticator!.execute({ accessToken: loginResult.value.accessToken })).resolves.toEqual({
+                status: 'unauthenticated',
             });
         } finally {
             try {

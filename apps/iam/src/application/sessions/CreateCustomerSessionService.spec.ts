@@ -262,6 +262,19 @@ const createService = (
             ...(input.context.actor === undefined ? {} : { actor: input.context.actor }),
             ...(input.context.correlationId === undefined ? {} : { correlationId: input.context.correlationId }),
         }),
+        customerSessionLoggedOut: input =>
+            buildEvent(`customer-session-event-${++eventNumber}`, 'session.customer.logout', 'completed', input),
+        customerSessionLogoutDenied: input => ({
+            eventId: `customer-session-event-${++eventNumber}`,
+            schemaVersion: 1,
+            occurredAtMs: input.occurredAtMs,
+            action: 'session.customer.logout_denied',
+            reasonCode: input.reasonCode,
+            origin: input.context.origin,
+            ...(input.userId === undefined ? {} : { actor: { kind: 'user' as const, id: input.userId } }),
+            ...(input.userId === undefined ? {} : { subject: { type: 'customer-session' as const, id: input.userId } }),
+            ...(input.customerId === undefined ? {} : { scope: { customerId: input.customerId } }),
+        }),
         customerSessionSwitched: input => ({
             ...buildEvent(`customer-session-event-${++eventNumber}`, 'session.customer.switched', 'completed', {
                 userId: input.userId,

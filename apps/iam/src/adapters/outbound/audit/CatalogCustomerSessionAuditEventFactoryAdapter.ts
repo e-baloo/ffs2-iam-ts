@@ -76,6 +76,38 @@ export class CatalogCustomerSessionAuditEventFactoryAdapter implements CustomerS
         });
     }
 
+    customerSessionLoggedOut(input: Parameters<CustomerSessionAuditEventFactoryPort['customerSessionLoggedOut']>[0]) {
+        return createCatalogAuditEvent(this.uuidV7, {
+            occurredAtMs: input.occurredAtMs,
+            action: 'session.customer.logout',
+            reasonCode: 'completed',
+            origin: input.context.origin,
+            actor: { kind: 'user', id: input.userId },
+            subject: { type: 'customer-session', id: input.userId },
+            scope: { customerId: input.customerId },
+            ...(input.context.correlationId === undefined ? {} : { correlationId: input.context.correlationId }),
+            ...(input.context.coordinationId === undefined ? {} : { coordinationId: input.context.coordinationId }),
+        });
+    }
+
+    customerSessionLogoutDenied(
+        input: Parameters<CustomerSessionAuditEventFactoryPort['customerSessionLogoutDenied']>[0]
+    ) {
+        const knownUser = input.userId !== undefined;
+
+        return createCatalogAuditEvent(this.uuidV7, {
+            occurredAtMs: input.occurredAtMs,
+            action: 'session.customer.logout_denied',
+            reasonCode: input.reasonCode,
+            origin: input.context.origin,
+            ...(knownUser ? { actor: { kind: 'user' as const, id: input.userId! } } : {}),
+            ...(knownUser ? { subject: { type: 'customer-session', id: input.userId! } } : {}),
+            ...(knownUser && input.customerId !== undefined ? { scope: { customerId: input.customerId } } : {}),
+            ...(input.context.correlationId === undefined ? {} : { correlationId: input.context.correlationId }),
+            ...(input.context.coordinationId === undefined ? {} : { coordinationId: input.context.coordinationId }),
+        });
+    }
+
     customerSessionSwitched(input: Parameters<CustomerSessionAuditEventFactoryPort['customerSessionSwitched']>[0]) {
         return createCatalogAuditEvent(this.uuidV7, {
             occurredAtMs: input.occurredAtMs,
