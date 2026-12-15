@@ -25,6 +25,7 @@ Dernière mise à jour : 2026-12-15.
 
 - [x] Ouvrir l’Account Console du realm et inscrire une passkey de test pour le compte synthétique préparé. L’Admin API confirme maintenant un credential `webauthn-passwordless`; cela ne qualifie pas encore une assertion UV.
 - [x] Vérifier un login passkey positif avec UV sur un ID token signé : marqueur AMR exact `urn:ffs2:iam:amr:webauthn-uv`, `auth_time`, issuer, audience, nonce et fraîcheur. Cela ne remplace pas les cas négatifs restant à qualifier.
+  - Un nouveau run live isolé (2026-12-15) a aussi réussi : vérifications OIDC/RS256, marqueur AMR exact et fraîcheur conservatrice passée (`auth_time=1797343049`, âge estimé 655 ms, âge conservateur 2 654 ms). Cela ne qualifie ni `UV=false`, ni le seuil du mapper, ni la confiance TLS navigateur.
 - [x] Cas négatif mot de passe seul : le compte synthétique sans passkey a été rejeté (`Cannot login, credential setup required`); Admin API confirme le seul credential `password` et le helper n’a reçu aucun callback OIDC en 90 s.
 - [x] Cas négatif compte `password` + `otp`, sans passkey : Keycloak a affiché `Cannot login, credential setup required` et le helper n’a reçu aucun callback OIDC en 90 s.
 - [x] Cas négatif codes de récupération : compte synthétique avec `password` + `otp` + `recovery-authn-codes`, sans passkey; Keycloak a affiché `Cannot login, credential setup required` et le helper n’a reçu aucun callback OIDC en 90 s.
