@@ -27,7 +27,7 @@ import machinePrincipalsAndClientBindingsSql from './migrations/014_machine_prin
 import machinePrincipalAuditMetadataSql from './migrations/015_machine_principal_audit_metadata.sql?raw';
 import type { SqliteMigrationDefinition } from './SqliteMigrationRunner';
 
-/** Persisted IAM slices; machine token resolution and other complete flows remain outstanding. */
+/** Persisted IAM slices; machine token issuance and other complete flows remain outstanding. */
 export const IAM_SQLITE_MIGRATIONS: readonly SqliteMigrationDefinition[] = Object.freeze([
     Object.freeze({
         version: 1,
