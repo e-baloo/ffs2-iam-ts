@@ -248,6 +248,41 @@ describe('BootstrapFirstPlatformOperatorService', () => {
         });
     });
 
+    it('rechecks proof freshness immediately before bootstrap mutations', () => {
+        withRuntime(runtime => {
+            let clockReads = 0;
+            const advancingClock: ClockPort = {
+                now: () => parseUnixTimestampSeconds(NOW_SECONDS + (clockReads++ === 0 ? 0 : 1)),
+            };
+            const proofAtLastFreshSecond = {
+                ...verifiedEvidence,
+                proof: { ...verifiedEvidence.proof, authenticated_at_ms: NOW_MS - 299_000 },
+            };
+
+            const result = createService(runtime, advancingClock).execute({
+                verifiedAuthenticationEvidence: proofAtLastFreshSecond,
+            });
+
+            expect(result).toEqual({
+                status: 'denied',
+                reasonCode: 'bootstrap-prerequisite-unavailable',
+                auditPersisted: true,
+            });
+            expect(clockReads).toBe(2);
+            expect(
+                runtime.runInTransaction(transaction =>
+                    transaction.identities.findUserIdByExternalIdentity(
+                        verifiedEvidence.issuer,
+                        verifiedEvidence.subject
+                    )
+                )
+            ).toBeUndefined();
+            expect(
+                runtime.runInTransaction(transaction => transaction.platformOperators.findBootstrapCompletion())
+            ).toBeUndefined();
+        });
+    });
+
     it('rolls back identity, binding and earlier events if any required success audit write fails', () => {
         withRuntime((runtime, filename) => {
             const connection = new Database(filename);
@@ -294,10 +329,13 @@ describe('BootstrapFirstPlatformOperatorService', () => {
     });
 });
 
-const createService = (runtime: SqliteApplicationRuntime): BootstrapFirstPlatformOperatorService =>
+const createService = (
+    runtime: SqliteApplicationRuntime,
+    clockPort: ClockPort = clock
+): BootstrapFirstPlatformOperatorService =>
     new BootstrapFirstPlatformOperatorService(
         runtime,
-        clock,
+        clockPort,
         uuidV7,
         new CatalogUserIdentityAuditEventFactoryAdapter(uuidV7),
         new CatalogPlatformOperatorBootstrapAuditEventFactoryAdapter(uuidV7),

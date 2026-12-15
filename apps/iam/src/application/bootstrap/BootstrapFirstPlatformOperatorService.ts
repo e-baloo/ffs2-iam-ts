@@ -46,11 +46,7 @@ export class BootstrapFirstPlatformOperatorService {
 
     execute(command: BootstrapFirstPlatformOperatorCommand) {
         return executeAuditedCommand(this.unitOfWork, transaction => {
-            const occurredAtMs = this.clock.now() * 1_000;
-
-            if (!Number.isSafeInteger(occurredAtMs) || occurredAtMs < 0) {
-                throw new RangeError('Platform operator bootstrap clock value is invalid.');
-            }
+            const occurredAtMs = this.readNowMs();
 
             const evidence = readVerifiedEvidence(command?.verifiedAuthenticationEvidence);
             const denialInput = Object.freeze({ occurredAtMs });
@@ -65,20 +61,24 @@ export class BootstrapFirstPlatformOperatorService {
                 );
             }
 
-            if (
-                !isAuthenticationProofFreshAt(evidence.proof, occurredAtMs, {
-                    clockUncertaintyMs: this.clockUncertaintyMs,
-                    timestampPrecisionMs: evidence.timestampPrecisionMs,
-                })
-            ) {
-                throw new IamCommandDenied(
-                    'bootstrap-prerequisite-unavailable',
-                    this.bootstrapAuditEvents.operatorCreationDenied({
-                        ...denialInput,
-                        reasonCode: 'bootstrap-prerequisite-unavailable',
+            const denyIfProofStale = (checkedAtMs: number): void => {
+                if (
+                    !isAuthenticationProofFreshAt(evidence.proof, checkedAtMs, {
+                        clockUncertaintyMs: this.clockUncertaintyMs,
+                        timestampPrecisionMs: evidence.timestampPrecisionMs,
                     })
-                );
-            }
+                ) {
+                    throw new IamCommandDenied(
+                        'bootstrap-prerequisite-unavailable',
+                        this.bootstrapAuditEvents.operatorCreationDenied({
+                            occurredAtMs: checkedAtMs,
+                            reasonCode: 'bootstrap-prerequisite-unavailable',
+                        })
+                    );
+                }
+            };
+
+            denyIfProofStale(occurredAtMs);
 
             if (transaction.platformOperators.findBootstrapCompletion() !== undefined) {
                 throw new IamCommandDenied(
@@ -112,12 +112,6 @@ export class BootstrapFirstPlatformOperatorService {
                         })
                     );
                 }
-
-                transaction.identities.createUser(userId, 'active', occurredAtMs);
-                transaction.identities.bindExternalIdentity(
-                    { issuer: evidence.issuer, subject: evidence.subject, userId },
-                    occurredAtMs
-                );
             } else if (userStatus !== 'active') {
                 throw new IamCommandDenied(
                     'bootstrap-prerequisite-unavailable',
@@ -128,13 +122,24 @@ export class BootstrapFirstPlatformOperatorService {
                 );
             }
 
-            const binding = transaction.platformOperators.createInitialPlatformOperatorBinding(userId, occurredAtMs);
+            const effectAtMs = this.readNowMs();
+            denyIfProofStale(effectAtMs);
+
+            if (existingUserId === undefined) {
+                transaction.identities.createUser(userId, 'active', effectAtMs);
+                transaction.identities.bindExternalIdentity(
+                    { issuer: evidence.issuer, subject: evidence.subject, userId },
+                    effectAtMs
+                );
+            }
+
+            const binding = transaction.platformOperators.createInitialPlatformOperatorBinding(userId, effectAtMs);
 
             if (binding.status === 'bootstrap-already-completed') {
                 throw new IamCommandDenied(
                     'bootstrap-already-completed',
                     this.bootstrapAuditEvents.operatorCreationDenied({
-                        ...denialInput,
+                        occurredAtMs: effectAtMs,
                         reasonCode: 'bootstrap-already-completed',
                     })
                 );
@@ -145,7 +150,7 @@ export class BootstrapFirstPlatformOperatorService {
                 throw new IamCommandDenied(
                     reasonCode,
                     this.bootstrapAuditEvents.operatorRoleAssignmentDenied({
-                        ...denialInput,
+                        occurredAtMs: effectAtMs,
                         userId,
                         reasonCode,
                     })
@@ -157,7 +162,7 @@ export class BootstrapFirstPlatformOperatorService {
                     ? [
                           this.identityAuditEvents.userIdentityProvisioned({
                               userId,
-                              occurredAtMs,
+                              occurredAtMs: effectAtMs,
                               context: {
                                   origin: 'local-bootstrap',
                                   actor: { kind: 'system', id: 'iam-bootstrap' },
@@ -165,8 +170,8 @@ export class BootstrapFirstPlatformOperatorService {
                           }),
                       ]
                     : []),
-                this.bootstrapAuditEvents.operatorCreated({ occurredAtMs, userId }),
-                this.bootstrapAuditEvents.operatorRoleAssigned({ occurredAtMs, userId }),
+                this.bootstrapAuditEvents.operatorCreated({ occurredAtMs: effectAtMs, userId }),
+                this.bootstrapAuditEvents.operatorRoleAssigned({ occurredAtMs: effectAtMs, userId }),
             ];
 
             return {
@@ -174,6 +179,16 @@ export class BootstrapFirstPlatformOperatorService {
                 auditEvents: Object.freeze(auditEvents),
             };
         });
+    }
+
+    private readNowMs(): number {
+        const nowMs = this.clock.now() * 1_000;
+
+        if (!Number.isSafeInteger(nowMs) || nowMs < 0) {
+            throw new RangeError('Platform operator bootstrap clock value is invalid.');
+        }
+
+        return nowMs;
     }
 }
 
