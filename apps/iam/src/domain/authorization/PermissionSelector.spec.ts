@@ -11,7 +11,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { permissionSelectorMatches } from './PermissionSelector';
+import { isValidPermissionId, permissionSelectorMatches } from './PermissionSelector';
 
 describe('permission selector matching', () => {
     it('matches only an exact, well-formed identifier', () => {
@@ -30,8 +30,33 @@ describe('permission selector matching', () => {
     });
 
     it('rejects malformed permission paths', () => {
-        for (const permissionId of ['', 'orders::order.read', 'orders:order.read.']) {
+        for (const permissionId of [
+            '',
+            'orders::order.read',
+            'orders:order.read.',
+            'Orders:order.read',
+            'orders:two--hyphens.read',
+            'orders:leading-.read',
+            'orders:trailing-.read',
+            'orders:field_name.read',
+            'orders:order.read ',
+            'orders:order.read\n',
+            'orders:élément.read',
+        ]) {
+            expect(isValidPermissionId(permissionId), permissionId).toBe(false);
             expect(permissionSelectorMatches(permissionId, permissionId), permissionId).toBe(false);
+        }
+    });
+
+    it('validates the shared lexical form without imposing BC-specific arity or length', () => {
+        expect(isValidPermissionId('permission-a')).toBe(true);
+        expect(isValidPermissionId('orders:order.read')).toBe(true);
+        expect(isValidPermissionId('ci:aws-ec2-instance:fields:status.read')).toBe(true);
+    });
+
+    it('rejects non-string runtime values without coercion', () => {
+        for (const value of [undefined, null, 17, Symbol('permission')]) {
+            expect(isValidPermissionId(value)).toBe(false);
         }
     });
 });

@@ -42,6 +42,11 @@ describe('machine token PermissionId scope ceiling', () => {
         })).toEqual({ status: 'rejected', reason: 'invalid-requested-permission' });
 
         expect(resolveMachineTokenScopeCeiling({
+            requestedPermissionIds: ['Orders:order.read'],
+            approvedPermissionIdsForReceivingBc,
+        })).toEqual({ status: 'rejected', reason: 'invalid-requested-permission' });
+
+        expect(resolveMachineTokenScopeCeiling({
             requestedPermissionIds: [''],
             approvedPermissionIdsForReceivingBc,
         })).toEqual({ status: 'rejected', reason: 'invalid-requested-permission' });
@@ -51,6 +56,11 @@ describe('machine token PermissionId scope ceiling', () => {
         expect(resolveMachineTokenScopeCeiling({
             requestedPermissionIds: ['orders:order.read'],
             approvedPermissionIdsForReceivingBc: ['orders:order.*'],
+        })).toEqual({ status: 'rejected', reason: 'invalid-approved-catalog' });
+
+        expect(resolveMachineTokenScopeCeiling({
+            requestedPermissionIds: ['orders:order.read'],
+            approvedPermissionIdsForReceivingBc: ['Orders:order.read'],
         })).toEqual({ status: 'rejected', reason: 'invalid-approved-catalog' });
 
         expect(resolveMachineTokenScopeCeiling({

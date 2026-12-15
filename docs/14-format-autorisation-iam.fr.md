@@ -1,6 +1,6 @@
 # Format des ressources et permissions IAM
 
-**Statut :** les décisions de conception ci-dessous sont retenues. Les limites lexicales et DTO restent des contrats techniques à figer.
+**Statut :** les décisions de conception ci-dessous sont retenues. Le format lexical commun minuscules ASCII/kebab-case et les séparateurs `:`/`.` sont validés par le helper de domaine. Les limites de longueur, l'arité propre à chaque BC et les DTO restent des contrats techniques à figer.
 
 ## Décisions prises
 
@@ -53,7 +53,7 @@ En V1, aucune permission n’est accordée par un joker dans le sélecteur : les
 
 ## Contrats techniques à figer
 
-La longueur maximale et la grammaire lexicale complète des segments, ainsi que le schéma/version du manifeste, restent à définir avant implémentation. Ces détails ne changent pas les décisions de conception ci-dessus.
+La longueur maximale des segments, leur arité propre à chaque BC et le schéma/version du manifeste restent à définir avant implémentation. Le helper commun accepte uniquement des segments non vides en minuscules ASCII/kebab-case séparés par `:` ou `.`; il ne fixe pas le sens métier ni le nombre de segments d'une permission.
 
 ## Références AWS
 

@@ -10,7 +10,7 @@
  * See LICENSE.md for the full license terms.
  */
 
-import { permissionSelectorMatches } from './PermissionSelector';
+import { isValidPermissionId } from './PermissionSelector';
 
 export interface MachineTokenScopeCeilingInput {
     readonly requestedPermissionIds: readonly string[];
@@ -58,7 +58,7 @@ export const resolveMachineTokenScopeCeiling = (
     const approvedPermissionIds = new Set<string>();
 
     for (const permissionId of input.approvedPermissionIdsForReceivingBc) {
-        if (typeof permissionId !== 'string' || !permissionSelectorMatches(permissionId, permissionId)) {
+        if (typeof permissionId !== 'string' || !isValidPermissionId(permissionId)) {
             return INVALID_APPROVED_CATALOG;
         }
 
@@ -70,7 +70,7 @@ export const resolveMachineTokenScopeCeiling = (
     }
 
     for (const permissionId of input.requestedPermissionIds) {
-        if (typeof permissionId !== 'string' || !permissionSelectorMatches(permissionId, permissionId)) {
+        if (typeof permissionId !== 'string' || !isValidPermissionId(permissionId)) {
             return INVALID_REQUESTED_PERMISSION;
         }
 

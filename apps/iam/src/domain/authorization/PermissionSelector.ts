@@ -11,38 +11,15 @@
  */
 
 /**
- * V1 accepts exact role-selector/catalog-ID matches only. The BC owns the
- * permission grammar; IAM preserves its `:`/`.` path shape and treats every
- * segment as opaque. Wildcard and prefix selectors are deferred.
+ * V1 permission IDs use non-empty `:`/`.`-separated lowercase ASCII kebab-case
+ * segments. BCs own the segment meaning, arity, and length; IAM only validates
+ * this shared lexical form. Wildcard and prefix selectors are deferred.
  */
-export const permissionSelectorMatches = (selector: string, permissionId: string): boolean => {
-    if (selector !== permissionId || selector.includes('*')) {
-        return false;
-    }
+const permissionIdPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*(?:[:.][a-z0-9]+(?:-[a-z0-9]+)*)*(?![\s\S])/;
 
-    return isWellFormedPermissionPath(selector);
-};
+export const isValidPermissionId = (permissionId: unknown): permissionId is string =>
+    typeof permissionId === 'string' && permissionIdPattern.test(permissionId);
 
-const isWellFormedPermissionPath = (value: string): boolean => {
-    if (value.length === 0) {
-        return false;
-    }
-
-    let segmentStart = 0;
-
-    for (let index = 0; index < value.length; index += 1) {
-        const character = value[index];
-
-        if (character !== ':' && character !== '.') {
-            continue;
-        }
-
-        if (index === segmentStart) {
-            return false;
-        }
-
-        segmentStart = index + 1;
-    }
-
-    return segmentStart !== value.length;
-};
+/** V1 role selectors and catalog IDs match exactly; no wildcard or prefix expansion is performed. */
+export const permissionSelectorMatches = (selector: string, permissionId: string): boolean =>
+    selector === permissionId && isValidPermissionId(selector);
