@@ -35,6 +35,7 @@ import type { SwitchCustomerSessionService } from '../../sessions/SwitchCustomer
 import type { KeycloakHumanLoginFlowPort } from '../../authentication/KeycloakHumanLoginFlowPort';
 import type { CustomerAccessTokenPort, CustomerAccessTokenVerifierPort } from '../CustomerAccessTokenPort';
 import type { CustomerAccessTokenRuntimePort } from '../CustomerAccessTokenRuntimeConfigurationPort';
+import type { MachineClientCredentialsAuthenticatorPort } from '../MachineClientCredentialsAuthenticatorPort';
 
 /** Sole owner of shared technical token declarations in this application composition. */
 export const COMMON_DI_TOKENS = Object.freeze({
@@ -77,6 +78,10 @@ export const IAM_DI_TOKENS = Object.freeze({
     MACHINE_PRINCIPAL_AUDIT_EVENTS: createDiToken<MachinePrincipalAuditEventFactoryPort>({
         bc: 'iam',
         binding: 'machine-principal-audit-events',
+    }),
+    MACHINE_CLIENT_CREDENTIALS_AUTHENTICATOR: createDiToken<MachineClientCredentialsAuthenticatorPort | null>({
+        bc: 'iam',
+        binding: 'machine-client-credentials-authenticator',
     }),
     CUSTOMER_ACCESS_TOKEN_SIGNER: createDiToken<CustomerAccessTokenPort | null>({
         bc: 'iam',

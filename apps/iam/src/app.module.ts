@@ -59,6 +59,8 @@ import { KeycloakAuthenticationEvidenceAdapter } from './adapters/outbound/oidc/
 import { KeycloakAuthorizationCodeExchangeAdapter } from './adapters/outbound/oidc/KeycloakAuthorizationCodeExchangeAdapter';
 import { readKeycloakBootstrapConfiguration } from './adapters/outbound/config/KeycloakBootstrapConfiguration';
 import { readKeycloakHumanLoginConfiguration } from './adapters/outbound/config/KeycloakHumanLoginConfiguration';
+import { readKeycloakMachineClientCredentialsConfiguration } from './adapters/outbound/config/KeycloakMachineClientCredentialsConfiguration';
+import { KeycloakMachineClientCredentialsAuthenticatorAdapter } from './adapters/outbound/oidc/KeycloakMachineClientCredentialsAuthenticatorAdapter';
 import { COMMON_DI_TOKENS, IAM_DI_TOKENS } from './application/ports/di/tokens';
 import { HealthController } from './health/HealthController';
 import { KeycloakBootstrapController } from './adapters/inbound/http/KeycloakBootstrapController';
@@ -93,6 +95,7 @@ import type { RefreshCredentialPort } from './application/ports/RefreshCredentia
 import type { CustomerAccessTokenPort, CustomerAccessTokenVerifierPort } from './application/ports/CustomerAccessTokenPort';
 import type { CustomerAccessTokenRuntimeConfigurationPort } from './application/ports/CustomerAccessTokenRuntimeConfigurationPort';
 import type { AuditFailureLoggerPort } from './application/ports/AuditFailureLoggerPort';
+import type { MachineClientCredentialsAuthenticatorPort } from './application/ports/MachineClientCredentialsAuthenticatorPort';
 
 const DEFAULT_SQLITE_DATABASE_PATH = '/var/lib/iam/iam.sqlite';
 const LOCAL_OUTBOX_PUBLISHER_PROVIDERS =
@@ -277,6 +280,17 @@ const KEYCLOAK_HUMAN_LOGIN_FLOW_PROVIDER = {
             startAuthorization: () => authorization.execute(),
             completeLogin: (command: CompleteKeycloakHumanLoginFlowCommand) => flow.execute(command),
         });
+    },
+};
+
+const KEYCLOAK_MACHINE_CREDENTIALS_AUTHENTICATOR_PROVIDER = {
+    provide: IAM_DI_TOKENS.MACHINE_CLIENT_CREDENTIALS_AUTHENTICATOR,
+    useFactory: (): MachineClientCredentialsAuthenticatorPort | null => {
+        const configuration = readKeycloakMachineClientCredentialsConfiguration();
+
+        return configuration === undefined
+            ? null
+            : new KeycloakMachineClientCredentialsAuthenticatorAdapter(configuration);
     },
 };
 
@@ -527,6 +541,7 @@ const readSqliteDatabasePath = (): string => {
             },
         },
         KEYCLOAK_HUMAN_LOGIN_FLOW_PROVIDER,
+        KEYCLOAK_MACHINE_CREDENTIALS_AUTHENTICATOR_PROVIDER,
         {
             provide: RotateCustomerSessionRefreshCredentialService,
             inject: [

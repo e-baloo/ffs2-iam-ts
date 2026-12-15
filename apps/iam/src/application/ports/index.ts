@@ -26,6 +26,7 @@ export * from './IamTransactionPort';
 export * from './MembershipAuditEventFactoryPort';
 export * from './MachinePrincipalAuditEventFactoryPort';
 export * from './MachinePrincipalRepositoryPort';
+export * from './MachineClientCredentialsAuthenticatorPort';
 export * from './PlatformOperatorBootstrapAuditEventFactoryPort';
 export * from './PlatformOperatorRepositoryPort';
 export * from './OutboxDeliveryPort';

@@ -69,6 +69,10 @@ const CONFIGURATION_KEYS = [
     'IAM_KEYCLOAK_HUMAN_LOGIN_REDIRECT_URI',
     'IAM_KEYCLOAK_HUMAN_LOGIN_CLOCK_UNCERTAINTY_MS',
     'IAM_KEYCLOAK_HUMAN_LOGIN_ALLOW_INSECURE_LOCALHOST',
+    'IAM_KEYCLOAK_MACHINE_ISSUER',
+    'IAM_KEYCLOAK_MACHINE_TOKEN_ENDPOINT',
+    'IAM_KEYCLOAK_MACHINE_JWKS_URI',
+    'IAM_KEYCLOAK_MACHINE_ALLOW_INSECURE_LOCALHOST',
     'IAM_CUSTOMER_ACCESS_TOKEN_ISSUER',
     'IAM_CUSTOMER_ACCESS_TOKEN_AUDIENCE',
     'IAM_CUSTOMER_ACCESS_TOKEN_KEY_ID',
@@ -90,9 +94,13 @@ describe('AppModule ordinary human-login composition', () => {
         expect(exportedProviders).not.toContain(LogoutCustomerSessionService);
         expect(exportedProviders).not.toContain(ReloadCustomerAccessTokenRuntimeConfigurationService);
         expect(exportedProviders).not.toContain(ResolveMachinePrincipalService);
+        expect(exportedProviders).not.toContain(IAM_DI_TOKENS.MACHINE_CLIENT_CREDENTIALS_AUTHENTICATOR);
 
         const providers = Reflect.getMetadata(MODULE_METADATA.PROVIDERS, AppModule) as readonly unknown[];
         expect(providers).toContainEqual(expect.objectContaining({ provide: ResolveMachinePrincipalService }));
+        expect(providers).toContainEqual(
+            expect.objectContaining({ provide: IAM_DI_TOKENS.MACHINE_CLIENT_CREDENTIALS_AUTHENTICATOR })
+        );
     });
 
     it('completes a synthetic OIDC login through context, session, refresh, and a verifiable IAM token', async () => {

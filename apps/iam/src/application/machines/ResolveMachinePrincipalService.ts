@@ -11,14 +11,9 @@
  */
 
 import type { CustomerId, MachineClientBindingId, ServicePrincipalId } from '../../domain/identifiers';
+import type { VerifiedMachineClientIdentity } from '../ports/MachineClientCredentialsAuthenticatorPort';
 import type { IamUnitOfWorkPort } from '../ports/IamTransactionPort';
 import { isValidMachineClientIdentity } from './MachinePrincipalCommandValidation';
-
-export interface VerifiedMachineClientIdentity {
-    /** Exact issuer and OAuth client identifier produced by a trusted provider adapter. */
-    readonly issuer: string;
-    readonly clientIdentifier: string;
-}
 
 export interface ResolveMachinePrincipalCommand {
     /** Must be supplied only after an upstream provider adapter verifies client credentials. */
