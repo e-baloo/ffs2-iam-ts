@@ -12,6 +12,7 @@
 
 export * from './AllTenantTargets';
 export * from './AuthorizationScope';
+export * from './MachineScopedRbac';
 export * from './ScopedRbac';
 export * from './PermissionSelector';
 export * from './TenantScopedRbac';

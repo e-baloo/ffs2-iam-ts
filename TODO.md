@@ -101,6 +101,7 @@ KEYCLOAK_POC_ISSUER=http://localhost:18081/realms/iam-passkey-test \
 - [x] Figer la sémantique `client_credentials` : audience ressource exacte par BC et scopes mappés aux PermissionId IAM comme plafond, sans remplacer le RBAC. Confirmé le 2026-12-15, voir ADR-049.
 - [ ] Qualifier le profil Keycloak : claim client signé, mappers d'audience/scope, issuer/JWKS/algorithme, durée/skew et stratégie de rotation. Ces détails ne sont pas déduits du client humain ni du POC existant.
 - [ ] Implémenter l’enregistrement et la validation des clients machine sans les confondre avec les identités humaines `(issuer, sub)`.
+  - [x] Ajouter un garde-fou domaine pur : le scope PermissionId vérifié du token borne l’évaluation RBAC; aucune émission, vérification cryptographique, persistance ni route n’est câblée.
 - [ ] Qualifier l’émission/vérification de tokens machine, les restrictions d’audience/scope et la rotation avec chevauchement puis retrait des credentials.
 
 ## À faire — complétion des tranches IAM V1
