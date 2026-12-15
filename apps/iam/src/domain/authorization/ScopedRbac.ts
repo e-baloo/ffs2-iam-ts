@@ -32,9 +32,9 @@ export interface ScopedRole<
 > {
     readonly id: TRoleId;
     readonly scope: AuthorizationScope;
-    /** Permission selectors granted by this role; wildcards apply only after the BC namespace. */
+    /** V1 permission IDs granted by this role; matching is exact. */
     readonly permissionIds: readonly TPermissionId[];
-    /** Permission selectors explicitly denied by this role. */
+    /** V1 permission IDs explicitly denied by this role; matching is exact. */
     readonly deniedPermissionIds?: readonly TPermissionId[];
 }
 

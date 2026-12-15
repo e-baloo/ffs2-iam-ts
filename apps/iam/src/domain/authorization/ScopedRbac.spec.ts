@@ -123,42 +123,31 @@ describe('scoped RBAC decision', () => {
         ).toEqual({ allowed: false, reason: 'explicit-deny' });
     });
 
-    it('matches role permission selectors against concrete catalog permissions', () => {
+    it('requires an exact role permission ID match with the concrete catalog permission', () => {
+        expect(
+            evaluate({
+                permissionId: 'orders:order.read',
+                permissions: [{ id: 'orders:order.read', allowedScopes: ['customer'] }],
+                roles: [{ id: roleId, scope: customerScope, permissionIds: ['orders:order.read'] }],
+            })
+        ).toEqual({ allowed: true });
+
         expect(
             evaluate({
                 permissionId: 'orders:order.read',
                 permissions: [{ id: 'orders:order.read', allowedScopes: ['customer'] }],
                 roles: [{ id: roleId, scope: customerScope, permissionIds: ['orders:*.read'] }],
             })
-        ).toEqual({ allowed: true });
-
-        expect(
-            evaluate({
-                permissionId: 'ci:aws-ec2-instance:fields:status.update',
-                permissions: [
-                    {
-                        id: 'ci:aws-ec2-instance:fields:status.update',
-                        allowedScopes: ['customer'],
-                    },
-                ],
-                roles: [
-                    {
-                        id: roleId,
-                        scope: customerScope,
-                        permissionIds: ['ci:aws-*:fields:status.update'],
-                    },
-                ],
-            })
-        ).toEqual({ allowed: true });
+        ).toEqual({ allowed: false, reason: 'permission-not-in-role' });
     });
 
-    it('applies a matching Deny selector over an Allow selector from another assigned role', () => {
+    it('applies an exact Deny ID over an Allow ID from another assigned role', () => {
         expect(
             evaluate({
-                permissionId: 'ci:aws-ec2-instance:fields:status.update',
+                permissionId: 'orders:order.read',
                 permissions: [
                     {
-                        id: 'ci:aws-ec2-instance:fields:status.update',
+                        id: 'orders:order.read',
                         allowedScopes: ['customer'],
                     },
                 ],
@@ -166,13 +155,13 @@ describe('scoped RBAC decision', () => {
                     {
                         id: 'reader',
                         scope: customerScope,
-                        permissionIds: ['ci:*:*:*.update'],
+                        permissionIds: ['orders:order.read'],
                     },
                     {
                         id: 'restricted',
                         scope: customerScope,
                         permissionIds: [],
-                        deniedPermissionIds: ['ci:aws-*:fields:status.update'],
+                        deniedPermissionIds: ['orders:order.read'],
                     },
                 ],
                 assignments: [

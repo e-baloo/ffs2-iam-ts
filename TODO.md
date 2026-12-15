@@ -1,6 +1,6 @@
 # TODO — Migration IAM vers Keycloak
 
-Dernière mise à jour : 2026-12-14.
+Dernière mise à jour : 2026-12-15.
 
 `[x]` signifie que le point est réalisé et vérifié dans le périmètre indiqué. `[ ]` signifie qu’il reste à faire. La présence d’une configuration ou d’un test unitaire ne vaut pas qualification d’un parcours réel.
 
@@ -14,9 +14,11 @@ Dernière mise à jour : 2026-12-14.
 - [x] Configurer le mapper AMR sur l’exécution WebAuthn avec `default.reference.maxAge=300` secondes. Cette configuration ne prouve pas encore le comportement du claim en situation réelle.
 - [x] Vérifier la discovery du realm, le support PKCE S256, le paramètre de réponse `iss` et la clé JWKS RSA/RS256.
 - [x] Ajouter le helper local de test OIDC/passkey : état/issuer, PKCE, vérification de l’ID token et sortie sans tokens. Le smoke test du chemin de refus est passé.
-- [x] Faire passer `pnpm check` : typechecks, 320 tests IAM, 4 tests admin et builds.
+- [x] Faire passer `pnpm check` : typechecks, 441 tests IAM, 4 tests admin et builds.
 - [x] Valider le JSON du realm, la configuration Compose, la syntaxe du helper et `git diff --check`.
 - [x] Implémenter les fondations et tranches IAM déjà documentées : workspace TypeScript/NestJS, premières migrations et persistances SQLite, slices d’audit/outbox, domaine/RBAC pur et quelques use cases internes non exposés. Voir [`docs/12-implementation-status.md`](docs/12-implementation-status.md) pour le détail et les limites.
+- [x] Aligner la validation des durées de session : refuser années/mois calendaires pour les valeurs customer et opérateur, appliquer le plafond global `PT720H` sans relâcher les plafonds par clé, et conserver les durées calendaires pour la rétention d’audit.
+- [x] Aligner l’évaluation RBAC V1 sur les identifiants exacts du catalogue : les wildcards/préfixes ne matchent pas; un Deny exact conserve sa priorité.
 - [x] Créer un compte Keycloak synthétique temporaire pour le test manuel; ses identifiants sont conservés dans un fichier local protégé (mode `0600`), hors du dépôt.
 
 ## À faire — qualification Keycloak et preuve passkey (priorité immédiate)
@@ -78,7 +80,7 @@ KEYCLOAK_POC_ISSUER=http://localhost:18081/realms/iam-passkey-test \
   - [x] Ajouter la vérification interne RS256 du contrat exact et recouper `sid/sub/cid/epoch/exp` avec session, User actif/epoch courant, customer et membership actifs. Elle ne modifie pas l’activité et n’autorise pas une action; aucun guard HTTP/DI, chargement des clés de vérification ou JWKS public.
   - [x] Intégrer le refresh interne à l’émission d’un nouvel access token : prélecture non mutante, signature avant consommation, revalidation atomique de l’état et des bornes d’expiration; un échec de signature ne consomme pas le refresh. Aucun transport cookie ni coordination navigateur.
   - [x] À la révocation interne d’une session, révoquer aussi sa famille refresh dans la même transaction que la session et son audit; l’endpoint logout, l’authentification de son appelant et les cookies restent absents.
-  - [ ] Aligner l’auto-confirmation sur la décision du 2026-12-14 : si un deuxième client devient éligible pendant le parcours, ne pas interrompre le flux ni proposer ce client avant la prochaine occasion. Garder la revalidation transactionnelle de l’éligibilité du client choisi et ajouter un test déterministe de cette course.
+  - [x] Aligner l’auto-confirmation sur la décision du 2026-12-14 : le client unique est choisi à la prélecture; si un deuxième client devient éligible pendant le parcours, le flux continue sans le proposer ni interrompre la confirmation. La transaction finale revalide l’éligibilité du client choisi. Une course déterministe est couverte par test.
 - [ ] Garder les routes métier et d’autorisation fermées tant que l’authentification, les sessions et l’autorisation end-to-end ne sont pas qualifiées.
 
 ## À faire — client machine

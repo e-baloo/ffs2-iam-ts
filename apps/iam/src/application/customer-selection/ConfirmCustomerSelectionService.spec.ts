@@ -193,7 +193,7 @@ describe('ConfirmCustomerSelectionService', () => {
         });
     });
 
-    it('rechecks automatic-confirmation cardinality after asynchronous preparation and preserves the pending context', async () => {
+    it('auto-confirms the preselected customer when another becomes eligible during asynchronous preparation', async () => {
         await withConfirmationFixture(async fixture => {
             fixture.accessTokens.issueCustomerAccessToken.mockImplementation(async () => {
                 fixture.addEligibleCustomer(CUSTOMER_BETA, 'Customer Beta');
@@ -203,23 +203,25 @@ describe('ConfirmCustomerSelectionService', () => {
 
             const result = await fixture.service.execute(fixture.command());
 
-            expect(result).toEqual({
-                status: 'selection-required',
-                options: {
-                    items: [
-                        { id: CUSTOMER_ALPHA, label: 'Customer Alpha' },
-                        { id: CUSTOMER_BETA, label: 'Customer Beta' },
-                    ],
-                    pagination: { page: 1, page_size: 25, total_items: 2, total_pages: 1 },
-                },
-            });
-            expect(fixture.contextStatus()).toEqual({ status: 'pending', consumed_at_ms: null });
-            expect(countRows(fixture.connection, 'sessions')).toBe(0);
-            expect(countRows(fixture.connection, 'refresh_families')).toBe(0);
-            expect(countRows(fixture.connection, 'refresh_credentials')).toBe(0);
+            if (result.status !== 'confirmed') {
+                throw new Error('Expected the preselected customer to be confirmed.');
+            }
+
+            expect(fixture.contextStatus()).toEqual({ status: 'confirmed', consumed_at_ms: 200_000 });
+            expect(countRows(fixture.connection, 'sessions')).toBe(1);
+            expect(countRows(fixture.connection, 'refresh_families')).toBe(1);
+            expect(countRows(fixture.connection, 'refresh_credentials')).toBe(1);
             expect(fixture.accessTokens.issueCustomerAccessToken).toHaveBeenCalledOnce();
-            expect(readAuditEvents(fixture.connection)).toEqual([]);
-            expect(readOutboxPayloads(fixture.connection)).toEqual([]);
+            expect(
+                fixture.runtime.runInTransaction(transaction =>
+                    transaction.sessions.findCustomerSession(result.value.sessionId)
+                )
+            ).toMatchObject({ customerId: CUSTOMER_ALPHA });
+            expect(readAuditEvents(fixture.connection).map(event => [event.action, event.customer_id])).toEqual([
+                ['authentication.customer_selection.confirmed', CUSTOMER_ALPHA],
+                ['session.customer.created', CUSTOMER_ALPHA],
+            ]);
+            expect(readOutboxPayloads(fixture.connection)).toHaveLength(2);
         });
     });
 

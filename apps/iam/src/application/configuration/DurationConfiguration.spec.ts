@@ -160,6 +160,26 @@ describe('defaults-only and configuration resolvers', () => {
             expect.objectContaining({ setting: 'SELECTION_TICKET_LIFETIME', reason: 'invalid-value' })
         );
     });
+
+    it('rejects calendar session values for customers and operators while preserving calendar audit retention', async () => {
+        const customerId = parseCustomerId('1000000001');
+
+        for (const value of ['P1Y', 'P1M']) {
+            const config = new RecordingConfigPort({ SESSION_ABSOLUTE_TIMEOUT: value });
+            await expect(
+                resolveCustomerSessionDurationProfile(config, durationParser, customerId, reference)
+            ).rejects.toMatchObject({ setting: 'SESSION_ABSOLUTE_TIMEOUT', reason: 'invalid-value' });
+
+            expect(() =>
+                resolveGlobalOperatorDurationProfile(durationParser, reference, { idleTimeout: value })
+            ).toThrow(expect.objectContaining({ setting: 'SESSION_IDLE_TIMEOUT', reason: 'invalid-value' }));
+        }
+
+        const auditConfig = new RecordingConfigPort({ AUDIT_RETENTION: 'P1Y' });
+        await expect(resolveAuditRetention(auditConfig, durationParser, reference)).resolves.toMatchObject({
+            setting: 'AUDIT_RETENTION',
+        });
+    });
 });
 
 type RecordedCall = Readonly<{

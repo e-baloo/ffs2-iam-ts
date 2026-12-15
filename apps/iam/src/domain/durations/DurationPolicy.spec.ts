@@ -75,6 +75,39 @@ describe('duration setting policies', () => {
         }
     });
 
+    it('rejects calendar years and date months for every session setting', () => {
+        const sessionSettings = [
+            'JWT_LIFETIME',
+            'REFRESH_LIFETIME',
+            'SESSION_IDLE_TIMEOUT',
+            'SESSION_ABSOLUTE_TIMEOUT',
+        ] as const;
+        const calendarDurations = [duration({ years: 1 }), duration({ months: 1 })];
+
+        for (const setting of sessionSettings) {
+            for (const value of calendarDurations) {
+                expect(() => validateDurationSetting(setting, value, reference)).toThrow(
+                    expect.objectContaining({ setting, reason: 'invalid-value' })
+                );
+            }
+        }
+    });
+
+    it('keeps every session setting within the overall 720-hour ceiling and its stricter key maximum', () => {
+        const sessionSettings = [
+            'JWT_LIFETIME',
+            'REFRESH_LIFETIME',
+            'SESSION_IDLE_TIMEOUT',
+            'SESSION_ABSOLUTE_TIMEOUT',
+        ] as const;
+
+        for (const setting of sessionSettings) {
+            expect(() => validateDurationSetting(setting, duration({ hours: 720 }), reference)).toThrow(
+                expect.objectContaining({ setting, reason: 'above-maximum' })
+            );
+        }
+    });
+
     it('validates every duration first, then clips credentials and idle validity to absolute expiry', () => {
         const profile = {
             jwtLifetime: validateDurationSetting('JWT_LIFETIME', duration({ hours: 1 }), reference),

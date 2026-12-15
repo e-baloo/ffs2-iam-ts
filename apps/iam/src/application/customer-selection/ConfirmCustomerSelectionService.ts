@@ -73,15 +73,15 @@ type ConfirmationCompletion =
               refreshCredential: string;
               refreshCredentialExpiresAtMs: number;
           }>;
-      }>
-    | Readonly<{ kind: 'selection-required'; options: NumberedPage<CustomerSelectionOption> }>;
+      }>;
 
 /**
  * Internally confirms a current customer choice, signs its IAM access token,
  * and creates its session and initial refresh family atomically with both
- * success audit events. Automatic confirmation rechecks that exactly one
- * customer remains eligible before consuming the context. This does not verify
- * OIDC provider evidence, authenticate its caller, or expose an HTTP endpoint.
+ * success audit events. Automatic confirmation selects the sole eligible
+ * customer at preflight, then rechecks that customer's eligibility before
+ * consuming the context. This does not verify OIDC provider evidence,
+ * authenticate its caller, or expose an HTTP endpoint.
  */
 export class ConfirmCustomerSelectionService {
     constructor(
@@ -262,35 +262,6 @@ export class ConfirmCustomerSelectionService {
                 throw this.confirmationDenied(context, command.auditContext, nowMs, 'selection-context-unavailable');
             }
 
-            if (command.customerId === undefined) {
-                const currentOptions = transaction.customerSelection.listEligibleCustomers({
-                    userId: context.userId,
-                    issuer: context.issuer,
-                    subject: context.subject,
-                    connectionId: context.connectionId,
-                    assuranceProfile: SELECTION_ASSURANCE_PROFILE,
-                    page: 1,
-                    pageSize: AUTO_SELECTION_PAGE_SIZE,
-                });
-
-                if (currentOptions.pagination.total_items > 1) {
-                    return {
-                        value: Object.freeze({
-                            kind: 'selection-required' as const,
-                            options: currentOptions,
-                        }),
-                    };
-                }
-
-                if (
-                    currentOptions.pagination.total_items !== 1 ||
-                    currentOptions.items.length !== 1 ||
-                    currentOptions.items[0]?.id !== customerId
-                ) {
-                    throw this.confirmationDenied(context, command.auditContext, nowMs, 'customer-not-eligible');
-                }
-            }
-
             if (!this.isEligibleCustomer(transaction, context, customerId)) {
                 throw this.confirmationDenied(context, command.auditContext, nowMs, 'customer-not-eligible');
             }
@@ -422,9 +393,7 @@ export class ConfirmCustomerSelectionService {
             });
         }
 
-        return completion.value.kind === 'selection-required'
-            ? Object.freeze({ status: 'selection-required' as const, options: completion.value.options })
-            : Object.freeze({ status: 'confirmed' as const, value: completion.value.value });
+        return Object.freeze({ status: 'confirmed' as const, value: completion.value.value });
     }
 
     private isEligibleCustomer(

@@ -14,6 +14,7 @@ import {
     addDuration,
     createDuration,
     DurationEvaluationError,
+    parseUnixTimestampSeconds,
     type Duration,
     type DurationComponents,
     type UnixTimestampSeconds,
@@ -68,6 +69,15 @@ export const DURATION_POLICIES = Object.freeze({
 /** A setting whose value is validated independently before deadline clipping. */
 export type DurationSetting = keyof typeof DURATION_POLICIES;
 
+/** Session values are elapsed-time only and share a ceiling beyond their stricter key caps. */
+const SESSION_DURATION_SETTINGS: ReadonlySet<DurationSetting> = new Set([
+    'JWT_LIFETIME',
+    'REFRESH_LIFETIME',
+    'SESSION_IDLE_TIMEOUT',
+    'SESSION_ABSOLUTE_TIMEOUT',
+]);
+const MAX_SESSION_DURATION = makeDuration({ hours: 720 });
+
 /** Typed reasons for rejecting a configured duration. */
 export type DurationSettingErrorReason =
     | 'invalid-value'
@@ -104,15 +114,28 @@ export const validateDurationSetting = (
     reference: UnixTimestampSeconds
 ): BoundedDuration => {
     const policy = DURATION_POLICIES[setting];
+    const isSessionDuration = SESSION_DURATION_SETTINGS.has(setting);
+
+    try {
+        parseUnixTimestampSeconds(reference);
+    } catch {
+        throw new DurationSettingValidationError(setting, 'invalid-reference');
+    }
+
+    if (isSessionDuration && (duration.years > 0 || duration.months > 0)) {
+        throw new DurationSettingValidationError(setting, 'invalid-value');
+    }
 
     let valueDeadline: UnixTimestampSeconds;
     let minimumDeadline: UnixTimestampSeconds;
     let maximumDeadline: UnixTimestampSeconds;
+    let maximumSessionDeadline: UnixTimestampSeconds | undefined;
 
     try {
         valueDeadline = addDuration(reference, duration);
         minimumDeadline = addDuration(reference, policy.minimum);
         maximumDeadline = addDuration(reference, policy.maximum);
+        maximumSessionDeadline = isSessionDuration ? addDuration(reference, MAX_SESSION_DURATION) : undefined;
     } catch (error) {
         throw new DurationSettingValidationError(
             setting,
@@ -130,7 +153,10 @@ export const validateDurationSetting = (
         throw new DurationSettingValidationError(setting, 'below-minimum');
     }
 
-    if (valueDeadline > maximumDeadline) {
+    if (
+        valueDeadline > maximumDeadline ||
+        (maximumSessionDeadline !== undefined && valueDeadline > maximumSessionDeadline)
+    ) {
         throw new DurationSettingValidationError(setting, 'above-maximum');
     }
 
