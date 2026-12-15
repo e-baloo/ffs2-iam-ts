@@ -110,6 +110,16 @@ async function run() {
                 keySet,
                 initialAuthTime: initial.auth_time,
             });
+        } else if (options.refreshProbeStartSeconds !== undefined) {
+            failureStage = 'refresh-probe-sequence';
+            report.refreshProbes = await checkRefreshSequence({
+                startSeconds: options.refreshProbeStartSeconds,
+                count: options.refreshProbeCount,
+                refreshToken: tokens.refresh_token,
+                tokenEndpoint,
+                keySet,
+                initialAuthTime: initial.auth_time,
+            });
         }
 
         failureStage = 'report';
@@ -117,7 +127,8 @@ async function run() {
 
         if (
             !initialEvidenceCheck ||
-            (options.refreshAfterSeconds !== undefined && report.refresh?.checksPassed !== true)
+            (options.refreshAfterSeconds !== undefined && report.refresh?.checksPassed !== true) ||
+            (options.refreshProbeStartSeconds !== undefined && report.refreshProbes?.checksPassed !== true)
         ) {
             process.exitCode = 1;
         }
@@ -226,6 +237,70 @@ async function checkRefresh({ delaySeconds, refreshToken, tokenEndpoint, keySet,
     console.info(`Holding the refresh token in memory; waiting ${delaySeconds} seconds before the refresh check.`);
     await new Promise((resolve) => setTimeout(resolve, delaySeconds * 1_000));
 
+    const probe = await requestRefreshProbe({
+        refreshToken,
+        tokenEndpoint,
+        keySet,
+        initialAuthTime,
+    });
+
+    const { nextRefreshToken: _nextRefreshToken, ...reportedProbe } = probe;
+    return { ...reportedProbe, delaySeconds };
+}
+
+async function checkRefreshSequence({ startSeconds, count, refreshToken, tokenEndpoint, keySet, initialAuthTime }) {
+    if (typeof refreshToken !== 'string' || refreshToken.length === 0) {
+        return {
+            available: false,
+            checksPassed: false,
+            probes: [],
+            reason: 'Keycloak did not return a regular refresh token.',
+        };
+    }
+
+    const probes = [];
+    let activeRefreshToken = refreshToken;
+    let previousProbeSecond = 0;
+
+    for (let index = 0; index < count; index += 1) {
+        const probeSecond = startSeconds + index;
+        const waitSeconds = probeSecond - previousProbeSecond;
+        console.info(`Holding the refresh token in memory; waiting ${waitSeconds} seconds for probe ${probeSecond}.`);
+        await new Promise(resolve => setTimeout(resolve, waitSeconds * 1_000));
+
+        const probe = await requestRefreshProbe({
+            refreshToken: activeRefreshToken,
+            tokenEndpoint,
+            keySet,
+            initialAuthTime,
+        });
+
+        if (!probe.available) {
+            return {
+                available: false,
+                checksPassed: false,
+                probes,
+                reason: probe.reason,
+            };
+        }
+
+        activeRefreshToken = probe.nextRefreshToken ?? activeRefreshToken;
+        previousProbeSecond = probeSecond;
+        const { nextRefreshToken: _nextRefreshToken, ...reportedProbe } = probe;
+        probes.push({
+            secondsAfterCodeExchange: probeSecond,
+            ...reportedProbe,
+        });
+    }
+
+    return {
+        available: true,
+        probes,
+        checksPassed: probes.every(probe => probe.checksPassed),
+    };
+}
+
+async function requestRefreshProbe({ refreshToken, tokenEndpoint, keySet, initialAuthTime }) {
     const refreshed = await fetchJson(tokenEndpoint, {
         method: 'POST',
         headers: { 'content-type': 'application/x-www-form-urlencoded' },
@@ -252,11 +327,13 @@ async function checkRefresh({ delaySeconds, refreshToken, tokenEndpoint, keySet,
 
     return {
         available: true,
-        delaySeconds,
         idToken: claimReport,
         authTimeUnchanged,
         markerMatchesConservativeFreshness,
         checksPassed: authTimeUnchanged && markerMatchesConservativeFreshness,
+        ...(typeof refreshed.refresh_token === 'string' && refreshed.refresh_token.length > 0
+            ? { nextRefreshToken: refreshed.refresh_token }
+            : {}),
     };
 }
 
@@ -406,10 +483,16 @@ function validateProviderEndpoint(value, issuerUrl) {
 }
 
 function parseOptions(args) {
-    const parsed = { timeoutSeconds: 180, refreshAfterSeconds: undefined, exchangeDelaySeconds: 0 };
+    const parsed = {
+        timeoutSeconds: 180,
+        refreshAfterSeconds: undefined,
+        refreshProbeStartSeconds: undefined,
+        refreshProbeCount: undefined,
+        exchangeDelaySeconds: 0,
+    };
 
     for (const arg of args) {
-        const match = /^--(timeout-seconds|refresh-after-seconds|exchange-delay-seconds)=(\d+)$/.exec(arg);
+        const match = /^--(timeout-seconds|refresh-after-seconds|refresh-probe-start-seconds|refresh-probe-count|exchange-delay-seconds)=(\d+)$/.exec(arg);
 
         if (!match) {
             throw new Error('Invalid command-line option');
@@ -425,11 +508,24 @@ function parseOptions(args) {
             parsed.timeoutSeconds = value;
         } else if (match[1] === 'refresh-after-seconds' && value >= 0 && value <= 1_800) {
             parsed.refreshAfterSeconds = value;
+        } else if (match[1] === 'refresh-probe-start-seconds' && value >= 0 && value <= 1_800) {
+            parsed.refreshProbeStartSeconds = value;
+        } else if (match[1] === 'refresh-probe-count' && value >= 2 && value <= 10) {
+            parsed.refreshProbeCount = value;
         } else if (match[1] === 'exchange-delay-seconds' && value >= 0 && value <= 30) {
             parsed.exchangeDelaySeconds = value;
         } else {
             throw new Error('Invalid command-line option range');
         }
+    }
+
+    if (
+        (parsed.refreshProbeStartSeconds === undefined) !== (parsed.refreshProbeCount === undefined) ||
+        (parsed.refreshProbeStartSeconds !== undefined && parsed.refreshAfterSeconds !== undefined) ||
+        (parsed.refreshProbeStartSeconds !== undefined &&
+            parsed.refreshProbeStartSeconds + parsed.refreshProbeCount - 1 > 1_800)
+    ) {
+        throw new Error('Refresh probe sequence options are incomplete or incompatible.');
     }
 
     return parsed;

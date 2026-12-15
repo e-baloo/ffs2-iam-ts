@@ -116,7 +116,7 @@ These are for the isolated Keycloak POC or its browser test helper, not the IAM 
 | `KEYCLOAK_POC_ISSUER` | Passkey test helper | `http://localhost:18080/realms/iam-passkey-test`; override for another local POC issuer. |
 | `KEYCLOAK_POC_CLOCK_UNCERTAINTY_MS` | Passkey test helper | `1000`; integer `0`–`60000` milliseconds. |
 
-The passkey helper also accepts command-line options such as `--refresh-after-seconds`; these are flags, not environment variables. The Keycloak POC and helper are development-only and do not qualify a production deployment.
+The passkey helper also accepts command-line options such as `--refresh-after-seconds` and the paired `--refresh-probe-start-seconds` / `--refresh-probe-count`; these are flags, not environment variables. The Keycloak POC and helper are development-only and do not qualify a production deployment.
 
 NATS JetStream is available on `127.0.0.1:4222` and persists data in a named volume. Its monitoring endpoint is not published to the host. IAM initializes its SQLite schema and has internal persistence slices, but it does not yet expose ordinary business writes or connect to NATS.
 
