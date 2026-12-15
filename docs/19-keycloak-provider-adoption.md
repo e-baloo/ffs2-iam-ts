@@ -1,16 +1,40 @@
 # Keycloak provider decision and IAM integration boundary
 
-Date: 2026-12-13.
+Initial evidence date: 2026-12-13. Decision-boundary update: 2026-12-15.
 
-Status: **Keycloak is the selected authentication authority for human OIDC and machine `client_credentials`. A positive passkey login, signed UV=false rejection, 310-second refresh, one existing-SSO reauthentication, the configured mapper max-age boundary, and one successful IAM bootstrap callback have been observed in isolated test environments. The callback success was limited to a disposable SQLite database and validated the exact subject and fresh WebAuthn-UV evidence. Chrome still displayed “Not secure” during that callback, so browser TLS trust remains unqualified. Broader SSO/recovery behavior, successful-callback replay, and normal IAM session/login integration remain unqualified.** This decision supersedes the earlier Logto provider decision in [ADR-047](09-decisions-open-questions.md#accepted-architecture-decisions).
+Status: **Keycloak is the selected initial human OIDC provider and upstream machine-client authentication provider behind IAM-owned contracts. IAM owns the machine token boundary and issues the machine access JWT; Keycloak is replaceable behind a provider adapter.** A positive passkey login, signed UV=false rejection, 310-second refresh, one existing-SSO reauthentication, the configured mapper max-age boundary, and one successful IAM bootstrap callback have been observed in isolated test environments. The callback success was limited to a disposable SQLite database and validated the exact subject and fresh WebAuthn-UV evidence. Chrome still displayed “Not secure” during that callback, so browser TLS trust remains unqualified. Broader SSO/recovery behavior, successful-callback replay, normal IAM session/login integration, and the machine provider adapter remain unqualified. This decision supersedes the earlier Logto provider decision in [ADR-047](09-decisions-open-questions.md#accepted-architecture-decisions).
 
 ## Decision and ownership
 
-Use Keycloak as the external identity and OAuth authority for human users and machine clients. Keycloak verifies credentials and issues OIDC/OAuth tokens. IAM remains authoritative for internal User identity bindings, customer memberships, machine-principal bindings, application sessions, authorization, scoped RBAC, and business permissions. A valid Keycloak token alone never grants IAM access.
+Use Keycloak as the initial external identity provider for human OIDC and as the initial upstream authenticator for machine-client credentials. Keep both behind IAM-owned application contracts. Human login remains standard OIDC: the browser may be redirected to the selected provider, while IAM owns connection selection, token validation, session state, and the application token returned to its clients. Machine clients call only IAM's token boundary, and IAM issues the machine access JWT under the stable IAM issuer. Any Keycloak token or provider-specific claim used internally during machine credential validation stays inside the IAM/provider adapter and is never returned to the Batch or consuming APIs. IAM remains authoritative for internal User identity bindings, customer memberships, machine-principal bindings, application sessions, authorization, scoped RBAC, and business permissions. A valid provider token alone never grants IAM access.
+
+Keycloak is an initial implementation choice, not part of the Batch-facing machine-token contract. Replacing it must not require Batch clients or consuming APIs to change their IAM endpoint, IAM issuer/JWKS trust, audience, or scope semantics. Provider configuration, credential verification, external identity mapping, and safe migration/rebinding of provider-specific machine bindings still require a qualified transition; provider replacement does not imply zero downtime. For humans, a new provider may produce a different `(issuer, sub)`; the exact-identity rule remains, so account continuity requires an explicit approved migration and never automatic email-based linking.
+
+### Machine token boundary
+
+The approved machine flow is:
+
+```text
+Batch / machine client
+    -- client_credentials + requested resource/scopes --> IAM token endpoint
+IAM token endpoint
+    -- provider-specific authentication via adapter --> Keycloak (initial provider)
+    <-- validated authentication result / provider evidence --
+IAM
+    -- IAM-signed access JWT --> Batch / machine client
+Batch / machine client
+    -- Bearer IAM JWT --> consuming BC API
+Consuming BC API
+    -- valid token + BC mTLS identity --> IAM authorization/RBAC check
+```
+
+The exact backend credential-validation mechanism is not yet selected. If provider authentication yields a provider token, it is internal evidence for IAM to validate and must not escape to the machine client or resource API. IAM resolves the validated provider client identity to one active exact machine binding, applies the approved audience/scope ceiling, and signs a token with the stable IAM issuer and IAM machine-principal identity. The endpoint contract, supported client-authentication methods, error/outage behavior, and token/JWKS rotation remain implementation/qualification gates; the diagram approves the boundary, not a particular proxy or token-exchange protocol.
+
+Machine client credentials remain held by the Batch and are presented only over TLS to IAM's token endpoint. IAM must not persist, log, echo, or place raw credentials in audit. Any backend forwarding or verification must be explicitly designed and qualified. The internal provider identity pair remains exact and provider-scoped for binding resolution; it is not exposed as the IAM-issued token's provider-specific identity.
 
 Do not run Keycloak from the main Compose stack. Its isolated development POC lives under [`poc/keycloak`](../poc/keycloak/README.md), pinned to Keycloak `26.8.2`, loopback-only, in development mode with an embedded database. Rauthy has been removed from the checked-in main Compose service list. Its already-existing containers were stopped and its data volumes are intentionally retained; historical Rauthy research documents remain historical evidence only.
 
-The machine authority decision does not mean the `client_credentials` flow is implemented. ADR-049 approves resource-specific audiences and token scopes as exact permission-ID ceilings intersected with IAM RBAC. Before enabling the flow, test Keycloak service-client registration, the exact signed client-identity claim and scope/audience mappers, issuer/key trust, credential handling and two-credential or dual-client rotation. Machine client IDs are never treated as human `(issuer, sub)` identities. No new authorization semantics are delegated to Keycloak.
+The machine token boundary does not mean the `client_credentials` flow is implemented. ADR-049 approves exact resource audiences and token scopes as PermissionId ceilings intersected with current IAM RBAC; ADR-051 makes IAM the token issuer. Before enabling the flow, test the Keycloak adapter's credential-validation method, exact verified client-identity claim, internal provider-token trust if applicable, resource/scope mapping, IAM signing/JWKS publication and rotation, credential handling, and dual-client overlap/retirement. Machine client IDs are never treated as human `(issuer, sub)` identities. No authorization decision is delegated to Keycloak.
 
 ## Evidence available today
 

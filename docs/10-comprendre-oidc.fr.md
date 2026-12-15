@@ -2,7 +2,7 @@
 
 Ce guide explique l'architecture prévue, pas une solution déjà implémentée. Il complète le [plan d'authentification](03-authentication-security.md).
 
-**Décision fournisseur mise à jour le 6 décembre 2026 (ADR-048) : Keycloak est l'autorité OIDC humaine et `client_credentials` machine cible de la V1.** Un realm de test Keycloak 26.8.2 séparé contient un client PKCE public et un flow WebAuthn Passwordless requis avec UV ; l'import et sa configuration sont vérifiés, mais aucun utilisateur, token ni parcours passkey n'a encore été qualifié. Un callback de bootstrap opérateur et un vérificateur de token existent, mais aucun flux humain ou machine n'est qualifié. La preuve AMR privée ne vaut pas preuve UV avant tests positifs/négatifs du flow WebAuthn/mapper. Entra ID et Google restent des adaptateurs futurs ; plusieurs connexions approuvées par customer restent prévues. Keycloak n'est pas démarré par le Compose principal. Rauthy a été retiré de ce Compose ; ses volumes existants sont conservés. Voir [la décision Keycloak](19-keycloak-provider-adoption.md).
+**Décision fournisseur mise à jour le 15 décembre 2026 (ADR-048/051) : Keycloak est le fournisseur OIDC humain initial et le fournisseur amont initial d'authentification machine derrière des contrats IAM. IAM émet le JWT machine stable ; le Batch n'appelle pas Keycloak directement.** Un realm de test Keycloak 26.8.2 séparé contient un client PKCE public et un flow WebAuthn Passwordless requis avec UV ; l'import et sa configuration sont vérifiés, mais aucun parcours humain normal ni flux machine n'est qualifié. Un callback de bootstrap opérateur et un vérificateur de token existent, mais aucun flux public humain ou machine n'est qualifié. La preuve AMR privée ne vaut pas preuve UV avant qualification du flow WebAuthn/mapper. Entra ID et Google restent des adaptateurs humains futurs ; plusieurs connexions approuvées par customer restent prévues. Keycloak n'est pas démarré par le Compose principal. Rauthy a été retiré de ce Compose ; ses volumes existants sont conservés. Voir [la décision Keycloak](19-keycloak-provider-adoption.md).
 
 **Pour les utilisateurs humains ordinaires des deux customers initiaux, Alpha `1000000001` et Beta `1000000002`, une passkey résistante au phishing et sa preuve vérifiée sont obligatoires par défaut.** Mot de passe, OTP email ou MFA générique ne suffisent pas à cette éligibilité. Les autres profils customer restent des possibilités conceptuelles futures ; le minimum obligatoire des opérateurs/administrateurs n'est pas abaissé.
 
@@ -463,7 +463,7 @@ Un `allowed=true` déclaré par le BC n'est pas une autorité. Si un BC utilise 
 
 Le BC Core reste responsable de ses données. Un tenant envoyé par le navigateur n'est pas à lui seul une preuve que la facture appartient à ce tenant.
 
-Ops/Infra fournit les certificats de production et les éléments de confiance ; aucune automatisation d'autorité de certification IAM n'est prévue. La liaison exacte certificat/BC et les allowlists restent des contrats techniques. Cette identité de service est distincte du JWT utilisateur transmis et des machines métier customer utilisant OAuth2 `client_credentials`, dont le fonctionnement ne change pas.
+Ops/Infra fournit les certificats de production et les éléments de confiance ; aucune automatisation d'autorité de certification IAM n'est prévue. La liaison exacte certificat/BC et les allowlists restent des contrats techniques. Cette identité de service est distincte du JWT utilisateur transmis et du JWT machine IAM obtenu via OAuth2 `client_credentials` sur l’endpoint IAM ; le provider amont reste derrière l’adaptateur.
 
 Le routage **SPA/IAM partage une seule origine HTTPS derrière un reverse proxy**, désormais approuvé. L'issuer Keycloak n'a pas besoin de partager cette origine. Aucun hostname réel n'est fourni ; exemples synthétiques et certificats proxy de production fournis par Ops/Infra. Conserver Origin/CSRF, cookies Secure/HttpOnly, JWT en mémoire et Swagger public avec appels API protégés.
 
@@ -712,22 +712,25 @@ Exemple : un traitement automatique importe des factures pour le customer `10000
 
 Il ne saisit pas de mot de passe utilisateur et n'ouvre pas une session SPA. Il utilise un **service principal**, c'est-à-dire une identité technique rattachée à ce customer.
 
-Le flux retenu s'appelle **client_credentials** : le service s'authentifie auprès d'un serveur OAuth2 pour obtenir un access token destiné à notre API.
+Le flux retenu s'appelle **client_credentials** : le service demande un access token à la façade OAuth2 d'IAM. IAM valide les credentials auprès du fournisseur configuré derrière un adaptateur, puis émet lui-même le token IAM destiné à notre API.
 
 ### Schéma 7 — Accès machine
 
 ```mermaid
 sequenceDiagram
     participant M as Service d'import
-    participant P as Serveur OAuth2 approuvé<br/>Autorité machine à décider
+    participant I as Façade OAuth2 IAM<br/>Émetteur stable du token machine
+    participant P as Fournisseur amont<br/>Keycloak initial, remplaçable
     participant C as BC Core
-    participant I as BC IAM
 
-    M->>P: client_credentials<br/>Authentification du client par secret ou clé
-    P-->>M: Access token pour l'API applicative
-    M->>C: Importer des factures + access token
-    C->>I: Vérifier token et permission<br/>sur le customer / tenant de l'import
-    I->>I: Valider émetteur, destinataire et identité client<br/>Résoudre le service principal enregistré
+    M->>I: client_credentials + audience/scopes demandés
+    I->>P: Authentifier le client via l'adaptateur fournisseur
+    P-->>I: Résultat/preuve d'authentification fournisseur
+    I->>I: Résoudre le binding et le ServicePrincipal<br/>Appliquer audience/scopes et signer le JWT IAM
+    I-->>M: JWT IAM (issuer IAM stable)
+    M->>C: Importer des factures + JWT IAM
+    C->>I: Vérifier le token et demander l'autorisation<br/>sur le customer / tenant de l'import
+    I->>I: Valider issuer IAM, audience, identité machine<br/>et RBAC courant
     I->>I: Vérifier customer et tenant active<br/>et rôle explicite
     I-->>C: Autorisé ou refusé
     C-->>M: Résultat ou refus
@@ -736,12 +739,14 @@ sequenceDiagram
 Points importants :
 
 - Ce flux n'est pas une connexion OIDC de personne et ne produit pas une session utilisateur.
-- Il faut demander un token pour **notre API**, pas un token destiné à Microsoft Graph ou à une API Google.
+- Le Batch appelle uniquement l'endpoint de token IAM. Keycloak est le fournisseur amont initial derrière un adaptateur, pas l'issuer du token reçu par le Batch ; un remplacement du fournisseur ne doit pas changer le contrat token IAM.
+- Il faut demander un token pour **la ressource BC exacte**, pas un token destiné à Microsoft Graph ou à une API Google.
 - IAM connaît l'association entre l'identité du client OAuth et le service principal interne ; un `customer_id` envoyé dans une requête ne peut pas changer cette association.
-- Le secret du client reste dans le service qui demande le token, pas dans le navigateur et pas nécessairement dans IAM.
-- Un access token JWT est validé par signature et claims ; un token opaque nécessite un mécanisme de validation prévu avec son émetteur, par exemple une introspection si disponible. Les formats supportés doivent être précisés à l'implémentation.
+- Le credential est conservé par le Batch et présenté à IAM sur TLS. IAM ne doit ni le persister, ni le journaliser, ni le renvoyer ; le mécanisme exact par lequel l'adaptateur le fait vérifier par le fournisseur reste à qualifier.
+- Le JWT reçu par le Batch est signé par IAM, avec un issuer IAM stable. Un token Keycloak éventuellement obtenu comme preuve interne ne sort pas d'IAM et n'est pas envoyé aux API BC.
+- Le scope PermissionId du JWT IAM est un plafond ; la permission finale dépend aussi du RBAC IAM courant. La signature et les claims sont vérifiés par l'API consommatrice, puis IAM refait la décision d'autorisation.
 
-Keycloak est également l'autorité sélectionnée pour `client_credentials`, mais ce flux est séparé de l'OIDC humain et reste à implémenter/qualifier. « Se connecter avec Google » ne signifie pas que Google fournit automatiquement un `client_credentials` adapté à nos API. Les deux profils de token ne fusionnent pas leurs identités.
+Keycloak est le fournisseur amont initial de cette authentification machine, mais le contrat client et l'issuer du token appartiennent à IAM. Ce flux reste à implémenter/qualifier. « Se connecter avec Google » ne signifie pas que Google fournit automatiquement un `client_credentials` adapté à nos API. Les profils humain et machine ne fusionnent pas leurs identités.
 
 ### Rotation avec deux credentials
 
@@ -811,7 +816,7 @@ Ne pas confondre cette rotation avec celle des **clés de signature des JWT du f
 | L'audit obligatoire d'une suppression de rôle, d'un logout ou d'un changement de binding échoue. | Transaction locale annulée, aucun succès annoncé ; état métier, audit et outbox doivent être validés ensemble. |
 | Un refresh ordinaire rencontre une panne d'écriture. | Aucun succès malgré l'absence d'événement d'audit séparé pour le refresh normal : sa rotation modifie l'état durable. |
 
-Les défauts et plafonds par durée, unités écoulées de session (plafond global 720 heures), unités calendaires UTC pour la rétention, activité durable, refresh strict/reprise sans ancienne session, validation locale du JWT puis contrôle IAM gRPC, mTLS, manifestes/approbations customer, dernier opérateur, cache BC facultatif et rejet de surcharge sont décidés. Keycloak est l'autorité sélectionnée pour l'OIDC humain et `client_credentials` machine, mais le POC isolé n'a qualifié ni l'un ni l'autre. Le vérificateur RS256 exige le marqueur AMR privé `urn:ffs2:iam:amr:webauthn-uv`; la correspondance avec UV est conditionnée au flow WebAuthn Passwordless requis, UV obligatoire et mapper exclusivement configuré/testé. Le `auth_time` a une précision source d'une seconde. Le callback bootstrap Keycloak exige state/PKCE/nonce, `iss` et un `sub` exact, mais n'a pas été testé contre un realm applicatif. Le vérificateur et le helper de fraîcheur ne sont pas reliés au flux ordinaire de login, au jeton IAM ou aux routes ; la tranche de persistance de session n'est pas alimentée par un callback normal. Le POC Logto et les recherches Rauthy sont historiques. Restent à réaliser/qualifier : realm/client, state/PKCE, échange code réel, signature/persistance IAM, cas OTP/SSO/récupération/UV, résolution d'une seconde et incertitude d'horloge, RP ID/domaine, support des notifications/API/scopes/cadence/fencing, flux machine et rotation, ainsi que DTO/noms/version/hash/retry, grammaires/Unicode/timing/cache/RPC et contrats du futur adaptateur de configuration. Aucun déploiement/pin Keycloak de production n'est approuvé. Voir le [registre](09-decisions-open-questions.md) et [la décision d'adoption](19-keycloak-provider-adoption.md) ; pagination inchangée.
+Les défauts et plafonds par durée, unités écoulées de session (plafond global 720 heures), unités calendaires UTC pour la rétention, activité durable, refresh strict/reprise sans ancienne session, validation locale du JWT puis contrôle IAM gRPC, mTLS, manifestes/approbations customer, dernier opérateur, cache BC facultatif et rejet de surcharge sont décidés. Keycloak est le fournisseur OIDC humain et le fournisseur amont initial d’authentification machine derrière IAM (ADR-048/051), mais le POC isolé ne qualifie aucun flux métier. IAM est l’issuer stable des JWT machine ; le Batch n’appelle pas Keycloak directement. Le vérificateur RS256 exige le marqueur AMR privé `urn:ffs2:iam:amr:webauthn-uv`; la correspondance avec UV est conditionnée au flow WebAuthn Passwordless requis, UV obligatoire et mapper exclusivement configuré/testé. Le `auth_time` a une précision source d'une seconde. Le callback bootstrap Keycloak exige state/PKCE/nonce, `iss` et un `sub` exact, mais n'a pas été testé contre un realm applicatif. Le vérificateur et le helper de fraîcheur ne sont pas reliés au flux ordinaire de login, au jeton IAM ou aux routes ; la tranche de persistance de session n'est pas alimentée par un callback normal. Le POC Logto et les recherches Rauthy sont historiques. Restent à réaliser/qualifier : realm/client, state/PKCE, échange code réel, signature/persistance IAM, cas OTP/SSO/récupération/UV, résolution d'une seconde et incertitude d'horloge, RP ID/domaine, support des notifications/API/scopes/cadence/fencing, flux machine et rotation, ainsi que DTO/noms/version/hash/retry, grammaires/Unicode/timing/cache/RPC et contrats du futur adaptateur de configuration. Aucun déploiement/pin Keycloak de production n'est approuvé. Voir le [registre](09-decisions-open-questions.md) et [la décision d'adoption](19-keycloak-provider-adoption.md) ; pagination inchangée.
 
 ## 10. Résumé en cinq phrases
 
