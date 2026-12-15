@@ -37,6 +37,7 @@ describe('shared technical DI token declarations', () => {
         expect(Symbol.keyFor(IAM_DI_TOKENS.CUSTOMER_SESSION_AUDIT_EVENTS)).toBe('iam:customer-session-audit-events');
         expect(Symbol.keyFor(IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_SIGNER)).toBe('iam:customer-access-token-signer');
         expect(Symbol.keyFor(IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_VERIFIER)).toBe('iam:customer-access-token-verifier');
+        expect(Symbol.keyFor(IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_RUNTIME)).toBe('iam:customer-access-token-runtime');
         expect(Symbol.keyFor(IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_AUTHENTICATOR)).toBe(
             'iam:customer-access-token-authenticator'
         );

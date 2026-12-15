@@ -14,7 +14,7 @@ import { Module } from '@nestjs/common';
 import { Iso8601DurationParserAdapter } from './adapters/outbound/durations/Iso8601DurationParserAdapter';
 import { NodeUuidV7Adapter } from './adapters/outbound/crypto/NodeUuidV7Adapter';
 import { NodeRefreshCredentialAdapter } from './adapters/outbound/crypto/NodeRefreshCredentialAdapter';
-import { JoseCustomerAccessTokenAdapter } from './adapters/outbound/crypto/JoseCustomerAccessTokenAdapter';
+import { AtomicCustomerAccessTokenAdapter } from './adapters/outbound/crypto/AtomicCustomerAccessTokenAdapter';
 import { NodeSelectionCredentialAdapter } from './adapters/outbound/crypto/NodeSelectionCredentialAdapter';
 import { ConsoleAuditFailureLoggerAdapter } from './adapters/outbound/logging/ConsoleAuditFailureLoggerAdapter';
 import { CatalogUserIdentityAuditEventFactoryAdapter } from './adapters/outbound/audit/CatalogUserIdentityAuditEventFactoryAdapter';
@@ -32,8 +32,14 @@ import { AuthenticateCustomerAccessTokenService } from './application/authentica
 import { SwitchCustomerSessionService } from './application/sessions/SwitchCustomerSessionService';
 import { SystemClockAdapter } from './adapters/outbound/clock/SystemClockAdapter';
 import { DefaultConfigAdapter } from './adapters/outbound/config/DefaultConfigAdapter';
-import { readCustomerAccessTokenVerificationConfiguration } from './adapters/outbound/config/CustomerAccessTokenVerificationConfiguration';
-import { JoseCustomerAccessTokenVerifierAdapter } from './adapters/outbound/crypto/JoseCustomerAccessTokenVerifierAdapter';
+import {
+    configuredSigner,
+    configuredVerifier,
+    createAccessTokenRuntime,
+    LocalCustomerAccessTokenRuntimeConfigurationAdapter,
+    readCustomerAccessTokenRuntimeConfiguration,
+} from './adapters/outbound/config/CustomerAccessTokenRuntimeConfiguration';
+import { CustomerAccessTokenRuntimeConfigurationSignalHandler } from './adapters/outbound/config/CustomerAccessTokenRuntimeConfigurationSignalHandler';
 import { OpenTelemetryAuditWriteMetricsAdapter } from './adapters/outbound/metrics/OpenTelemetryAuditWriteMetricsAdapter';
 import { readOpenTelemetryMetricsConfiguration } from './adapters/outbound/metrics/OpenTelemetryMetricsConfiguration';
 import {
@@ -47,7 +53,6 @@ import { InMemoryOidcLoginTransactionAdapter } from './adapters/outbound/oidc/In
 import { KeycloakAuthenticationEvidenceAdapter } from './adapters/outbound/oidc/KeycloakAuthenticationEvidenceAdapter';
 import { KeycloakAuthorizationCodeExchangeAdapter } from './adapters/outbound/oidc/KeycloakAuthorizationCodeExchangeAdapter';
 import { readKeycloakBootstrapConfiguration } from './adapters/outbound/config/KeycloakBootstrapConfiguration';
-import { readCustomerAccessTokenSigningConfiguration } from './adapters/outbound/config/CustomerAccessTokenSigningConfiguration';
 import { readKeycloakHumanLoginConfiguration } from './adapters/outbound/config/KeycloakHumanLoginConfiguration';
 import { COMMON_DI_TOKENS, IAM_DI_TOKENS } from './application/ports/di/tokens';
 import { HealthController } from './health/HealthController';
@@ -64,6 +69,7 @@ import { StartKeycloakAuthorizationService } from './application/authentication/
 import { ResolveExistingUserForLoginService } from './application/identities/ResolveExistingUserForLoginService';
 import { CreateCustomerSelectionContextService } from './application/customer-selection/CreateCustomerSelectionContextService';
 import { ConfirmCustomerSelectionService } from './application/customer-selection/ConfirmCustomerSelectionService';
+import { ReloadCustomerAccessTokenRuntimeConfigurationService } from './application/configuration/ReloadCustomerAccessTokenRuntimeConfigurationService';
 import { CUSTOMER_SELECTION_CONTEXT_MAX_TTL_MS } from './application/ports/CustomerSelectionRepositoryPort';
 import { AuditRetentionCleanupService } from './application/maintenance/AuditRetentionCleanupService';
 import type { AuditRetentionMaintenancePort } from './application/ports/AuditRetentionMaintenancePort';
@@ -79,6 +85,7 @@ import type { CustomerSessionAuditEventFactoryPort } from './application/ports/C
 import type { UuidV7Port } from './application/ports/UuidV7Port';
 import type { RefreshCredentialPort } from './application/ports/RefreshCredentialPort';
 import type { CustomerAccessTokenPort, CustomerAccessTokenVerifierPort } from './application/ports/CustomerAccessTokenPort';
+import type { CustomerAccessTokenRuntimeConfigurationPort } from './application/ports/CustomerAccessTokenRuntimeConfigurationPort';
 import type { AuditFailureLoggerPort } from './application/ports/AuditFailureLoggerPort';
 
 const DEFAULT_SQLITE_DATABASE_PATH = '/var/lib/iam/iam.sqlite';
@@ -370,26 +377,39 @@ const readSqliteDatabasePath = (): string => {
                     : new LogoutCustomerSessionService(unitOfWork, authenticator, clock, auditEvents),
         },
         {
+            provide: IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_RUNTIME,
+            useFactory: (): AtomicCustomerAccessTokenAdapter | null =>
+                createAccessTokenRuntime(readCustomerAccessTokenRuntimeConfiguration()),
+        },
+        {
             provide: IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_SIGNER,
-            useFactory: (): CustomerAccessTokenPort | null => {
-                const configuration = readCustomerAccessTokenSigningConfiguration();
-
-                return configuration === undefined ? null : new JoseCustomerAccessTokenAdapter(configuration);
-            },
+            inject: [IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_RUNTIME],
+            useFactory: configuredSigner,
         },
         {
             provide: IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_VERIFIER,
-            useFactory: (): CustomerAccessTokenVerifierPort | null => {
-                const signingConfiguration = readCustomerAccessTokenSigningConfiguration();
-                const verificationConfiguration = readCustomerAccessTokenVerificationConfiguration(
-                    process.env,
-                    signingConfiguration
-                );
-
-                return verificationConfiguration === undefined
+            inject: [IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_RUNTIME],
+            useFactory: configuredVerifier,
+        },
+        {
+            provide: LocalCustomerAccessTokenRuntimeConfigurationAdapter,
+            inject: [IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_RUNTIME],
+            useFactory: (runtime: AtomicCustomerAccessTokenAdapter | null): CustomerAccessTokenRuntimeConfigurationPort | null =>
+                runtime === null ? null : new LocalCustomerAccessTokenRuntimeConfigurationAdapter(runtime),
+        },
+        {
+            provide: ReloadCustomerAccessTokenRuntimeConfigurationService,
+            inject: [LocalCustomerAccessTokenRuntimeConfigurationAdapter],
+            useFactory: (configuration: CustomerAccessTokenRuntimeConfigurationPort | null) =>
+                configuration === null ? null : new ReloadCustomerAccessTokenRuntimeConfigurationService(configuration),
+        },
+        {
+            provide: CustomerAccessTokenRuntimeConfigurationSignalHandler,
+            inject: [ReloadCustomerAccessTokenRuntimeConfigurationService],
+            useFactory: (reloadConfiguration: ReloadCustomerAccessTokenRuntimeConfigurationService | null) =>
+                reloadConfiguration === null
                     ? null
-                    : new JoseCustomerAccessTokenVerifierAdapter(verificationConfiguration);
-            },
+                    : new CustomerAccessTokenRuntimeConfigurationSignalHandler(reloadConfiguration),
         },
         {
             provide: IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_AUTHENTICATOR,
