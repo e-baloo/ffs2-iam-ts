@@ -48,6 +48,8 @@ describe('SQLite application runtime and core schema', () => {
             expect(tables).toContain('tenant_refs');
             expect(tables).toContain('customer_memberships');
             expect(tables).toContain('tenant_memberships');
+            expect(tables).toContain('service_principals');
+            expect(tables).toContain('machine_client_bindings');
             expect(tables).toContain('sessions');
             expect(tables).toContain('session_authentication_evidence');
 
@@ -57,6 +59,123 @@ describe('SQLite application runtime and core schema', () => {
                     .all()
                     .map(row => (row as { readonly name: string }).name)
             ).toContain('coordination_id');
+        } finally {
+            unitOfWork.close();
+            rmSync(directory, { recursive: true, force: true });
+        }
+    });
+
+    it('constrains customer-bound principals and keeps at most two active exact client bindings', () => {
+        const directory = mkdtempSync(join(tmpdir(), 'ffs2-iam-machine-schema-'));
+        const filename = join(directory, 'iam.sqlite');
+        const unitOfWork = new SqliteUnitOfWorkAdapter(filename, () => undefined);
+
+        try {
+            new SqliteMigrationRunner(
+                unitOfWork.connectionForInfrastructure,
+                IAM_SQLITE_MIGRATIONS
+            ).migrate();
+
+            const connection = unitOfWork.connectionForInfrastructure;
+            connection.prepare(`
+                INSERT INTO customer_refs (customer_id, label, status, source_revision, updated_at_ms)
+                VALUES (?, ?, 'active', 1, 1)
+            `).run('1000000001', 'Customer Alpha');
+
+            expect(() =>
+                connection.prepare(`
+                    INSERT INTO service_principals (
+                        service_principal_id, customer_id, is_active, created_at_ms, updated_at_ms
+                    ) VALUES (?, ?, 1, 1, 1)
+                `).run('machine-principal-unlinked', '1000000002')
+            ).toThrow();
+
+            connection.prepare(`
+                INSERT INTO service_principals (
+                    service_principal_id, customer_id, is_active, created_at_ms, updated_at_ms
+                ) VALUES (?, ?, 1, 1, 1)
+            `).run('machine-principal-1', '1000000001');
+            connection.prepare(`
+                INSERT INTO service_principals (
+                    service_principal_id, customer_id, is_active, created_at_ms, updated_at_ms
+                ) VALUES (?, ?, 0, 1, 1)
+            `).run('machine-principal-inactive', '1000000001');
+
+            const insertBinding = connection.prepare(`
+                INSERT INTO machine_client_bindings (
+                    binding_id, service_principal_id, issuer, client_identifier, created_at_ms
+                ) VALUES (?, ?, ?, ?, ?)
+            `);
+
+            insertBinding.run('binding-1', 'machine-principal-1', 'https://issuer.example/realm', 'importer-v1', 10);
+            insertBinding.run('binding-2', 'machine-principal-1', 'https://issuer.example/realm', 'importer-v2', 11);
+
+            expect(() =>
+                insertBinding.run('binding-3', 'machine-principal-1', 'https://issuer.example/realm', 'importer-v3', 12)
+            ).toThrow(/binding is unavailable/);
+            expect(() =>
+                insertBinding.run(
+                    'binding-inactive',
+                    'machine-principal-inactive',
+                    'https://issuer.example/realm',
+                    'inactive-client',
+                    12
+                )
+            ).toThrow(/binding is unavailable/);
+            expect(() =>
+                insertBinding.run('binding-duplicate', 'machine-principal-1', 'https://issuer.example/realm', 'importer-v1', 13)
+            ).toThrow();
+            expect(() =>
+                connection.prepare('UPDATE service_principals SET customer_id = ? WHERE service_principal_id = ?')
+                    .run('1000000002', 'machine-principal-1')
+            ).toThrow(/customer is immutable/);
+            expect(() =>
+                connection.prepare('UPDATE service_principals SET service_principal_id = ? WHERE service_principal_id = ?')
+                    .run('machine-principal-renamed', 'machine-principal-1')
+            ).toThrow(/identity is immutable/);
+            expect(() =>
+                connection.prepare('UPDATE machine_client_bindings SET service_principal_id = ? WHERE binding_id = ?')
+                    .run('another-principal', 'binding-1')
+            ).toThrow(/identity is immutable/);
+
+            connection.prepare('UPDATE machine_client_bindings SET retired_at_ms = ? WHERE binding_id = ?')
+                .run(20, 'binding-1');
+            insertBinding.run('binding-3', 'machine-principal-1', 'https://issuer.example/realm', 'importer-v3', 21);
+
+            expect(() =>
+                connection.prepare('UPDATE machine_client_bindings SET retired_at_ms = NULL WHERE binding_id = ?')
+                    .run('binding-1')
+            ).toThrow(/retirement is terminal/);
+        } finally {
+            unitOfWork.close();
+            rmSync(directory, { recursive: true, force: true });
+        }
+    });
+
+    it('adds machine identity tables in migration 14 without changing existing IAM records', () => {
+        const directory = mkdtempSync(join(tmpdir(), 'ffs2-iam-machine-upgrade-'));
+        const filename = join(directory, 'iam.sqlite');
+        const unitOfWork = new SqliteUnitOfWorkAdapter(filename, () => undefined);
+
+        try {
+            const connection = unitOfWork.connectionForInfrastructure;
+            const previousMigrations = IAM_SQLITE_MIGRATIONS.filter(migration => migration.version <= 13);
+            new SqliteMigrationRunner(connection, previousMigrations).migrate();
+            connection.prepare(`
+                INSERT INTO customer_refs (customer_id, label, status, source_revision, updated_at_ms)
+                VALUES ('1000000001', 'Customer Alpha', 'active', 3, 10)
+            `).run();
+
+            expect(new SqliteMigrationRunner(connection, IAM_SQLITE_MIGRATIONS).migrate()).toEqual([14]);
+            expect(
+                connection.prepare('SELECT customer_id, label, source_revision FROM customer_refs').get()
+            ).toEqual({ customer_id: '1000000001', label: 'Customer Alpha', source_revision: 3 });
+            expect(
+                connection.prepare('SELECT count(*) AS count FROM service_principals').get()
+            ).toEqual({ count: 0 });
+            expect(
+                connection.prepare('SELECT count(*) AS count FROM machine_client_bindings').get()
+            ).toEqual({ count: 0 });
         } finally {
             unitOfWork.close();
             rmSync(directory, { recursive: true, force: true });

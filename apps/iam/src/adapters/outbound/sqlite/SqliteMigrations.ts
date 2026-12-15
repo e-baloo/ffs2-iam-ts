@@ -23,9 +23,10 @@ import customerSelectionContextsSql from './migrations/010_customer_selection_co
 import customerSelectionContextIdSql from './migrations/011_customer_selection_context_id.sql?raw';
 import customerSessionAuthenticationConnectionSql from './migrations/012_customer_session_authentication_connection.sql?raw';
 import auditCustomerSwitchMetadataSql from './migrations/013_audit_customer_switch_metadata.sql?raw';
+import machinePrincipalsAndClientBindingsSql from './migrations/014_machine_principals_and_client_bindings.sql?raw';
 import type { SqliteMigrationDefinition } from './SqliteMigrationRunner';
 
-/** Persisted IAM slices; selection orchestration, full RBAC, provider configuration and machines remain outstanding. */
+/** Persisted IAM slices; machine application services and other complete flows remain outstanding. */
 export const IAM_SQLITE_MIGRATIONS: readonly SqliteMigrationDefinition[] = Object.freeze([
     Object.freeze({
         version: 1,
@@ -91,5 +92,10 @@ export const IAM_SQLITE_MIGRATIONS: readonly SqliteMigrationDefinition[] = Objec
         version: 13,
         name: 'audit-customer-switch-metadata',
         sql: auditCustomerSwitchMetadataSql,
+    }),
+    Object.freeze({
+        version: 14,
+        name: 'machine-principals-and-client-bindings',
+        sql: machinePrincipalsAndClientBindingsSql,
     }),
 ]);

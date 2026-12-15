@@ -59,7 +59,7 @@ Ordinary successful refresh is not proposed as a separate audit event. Refresh r
 | --- | --- | --- | --- |
 | `machine.binding.created` / `machine.binding.creation_denied`; `machine.binding.deleted` / `machine.binding.deletion_denied` | Success: `completed`; denial: `machine-principal-unavailable`, `scope-unavailable`, `binding-already-exists`, `binding-not-found`, `invalid-command` | `machine-binding` / stable binding ID; concrete customer/tenant scope | Proposed required `machinePrincipalId`; define supported binding targets and deletion semantics first. Never include secret material, bearer credentials, private keys, or certificate contents/fingerprints. |
 
-Open decisions: whether machine principals can be platform-scoped, whether bindings are direct or inherited, and how credential rotation relates to a binding mutation.
+The initial SQLite schema models each ServicePrincipal as customer-bound and maps an exact issuer/client-identifier binding directly to one principal. It represents retirement as a terminal state; this does not approve an audit action or hard-delete behavior. Remaining audit decisions include whether principal creation needs a separate event from binding creation and how rotation/retirement maps to required mutation events. This candidate family remains unapproved.
 
 ### 5. Authentication configuration
 
