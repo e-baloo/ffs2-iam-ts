@@ -131,6 +131,85 @@ describe('AdminRolesController', () => {
     });
 });
 
+describe('AdminRolesController assignments', () => {
+    it('requires bc-iam:assignment.read at customer scope and reads only the principal\'s customer', async () => {
+        const authorizer = createAuthorizer();
+        const assignments = createAssignmentLister();
+        const app = await createApp(authorizer, createLister(), assignments);
+
+        try {
+            const response = await get(app, '/admin/roles/r-1/assignments?page=2&page_size=10', BEARER);
+
+            expect(response.statusCode).toBe(200);
+            expect(response.json()).toEqual(ASSIGNMENTS);
+            expect(authorizer.execute).toHaveBeenCalledExactlyOnceWith({
+                accessToken: 'header.payload.signature',
+                permissionId: 'bc-iam:assignment.read',
+                target: { kind: 'customer' },
+                requireRecentProof: false,
+            });
+            expect(assignments.execute).toHaveBeenCalledExactlyOnceWith({
+                customerId: '1000000001',
+                roleId: 'r-1',
+                page: 2,
+                page_size: 10,
+            });
+        } finally {
+            await app.close();
+        }
+    });
+
+    it('answers one 404 for a missing role and a malformed id, and validates the page before reading', async () => {
+        const assignments = createAssignmentLister();
+        assignments.execute.mockReturnValueOnce(undefined);
+        const app = await createApp(createAuthorizer(), createLister(), assignments);
+
+        try {
+            const missing = await get(app, '/admin/roles/other-customers-role/assignments', BEARER);
+            expect(missing.statusCode).toBe(404);
+            expect(missing.json()).toEqual({ error: 'not-found' });
+
+            for (const id of ['%20', 'a%2Fb', '-leading', 'semi%3Bcolon']) {
+                const malformed = await get(app, `/admin/roles/${id}/assignments`, BEARER);
+
+                expect(malformed.statusCode, id).toBe(404);
+                expect(malformed.json()).toEqual({ error: 'not-found' });
+            }
+
+            // Fastify refuses an oversized route parameter itself, before the guard or any service.
+            expect((await get(app, `/admin/roles/${'x'.repeat(129)}/assignments`, BEARER)).statusCode).toBe(414);
+            expect((await get(app, '/admin/roles/r-1/assignments?page_size=9', BEARER)).statusCode).toBe(400);
+            expect((await get(app, '/admin/roles/r-1/assignments?customerId=1000000002', BEARER)).statusCode).toBe(400);
+            expect(assignments.execute).toHaveBeenCalledTimes(1);
+        } finally {
+            await app.close();
+        }
+    });
+
+    it('is refused by the guard before any read, and fails closed when the read fails', async () => {
+        const authorizer = createAuthorizer();
+        const assignments = createAssignmentLister();
+        const app = await createApp(authorizer, createLister(), assignments);
+
+        try {
+            expect((await get(app, '/admin/roles/r-1/assignments', {})).statusCode).toBe(401);
+            authorizer.execute.mockResolvedValueOnce({ status: 'denied', reason: 'permission-not-in-role' });
+            expect((await get(app, '/admin/roles/r-1/assignments', BEARER)).statusCode).toBe(403);
+            expect(assignments.execute).not.toHaveBeenCalled();
+
+            assignments.execute.mockImplementationOnce(() => {
+                throw new Error('database detail');
+            });
+            const outage = await get(app, '/admin/roles/r-1/assignments', BEARER);
+
+            expect(outage.statusCode).toBe(503);
+            expect(outage.body).not.toContain('database');
+        } finally {
+            await app.close();
+        }
+    });
+});
+
 const get = (app: Awaited<ReturnType<typeof createApp>>, url: string, headers: Record<string, string>) =>
     app.inject({ method: 'GET', url, headers });
 
@@ -138,14 +217,21 @@ const createAuthorizer = () => ({
     execute: vi.fn(async (): Promise<unknown> => ({ status: 'allowed', principal: PRINCIPAL })),
 });
 
+const ASSIGNMENTS = Object.freeze({
+    items: [{ principal_kind: 'user', principal_id: 'user-a', created_at_ms: 20 }],
+    pagination: { page: 1, page_size: 25, total_items: 1, total_pages: 1 },
+});
+const createAssignmentLister = () => ({ execute: vi.fn((_command: unknown): unknown => ASSIGNMENTS) });
+
 const createLister = () => ({ execute: vi.fn((_command: unknown): unknown => PAGE) });
 
-const createApp = async (authorizer: unknown, roles: unknown) => {
+const createApp = async (authorizer: unknown, roles: unknown, assignments: unknown = createAssignmentLister()) => {
     const testingModule = await Test.createTestingModule({
         controllers: [AdminRolesController],
         providers: [
             { provide: IAM_DI_TOKENS.CUSTOMER_OPERATION_AUTHORIZER, useValue: authorizer },
             { provide: IAM_DI_TOKENS.CUSTOMER_ROLE_LISTER, useValue: roles },
+            { provide: IAM_DI_TOKENS.ROLE_ASSIGNMENT_LISTER, useValue: assignments },
         ],
     }).compile();
     const app = testingModule.createNestApplication(new FastifyAdapter());

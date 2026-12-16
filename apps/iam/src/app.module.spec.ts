@@ -29,6 +29,7 @@ import { LogoutCustomerSessionService } from './application/sessions/LogoutCusto
 import { ReloadCustomerAccessTokenRuntimeConfigurationService } from './application/configuration/ReloadCustomerAccessTokenRuntimeConfigurationService';
 import { AppModule } from './app.module';
 import type { KeycloakHumanLoginFlowPort } from './application/authentication/KeycloakHumanLoginFlowPort';
+import { AdminMembershipsController } from './adapters/inbound/http/AdminMembershipsController';
 import { AdminRolesController } from './adapters/inbound/http/AdminRolesController';
 import { CustomerSelectionController } from './adapters/inbound/http/CustomerSelectionController';
 import { CustomerSessionController } from './adapters/inbound/http/CustomerSessionController';
@@ -170,6 +171,7 @@ describe('AppModule ordinary human-login composition', () => {
             CustomerSelectionController,
             CustomerSessionController,
             AdminRolesController,
+            AdminMembershipsController,
         ]);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.KEYCLOAK_HUMAN_LOGIN_FLOW);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_VERIFIER);
@@ -188,6 +190,8 @@ describe('AppModule ordinary human-login composition', () => {
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.CUSTOMER_SESSION_SWITCHER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.CUSTOMER_SESSION_REFRESHER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.CUSTOMER_ROLE_LISTER);
+        expect(exportedProviders).not.toContain(IAM_DI_TOKENS.CUSTOMER_MEMBERSHIP_LISTER);
+        expect(exportedProviders).not.toContain(IAM_DI_TOKENS.ROLE_ASSIGNMENT_LISTER);
         expect(exportedProviders).not.toContain(LogoutCustomerSessionService);
         expect(exportedProviders).not.toContain(ReloadCustomerAccessTokenRuntimeConfigurationService);
         expect(exportedProviders).not.toContain(ResolveMachinePrincipalService);

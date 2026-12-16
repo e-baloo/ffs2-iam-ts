@@ -10,7 +10,8 @@
  * See LICENSE.md for the full license terms.
  */
 
-import { Controller, Get, Inject, Req, Res, UseGuards } from '@nestjs/common';
+import { Controller, Get, Inject, Param, Req, Res, UseGuards } from '@nestjs/common';
+import type { ListRoleAssignmentsService } from '../../../application/authorization/ListRoleAssignmentsService';
 import type { ListCustomerRolesService } from '../../../application/authorization/ListCustomerRolesService';
 import { IAM_DI_TOKENS } from '../../../application/ports/di/tokens';
 import { IAM_ADMINISTRATIVE_PERMISSIONS } from '../../../domain/authorization/IamAdministrativePermissions';
@@ -21,6 +22,7 @@ import {
     type AuthorizedCustomerPrincipal,
 } from './CustomerOperationGuard';
 import {
+    NOT_FOUND_BODY,
     UNAVAILABLE_BODY,
     readNumberedPageQuery,
     sendJson,
@@ -36,7 +38,10 @@ import {
 @Controller('admin/roles')
 @UseGuards(CustomerOperationGuard)
 export class AdminRolesController {
-    constructor(@Inject(IAM_DI_TOKENS.CUSTOMER_ROLE_LISTER) private readonly roles: ListCustomerRolesService) {}
+    constructor(
+        @Inject(IAM_DI_TOKENS.CUSTOMER_ROLE_LISTER) private readonly roles: ListCustomerRolesService,
+        @Inject(IAM_DI_TOKENS.ROLE_ASSIGNMENT_LISTER) private readonly assignments: ListRoleAssignmentsService
+    ) {}
 
     /** Numbered page (ADR-029) of the customer-scoped roles of the caller's customer. */
     @Get()
@@ -63,4 +68,41 @@ export class AdminRolesController {
             return sendJson(reply, 503, UNAVAILABLE_BODY);
         }
     }
+
+    /**
+     * Numbered page of the Users and machine principals holding a role. A role that is missing, malformed or owned
+     * by another customer (or the platform) is one and the same `404`, so role ids cannot be probed across customers.
+     */
+    @Get(':roleId/assignments')
+    @RequireCustomerOperation({ permissionId: IAM_ADMINISTRATIVE_PERMISSIONS.assignmentRead, target: { kind: 'customer' } })
+    listAssignments(
+        @Param('roleId') roleId: string,
+        @Req() request: HttpRequest,
+        @AuthorizedCustomer() principal: AuthorizedCustomerPrincipal | undefined,
+        @Res() reply: HttpReply
+    ): HttpReply {
+        const page = readNumberedPageQuery(request.query);
+
+        if (page === undefined) {
+            return sendJson(reply, 400, { error: 'invalid-request' });
+        }
+
+        if (principal === undefined) {
+            return sendJson(reply, 403, { error: 'forbidden' });
+        }
+
+        if (!ROLE_ID_PATTERN.test(roleId)) {
+            return sendJson(reply, 404, NOT_FOUND_BODY);
+        }
+
+        try {
+            const result = this.assignments.execute({ customerId: principal.customerId, roleId, ...page });
+
+            return result === undefined ? sendJson(reply, 404, NOT_FOUND_BODY) : sendJson(reply, 200, result);
+        } catch {
+            return sendJson(reply, 503, UNAVAILABLE_BODY);
+        }
+    }
 }
+
+const ROLE_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;

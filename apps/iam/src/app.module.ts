@@ -51,6 +51,8 @@ import { LogoutCustomerSessionService } from './application/sessions/LogoutCusto
 import { RotateCustomerSessionRefreshCredentialService } from './application/sessions/RotateCustomerSessionRefreshCredentialService';
 import { AuthenticateCustomerAccessTokenService } from './application/authentication/AuthenticateCustomerAccessTokenService';
 import { ListCustomerRolesService } from './application/authorization/ListCustomerRolesService';
+import { ListMembershipsService } from './application/authorization/ListMembershipsService';
+import { ListRoleAssignmentsService } from './application/authorization/ListRoleAssignmentsService';
 import { RefreshCustomerSessionService } from './application/sessions/RefreshCustomerSessionService';
 import { SwitchCustomerSessionService } from './application/sessions/SwitchCustomerSessionService';
 import { SystemClockAdapter } from './adapters/outbound/clock/SystemClockAdapter';
@@ -87,6 +89,7 @@ import {
 import { ListCustomerSelectionOptionsService } from './application/customer-selection/ListCustomerSelectionOptionsService';
 import { CancelCustomerSelectionContextService } from './application/customer-selection/CancelCustomerSelectionContextService';
 import { HumanLoginController } from './adapters/inbound/http/HumanLoginController';
+import { AdminMembershipsController } from './adapters/inbound/http/AdminMembershipsController';
 import { AdminRolesController } from './adapters/inbound/http/AdminRolesController';
 import { CustomerSelectionController } from './adapters/inbound/http/CustomerSelectionController';
 import { CustomerSessionController } from './adapters/inbound/http/CustomerSessionController';
@@ -489,6 +492,7 @@ const readSqliteDatabasePath = (): string => {
         CustomerSelectionController,
         CustomerSessionController,
         AdminRolesController,
+        AdminMembershipsController,
     ],
     providers: [
         { provide: COMMON_DI_TOKENS.CLOCK, useClass: SystemClockAdapter },
@@ -938,6 +942,16 @@ const readSqliteDatabasePath = (): string => {
                     failureLogger,
                     accessTokens
                 ),
+        },
+        {
+            provide: IAM_DI_TOKENS.CUSTOMER_MEMBERSHIP_LISTER,
+            inject: [IAM_DI_TOKENS.SQLITE_RUNTIME],
+            useFactory: (unitOfWork: IamUnitOfWorkPort): ListMembershipsService => new ListMembershipsService(unitOfWork),
+        },
+        {
+            provide: IAM_DI_TOKENS.ROLE_ASSIGNMENT_LISTER,
+            inject: [IAM_DI_TOKENS.SQLITE_RUNTIME],
+            useFactory: (unitOfWork: IamUnitOfWorkPort): ListRoleAssignmentsService => new ListRoleAssignmentsService(unitOfWork),
         },
         {
             provide: IAM_DI_TOKENS.CUSTOMER_ROLE_LISTER,

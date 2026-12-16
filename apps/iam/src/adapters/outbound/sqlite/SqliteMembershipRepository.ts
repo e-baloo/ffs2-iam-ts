@@ -15,7 +15,10 @@ import { createCustomerMembership, createTenantMembership } from '../../../domai
 import { parseCustomerId, parseTenantId, type CustomerId } from '../../../domain/identifiers';
 import type { CustomerMembership, TenantMembership } from '../../../domain/memberships';
 import { createTenantKey, type OrganizationStatus, type TenantKey } from '../../../domain/organization';
-import type { MembershipRepositoryPort } from '../../../application/ports/IamTransactionPort';
+import type {
+    MembershipListResult,
+    MembershipRepositoryPort,
+} from '../../../application/ports/IamTransactionPort';
 
 type CustomerMembershipRow = {
     readonly user_id: string;
@@ -36,6 +39,54 @@ type TenantMembershipRow = {
 /** Explicit SQLite mapping for membership data; instances are created per UoW transaction. */
 export class SqliteMembershipRepository implements MembershipRepositoryPort {
     constructor(private readonly connection: Database.Database) {}
+
+    listCustomerMemberships(
+        query: Readonly<{ customerId: CustomerId; offset: number; limit: number }>
+    ): MembershipListResult {
+        assertWindow(query.offset, query.limit);
+        const total = this.connection
+            .prepare('SELECT count(*) AS total_items FROM customer_memberships WHERE customer_id = ?')
+            .get(query.customerId) as { readonly total_items: number };
+        const rows = this.connection
+            .prepare(
+                `SELECT user_id, status, created_at_ms FROM customer_memberships
+                  WHERE customer_id = ? ORDER BY user_id LIMIT ? OFFSET ?`
+            )
+            .all(query.customerId, query.limit, query.offset) as ReadonlyArray<{
+            readonly user_id: string;
+            readonly status: 'active' | 'suspended';
+            readonly created_at_ms: number;
+        }>;
+
+        return Object.freeze({
+            items: Object.freeze(
+                rows.map(row => Object.freeze({ userId: row.user_id, status: row.status, createdAtMs: row.created_at_ms }))
+            ),
+            totalItems: total.total_items,
+        });
+    }
+
+    listTenantMemberships(query: Readonly<{ tenantKey: TenantKey; offset: number; limit: number }>): MembershipListResult {
+        assertWindow(query.offset, query.limit);
+        const { customerId, tenantId } = query.tenantKey;
+        const total = this.connection
+            .prepare('SELECT count(*) AS total_items FROM tenant_memberships WHERE customer_id = ? AND tenant_id = ?')
+            .get(customerId, tenantId) as { readonly total_items: number };
+        const rows = this.connection
+            .prepare(
+                `SELECT user_id, created_at_ms FROM tenant_memberships
+                  WHERE customer_id = ? AND tenant_id = ? ORDER BY user_id LIMIT ? OFFSET ?`
+            )
+            .all(customerId, tenantId, query.limit, query.offset) as ReadonlyArray<{
+            readonly user_id: string;
+            readonly created_at_ms: number;
+        }>;
+
+        return Object.freeze({
+            items: Object.freeze(rows.map(row => Object.freeze({ userId: row.user_id, createdAtMs: row.created_at_ms }))),
+            totalItems: total.total_items,
+        });
+    }
 
     findCustomerStatus(customerId: CustomerId): OrganizationStatus | undefined {
         const row = this.connection.prepare('SELECT status FROM customer_refs WHERE customer_id = ?').get(customerId) as
@@ -113,5 +164,11 @@ export class SqliteMembershipRepository implements MembershipRepositoryPort {
 const validateTimestamp = (timestamp: number): void => {
     if (!Number.isSafeInteger(timestamp) || timestamp < 0) {
         throw new TypeError('Membership timestamp is invalid.');
+    }
+};
+
+const assertWindow = (offset: number, limit: number): void => {
+    if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(limit) || limit < 1) {
+        throw new TypeError('Membership list window is invalid.');
     }
 };

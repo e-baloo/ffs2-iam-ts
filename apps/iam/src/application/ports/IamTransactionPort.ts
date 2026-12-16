@@ -24,8 +24,22 @@ import type { MachineTokenScopePolicyRepositoryPort } from './MachineTokenScopeP
 import type { PermissionCatalogAdministrationRepositoryPort } from './PermissionCatalogAdministrationRepositoryPort';
 import type { RoleRepositoryPort } from './RoleRepositoryPort';
 
+/** A membership as administrators see it: the internal User id, never an external identity. */
+export type MembershipListItem = Readonly<{
+    userId: string;
+    /** Customer memberships carry a status; tenant memberships have none. */
+    status?: 'active' | 'suspended';
+    createdAtMs: number;
+}>;
+
+export type MembershipListResult = Readonly<{ items: readonly MembershipListItem[]; totalItems: number }>;
+
 /** Minimal write/read repository available only inside a local IAM transaction. */
 export type MembershipRepositoryPort = {
+    /** Memberships of exactly this customer, ordered by User id; offset/limit are already validated. */
+    listCustomerMemberships(query: Readonly<{ customerId: CustomerId; offset: number; limit: number }>): MembershipListResult;
+    /** Memberships of exactly this tenant, ordered by User id; the caller checks that the tenant exists. */
+    listTenantMemberships(query: Readonly<{ tenantKey: TenantKey; offset: number; limit: number }>): MembershipListResult;
     findCustomerStatus(customerId: CustomerId): OrganizationStatus | undefined;
     findTenantStatus(key: TenantKey): OrganizationStatus | undefined;
     findCustomerMembership(

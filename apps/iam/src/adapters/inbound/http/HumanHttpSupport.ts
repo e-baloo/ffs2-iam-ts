@@ -138,6 +138,9 @@ export const hasJsonContentType = (request: HttpRequest): boolean => {
 
 export const UNAVAILABLE_BODY = Object.freeze({ error: 'unavailable' });
 
+/** One answer for "missing", "malformed id" and "belongs to someone else", so existence is never revealed. */
+export const NOT_FOUND_BODY = Object.freeze({ error: 'not-found' });
+
 export const isPlainObject = (value: unknown): value is Record<string, unknown> =>
     value !== null && typeof value === 'object' && !Array.isArray(value);
 

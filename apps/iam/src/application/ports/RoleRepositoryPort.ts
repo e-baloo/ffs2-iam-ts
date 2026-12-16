@@ -45,6 +45,13 @@ export type CustomerRoleListQuery = Readonly<{
     limit: number;
 }>;
 
+/** One principal holding a role. Only identifiers and the assignment time; no identity details. */
+export type RoleAssignmentSummary = Readonly<{
+    principalKind: 'user' | 'machine-principal';
+    principalId: string;
+    createdAtMs: number;
+}>;
+
 /**
  * Transaction-scoped persistence for scoped roles and explicit assignments. It stores and reads state only: it
  * does not authorize callers, check catalog approval or audit. Those belong to the future audited use cases.
@@ -92,6 +99,10 @@ export type RoleRepositoryPort = {
     loadServicePrincipalRoleFacts(servicePrincipalId: string, scope: AuthorizationScope): ScopedRoleFacts;
     /** Subset of `permissionIds` that any role still allows or denies; used to fence catalog imports. */
     findRoleReferencedPermissionIds(permissionIds: readonly string[]): readonly string[];
+    /** Users and machine principals holding the role, ordered by kind then id; offset/limit are already validated. */
+    listRoleAssignments(
+        query: Readonly<{ roleId: string; offset: number; limit: number }>
+    ): Readonly<{ items: readonly RoleAssignmentSummary[]; totalItems: number }>;
     /** Roles owned by exactly this customer's customer scope (never tenant or platform roles), ordered by name then id. */
     listCustomerRoles(query: CustomerRoleListQuery): Readonly<{ items: readonly CustomerRoleSummary[]; totalItems: number }>;
 };
