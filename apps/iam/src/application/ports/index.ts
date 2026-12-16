@@ -29,6 +29,8 @@ export * from './MachinePrincipalRepositoryPort';
 export * from './MachineClientCredentialsAuthenticatorPort';
 export * from './MachineAccessTokenPort';
 export * from './MachineTokenScopePolicyPort';
+export * from './MachineTokenScopePolicyRepositoryPort';
+export * from './PermissionCatalogManifestDigestPort';
 export * from './PlatformOperatorBootstrapAuditEventFactoryPort';
 export * from './PlatformOperatorRepositoryPort';
 export * from './OutboxDeliveryPort';

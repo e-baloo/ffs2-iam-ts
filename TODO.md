@@ -14,7 +14,7 @@ Dernière mise à jour : 2026-12-16.
 - [x] Configurer le mapper AMR sur l’exécution WebAuthn avec `default.reference.maxAge=300` secondes. Cette configuration ne prouve pas encore le comportement du claim en situation réelle.
 - [x] Vérifier la discovery du realm, le support PKCE S256, le paramètre de réponse `iss` et la clé JWKS RSA/RS256.
 - [x] Ajouter le helper local de test OIDC/passkey : état/issuer, PKCE, vérification de l’ID token et sortie sans tokens. Le smoke test du chemin de refus est passé.
-- [x] Faire passer `pnpm check` : typechecks, 583 tests IAM, 4 tests admin et builds (2026-12-16).
+- [x] Faire passer `pnpm check` : typechecks, 599 tests IAM sur 91 fichiers, 4 tests admin et builds (2026-12-16).
 - [x] Valider le JSON du realm, la configuration Compose, la syntaxe du helper et `git diff --check`.
 - [x] Implémenter les fondations et tranches IAM déjà documentées : workspace TypeScript/NestJS, premières migrations et persistances SQLite, slices d’audit/outbox, domaine/RBAC pur et quelques use cases internes non exposés. Voir [`docs/12-implementation-status.md`](docs/12-implementation-status.md) pour le détail et les limites.
 - [x] Aligner la validation des durées de session : refuser années/mois calendaires pour les valeurs customer et opérateur, appliquer le plafond global `PT720H` sans relâcher les plafonds par clé, et conserver les durées calendaires pour la rétention d’audit.
@@ -117,7 +117,9 @@ KEYCLOAK_POC_ISSUER=http://localhost:18081/realms/iam-passkey-test \
   - [x] Implémenter le signer/vérificateur RS256 machine sur le runtime IAM local existant, avec audience unique, claims/header exacts, séparation du profil humain et ancien/new keyring atomique; tests de signature, rejets, limites d’expiration/skew et rotation de clés.
   - [x] Ajouter l’orchestration interne d’émission après authentification fournisseur + résolution du principal, validation des scopes contre une politique de confiance, et réponse interne avec token Bearer sans refresh. Le flux ne décide pas le RBAC et n’émet aucun token si la politique ou le signer est indisponible.
   - [x] Ajouter l’authentificateur IAM interne : vérifier le token et le `bid`, puis relire l’état actif du binding, du ServicePrincipal et du customer; le retrait de l’ancien binding échoue même si un nouveau binding de chevauchement reste actif.
-  - [ ] Persister et fournir la politique de confiance ressource→BC, catalogue PermissionId et scopes approuvés par customer. Aucun enregistrement n’est seedé; tant que ce port n’a pas d’adaptateur, la composition DI d’émission reste désactivée par défaut.
+  - [x] Ajouter la migration 016 et le lecteur transactionnel SQLite : ressource exacte→namespace du catalogue, PermissionIds courants, approbation du catalogue par customer et ensemble des PermissionIds explicitement approuvés. Aucune donnée n’est seedée; les ressources inconnues, customers inactifs et scopes non approuvés échouent sans émission.
+  - [x] Figer le contrat interne du manifeste versionné (schema exact, JSON canonique, SHA-256, version monotone et retry idempotent exact) et le remplacement atomique de l’ensemble complet des scopes; implémenter validation/empreinte/décision non mutantes (2026-12-16).
+  - [ ] Implémenter ensuite le provisionnement autorisé des catalogues et approbations par customer. Restent à approuver : confiance de la source, autorisation/preuve récente et événements d’audit; inclure le rejet atomique d’un import qui retirerait une PermissionId encore référencée par un rôle. Ne pas ajouter de route publique à ce stade.
   - [ ] Qualifier l’échange IAM/Keycloak live, les erreurs/pannes provider, publier/distribuer le JWKS IAM, intégrer le contrôle machine avec l’autorisation RBAC et mTLS, puis seulement exposer et tester l’endpoint HTTP et son mapping OAuth public. Aucun endpoint ni JWKS public n’est actuellement enregistré.
 
 ## À faire — complétion des tranches IAM V1

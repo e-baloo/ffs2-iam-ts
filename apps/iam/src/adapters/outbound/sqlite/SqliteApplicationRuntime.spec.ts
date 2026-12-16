@@ -50,6 +50,10 @@ describe('SQLite application runtime and core schema', () => {
             expect(tables).toContain('tenant_memberships');
             expect(tables).toContain('service_principals');
             expect(tables).toContain('machine_client_bindings');
+            expect(tables).toContain('permission_catalogs');
+            expect(tables).toContain('permission_catalog_entries');
+            expect(tables).toContain('customer_permission_catalog_approvals');
+            expect(tables).toContain('customer_permission_scope_approvals');
             expect(tables).toContain('sessions');
             expect(tables).toContain('session_authentication_evidence');
 
@@ -177,7 +181,7 @@ describe('SQLite application runtime and core schema', () => {
         }
     });
 
-    it('adds machine identity and audit metadata in migrations 14 and 15 without changing existing IAM records', () => {
+    it('adds machine identity, audit metadata, and empty scope-policy tables without changing existing IAM records', () => {
         const directory = mkdtempSync(join(tmpdir(), 'ffs2-iam-machine-upgrade-'));
         const filename = join(directory, 'iam.sqlite');
         const unitOfWork = new SqliteUnitOfWorkAdapter(filename, () => undefined);
@@ -192,7 +196,7 @@ describe('SQLite application runtime and core schema', () => {
             `).run();
 
             const migrations = new SqliteMigrationRunner(connection, IAM_SQLITE_MIGRATIONS);
-            expect(migrations.migrate()).toEqual([14, 15]);
+            expect(migrations.migrate()).toEqual([14, 15, 16]);
             expect(
                 connection.prepare('SELECT customer_id, label, source_revision FROM customer_refs').get()
             ).toEqual({ customer_id: '1000000001', label: 'Customer Alpha', source_revision: 3 });
@@ -201,6 +205,12 @@ describe('SQLite application runtime and core schema', () => {
             ).toEqual({ count: 0 });
             expect(
                 connection.prepare('SELECT count(*) AS count FROM machine_client_bindings').get()
+            ).toEqual({ count: 0 });
+            expect(
+                connection.prepare('SELECT count(*) AS count FROM permission_catalogs').get()
+            ).toEqual({ count: 0 });
+            expect(
+                connection.prepare('SELECT count(*) AS count FROM customer_permission_scope_approvals').get()
             ).toEqual({ count: 0 });
             expect(
                 (connection.prepare('PRAGMA table_info(audit_events)').all() as readonly { name: string }[]).map(

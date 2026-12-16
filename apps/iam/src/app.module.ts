@@ -59,6 +59,7 @@ import {
 import { LocalLoggingOutboxPublisherAdapter } from './adapters/outbound/fake/LocalLoggingOutboxPublisherAdapter';
 import { FakeOrganizationAdapter } from './adapters/outbound/fake/FakeOrganizationAdapter';
 import { SqliteApplicationRuntime } from './adapters/outbound/sqlite/SqliteApplicationRuntime';
+import { SqliteMachineTokenScopePolicyAdapter } from './adapters/outbound/sqlite/SqliteMachineTokenScopePolicyAdapter';
 import { InMemoryOidcLoginTransactionAdapter } from './adapters/outbound/oidc/InMemoryOidcLoginTransactionAdapter';
 import { KeycloakAuthenticationEvidenceAdapter } from './adapters/outbound/oidc/KeycloakAuthenticationEvidenceAdapter';
 import { KeycloakAuthorizationCodeExchangeAdapter } from './adapters/outbound/oidc/KeycloakAuthorizationCodeExchangeAdapter';
@@ -521,7 +522,12 @@ const readSqliteDatabasePath = (): string => {
             inject: [IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_RUNTIME],
             useFactory: configuredMachineVerifier,
         },
-        { provide: IAM_DI_TOKENS.MACHINE_TOKEN_SCOPE_POLICY, useValue: null },
+        {
+            provide: IAM_DI_TOKENS.MACHINE_TOKEN_SCOPE_POLICY,
+            inject: [IAM_DI_TOKENS.SQLITE_RUNTIME],
+            useFactory: (unitOfWork: IamUnitOfWorkPort): MachineTokenScopePolicyPort =>
+                new SqliteMachineTokenScopePolicyAdapter(unitOfWork),
+        },
         {
             provide: LocalCustomerAccessTokenRuntimeConfigurationAdapter,
             inject: [IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_RUNTIME],

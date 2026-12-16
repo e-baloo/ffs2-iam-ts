@@ -20,6 +20,7 @@ import type { SessionRepositoryPort } from './SessionRepositoryPort';
 import type { PlatformOperatorRepositoryPort } from './PlatformOperatorRepositoryPort';
 import type { CustomerSelectionRepositoryPort } from './CustomerSelectionRepositoryPort';
 import type { MachinePrincipalRepositoryPort } from './MachinePrincipalRepositoryPort';
+import type { MachineTokenScopePolicyRepositoryPort } from './MachineTokenScopePolicyRepositoryPort';
 
 /** Minimal write/read repository available only inside a local IAM transaction. */
 export type MembershipRepositoryPort = {
@@ -67,6 +68,7 @@ export type IamTransactionPort = {
     readonly platformOperators: PlatformOperatorRepositoryPort;
     readonly customerSelection: CustomerSelectionRepositoryPort;
     readonly machinePrincipals: MachinePrincipalRepositoryPort;
+    readonly machineTokenScopePolicy: MachineTokenScopePolicyRepositoryPort;
 };
 
 export type IamUnitOfWorkPort = UnitOfWorkPort<IamTransactionPort> & {};

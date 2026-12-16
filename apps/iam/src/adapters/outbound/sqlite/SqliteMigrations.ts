@@ -25,9 +25,10 @@ import customerSessionAuthenticationConnectionSql from './migrations/012_custome
 import auditCustomerSwitchMetadataSql from './migrations/013_audit_customer_switch_metadata.sql?raw';
 import machinePrincipalsAndClientBindingsSql from './migrations/014_machine_principals_and_client_bindings.sql?raw';
 import machinePrincipalAuditMetadataSql from './migrations/015_machine_principal_audit_metadata.sql?raw';
+import machineTokenScopePolicySql from './migrations/016_machine_token_scope_policy.sql?raw';
 import type { SqliteMigrationDefinition } from './SqliteMigrationRunner';
 
-/** Persisted IAM slices; machine token issuance and other complete flows remain outstanding. */
+/** Persisted IAM slices; complete machine token flows remain outstanding. */
 export const IAM_SQLITE_MIGRATIONS: readonly SqliteMigrationDefinition[] = Object.freeze([
     Object.freeze({
         version: 1,
@@ -103,5 +104,10 @@ export const IAM_SQLITE_MIGRATIONS: readonly SqliteMigrationDefinition[] = Objec
         version: 15,
         name: 'machine-principal-audit-metadata',
         sql: machinePrincipalAuditMetadataSql,
+    }),
+    Object.freeze({
+        version: 16,
+        name: 'machine-token-scope-policy',
+        sql: machineTokenScopePolicySql,
     }),
 ]);

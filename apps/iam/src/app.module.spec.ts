@@ -31,6 +31,7 @@ import { IAM_DI_TOKENS } from './application/ports/di/tokens';
 import { HealthController } from './health/HealthController';
 import type { CustomerAccessTokenPort } from './application/ports/CustomerAccessTokenPort';
 import type { MachineAccessTokenSignerPort, MachineAccessTokenVerifierPort } from './application/ports/MachineAccessTokenPort';
+import type { MachineTokenScopePolicyPort } from './application/ports/MachineTokenScopePolicyPort';
 import { parseCustomerId, parseMachineClientBindingId, parseServicePrincipalId } from './domain/identifiers';
 import { parseUuidV7 } from './types/UuidV7';
 import { ResolveMachinePrincipalService } from './application/machines/ResolveMachinePrincipalService';
@@ -118,6 +119,9 @@ describe('AppModule ordinary human-login composition', () => {
         );
         expect(providers).toContainEqual(
             expect.objectContaining({ provide: IAM_DI_TOKENS.MACHINE_TOKEN_ISSUANCE_FLOW })
+        );
+        expect(providers).toContainEqual(
+            expect.objectContaining({ provide: IAM_DI_TOKENS.MACHINE_TOKEN_SCOPE_POLICY })
         );
     });
 
@@ -257,6 +261,7 @@ describe('AppModule ordinary human-login composition', () => {
             );
             const machineTokenIssuance = testingModule.get(IAM_DI_TOKENS.MACHINE_TOKEN_ISSUANCE_FLOW);
             const machineTokenAuthenticator = testingModule.get(IAM_DI_TOKENS.MACHINE_ACCESS_TOKEN_AUTHENTICATOR);
+            const machineScopePolicy = testingModule.get<MachineTokenScopePolicyPort>(IAM_DI_TOKENS.MACHINE_TOKEN_SCOPE_POLICY);
             const reloadConfiguration = testingModule.get<ReloadCustomerAccessTokenRuntimeConfigurationService | null>(
                 ReloadCustomerAccessTokenRuntimeConfigurationService
             );
@@ -267,6 +272,7 @@ describe('AppModule ordinary human-login composition', () => {
             expect(machineVerifier).not.toBeNull();
             expect(machineTokenIssuance).toBeNull();
             expect(machineTokenAuthenticator).not.toBeNull();
+            expect(machineScopePolicy).toBeDefined();
             expect(reloadConfiguration).not.toBeNull();
 
             seedEligibleIdentity(databaseFile);
