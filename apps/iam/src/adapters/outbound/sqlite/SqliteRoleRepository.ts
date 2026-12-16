@@ -343,10 +343,11 @@ export class SqliteRoleRepository implements RoleRepositoryPort {
     }
 
     listRoleAssignments(
-        query: Readonly<{ roleId: string; offset: number; limit: number }>
+        query: Readonly<{ roleId: string; customerId: string; offset: number; limit: number }>
     ): Readonly<{ items: readonly RoleAssignmentSummary[]; totalItems: number }> {
         if (
             typeof query?.roleId !== 'string' ||
+            typeof query.customerId !== 'string' ||
             !Number.isSafeInteger(query.offset) ||
             query.offset < 0 ||
             !Number.isSafeInteger(query.limit) ||
@@ -355,19 +356,23 @@ export class SqliteRoleRepository implements RoleRepositoryPort {
             throw new TypeError('Role assignment list query is invalid.');
         }
 
-        const assignments = `SELECT 'user' AS principal_kind, user_id AS principal_id, created_at_ms
-                               FROM user_role_assignments WHERE role_id = ?
+        // The label is the owning customer's own label for that member; a User of another customer never matches.
+        const assignments = `SELECT 'user' AS principal_kind, a.user_id AS principal_id, m.display_label AS label, a.created_at_ms
+                               FROM user_role_assignments a
+                               LEFT JOIN customer_memberships m ON m.user_id = a.user_id AND m.customer_id = ?
+                              WHERE a.role_id = ?
                              UNION ALL
-                             SELECT 'machine-principal', service_principal_id, created_at_ms
+                             SELECT 'machine-principal', service_principal_id, NULL, created_at_ms
                                FROM service_principal_role_assignments WHERE role_id = ?`;
         const total = this.connection
             .prepare(`SELECT count(*) AS total_items FROM (${assignments})`)
-            .get(query.roleId, query.roleId) as { readonly total_items: number };
+            .get(query.customerId, query.roleId, query.roleId) as { readonly total_items: number };
         const rows = this.connection
             .prepare(`${assignments} ORDER BY principal_kind, principal_id LIMIT ? OFFSET ?`)
-            .all(query.roleId, query.roleId, query.limit, query.offset) as ReadonlyArray<{
+            .all(query.customerId, query.roleId, query.roleId, query.limit, query.offset) as ReadonlyArray<{
             readonly principal_kind: 'user' | 'machine-principal';
             readonly principal_id: string;
+            readonly label: string | null;
             readonly created_at_ms: number;
         }>;
 
@@ -377,6 +382,7 @@ export class SqliteRoleRepository implements RoleRepositoryPort {
                     Object.freeze({
                         principalKind: row.principal_kind,
                         principalId: row.principal_id,
+                        ...(row.label === null ? {} : { label: row.label }),
                         createdAtMs: row.created_at_ms,
                     })
                 )

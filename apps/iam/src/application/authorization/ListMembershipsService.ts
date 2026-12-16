@@ -25,11 +25,13 @@ export type ListTenantMembershipsCommand = ListCustomerMembershipsCommand & Read
 
 export type CustomerMembershipListItem = Readonly<{
     user_id: string;
+    /** This customer's own display label for the member, or null when none was set. */
+    label: string | null;
     status: 'active' | 'suspended';
     created_at_ms: number;
 }>;
 
-export type TenantMembershipListItem = Readonly<{ user_id: string; created_at_ms: number }>;
+export type TenantMembershipListItem = Readonly<{ user_id: string; label: string | null; created_at_ms: number }>;
 
 /**
  * Read-only numbered pages of one customer's memberships. It does not authorize: the caller must already hold
@@ -54,6 +56,7 @@ export class ListMembershipsService {
                 items.map(membership =>
                     Object.freeze({
                         user_id: membership.userId,
+                        label: membership.label ?? null,
                         status: membership.status ?? 'active',
                         created_at_ms: membership.createdAtMs,
                     })
@@ -87,7 +90,13 @@ export class ListMembershipsService {
             });
 
             return buildNumberedPage(
-                items.map(membership => Object.freeze({ user_id: membership.userId, created_at_ms: membership.createdAtMs })),
+                items.map(membership =>
+                    Object.freeze({
+                        user_id: membership.userId,
+                        label: membership.label ?? null,
+                        created_at_ms: membership.createdAtMs,
+                    })
+                ),
                 totalItems,
                 request
             );

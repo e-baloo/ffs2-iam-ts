@@ -296,7 +296,7 @@ const createFixture = async (filename: string) => {
     tenant.run('1000000002', 'marseille', 'Marseille');
 
     db.prepare("INSERT INTO platform_operator_bindings VALUES ('operator-1', 'active', 1, NULL)").run();
-    db.prepare("INSERT INTO customer_memberships VALUES ('user-1', '1000000001', 'active', 1, 1)").run();
+    db.prepare("INSERT INTO customer_memberships (user_id, customer_id, status, created_at_ms, updated_at_ms) VALUES ('user-1', '1000000001', 'active', 1, 1)").run();
     db.prepare("INSERT INTO tenant_memberships VALUES ('user-1', '1000000001', 'paris', 1)").run();
     bootstrap.close();
 

@@ -15,11 +15,13 @@ import type { ClockPort } from '../ports/ClockPort';
 import type { IamUnitOfWorkPort } from '../ports/IamTransactionPort';
 import type { MembershipAuditContext, MembershipAuditEventFactoryPort } from '../ports/MembershipAuditEventFactoryPort';
 import { parseCustomerId } from '../../domain/identifiers';
-import { createCustomerMembership } from '../../domain/memberships';
+import { createCustomerMembership, parseMembershipDisplayLabel } from '../../domain/memberships';
 
 export type CreateCustomerMembershipCommand = {
     readonly userId: string;
     readonly customerId: string;
+    /** Optional display label chosen by this customer; validated, stored on the membership, never audited. */
+    readonly displayLabel?: string;
     readonly auditContext: MembershipAuditContext;
 };
 
@@ -46,6 +48,7 @@ export class CreateCustomerMembershipService {
         }
 
         const customerId = parseCustomerId(command.customerId);
+        const displayLabel = command.displayLabel === undefined ? undefined : parseMembershipDisplayLabel(command.displayLabel);
         const occurredAtMs = this.clock.now() * 1_000;
 
         if (!Number.isSafeInteger(occurredAtMs) || occurredAtMs < 0) {
@@ -86,7 +89,7 @@ export class CreateCustomerMembershipService {
             }
 
             const membership = createCustomerMembership(command.userId, customerId, 'active');
-            transaction.memberships.createCustomerMembership(membership, occurredAtMs);
+            transaction.memberships.createCustomerMembership(membership, occurredAtMs, displayLabel);
 
             return {
                 value: membership,

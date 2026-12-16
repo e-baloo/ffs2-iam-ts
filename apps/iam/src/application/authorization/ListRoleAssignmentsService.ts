@@ -23,6 +23,8 @@ export type ListRoleAssignmentsCommand = NumberedPageRequest &
 export type RoleAssignmentListItem = Readonly<{
     principal_kind: 'user' | 'machine-principal';
     principal_id: string;
+    /** The owning customer's display label for a User holder; always null for a machine principal. */
+    label: string | null;
     created_at_ms: number;
 }>;
 
@@ -54,6 +56,7 @@ export class ListRoleAssignmentsService {
 
             const { items, totalItems } = transaction.roles.listRoleAssignments({
                 roleId: command.roleId,
+                customerId: command.customerId,
                 offset: (request.page - 1) * request.page_size,
                 limit: request.page_size,
             });
@@ -63,6 +66,7 @@ export class ListRoleAssignmentsService {
                     Object.freeze({
                         principal_kind: assignment.principalKind,
                         principal_id: assignment.principalId,
+                        label: assignment.label ?? null,
                         created_at_ms: assignment.createdAtMs,
                     })
                 ),

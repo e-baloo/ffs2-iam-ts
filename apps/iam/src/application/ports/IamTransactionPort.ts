@@ -29,6 +29,8 @@ export type MembershipListItem = Readonly<{
     userId: string;
     /** Customer memberships carry a status; tenant memberships have none. */
     status?: 'active' | 'suspended';
+    /** The customer's own display label for this member; absent when none was set. */
+    label?: string;
     createdAtMs: number;
 }>;
 
@@ -47,7 +49,8 @@ export type MembershipRepositoryPort = {
         customerId: CustomerId
     ): CustomerMembership<string> | undefined;
     findTenantMembership(userId: string, key: TenantKey): TenantMembership<string> | undefined;
-    createCustomerMembership(membership: CustomerMembership<string>, createdAtMs: number): void;
+    /** `displayLabel` must already be a parsed membership display label. */
+    createCustomerMembership(membership: CustomerMembership<string>, createdAtMs: number, displayLabel?: string): void;
     createTenantMembership(membership: TenantMembership<string>, createdAtMs: number): void;
 };
 

@@ -63,6 +63,8 @@ export type RolePermissionRule = Readonly<{ permissionId: string; effect: 'allow
 export type RoleAssignmentSummary = Readonly<{
     principalKind: 'user' | 'machine-principal';
     principalId: string;
+    /** For a User: the owner customer's display label for that member, when set. Never for a machine principal. */
+    label?: string;
     createdAtMs: number;
 }>;
 
@@ -121,7 +123,7 @@ export type RoleRepositoryPort = {
     ): Readonly<{ items: readonly RolePermissionRule[]; totalItems: number }>;
     /** Users and machine principals holding the role, ordered by kind then id; offset/limit are already validated. */
     listRoleAssignments(
-        query: Readonly<{ roleId: string; offset: number; limit: number }>
+        query: Readonly<{ roleId: string; customerId: string; offset: number; limit: number }>
     ): Readonly<{ items: readonly RoleAssignmentSummary[]; totalItems: number }>;
     /** Roles owned by exactly this customer's customer scope (never tenant or platform roles), ordered by name then id. */
     listCustomerRoles(query: CustomerRoleListQuery): Readonly<{ items: readonly CustomerRoleSummary[]; totalItems: number }>;

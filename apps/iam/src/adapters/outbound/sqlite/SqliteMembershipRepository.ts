@@ -11,7 +11,7 @@
  */
 
 import type Database from 'better-sqlite3';
-import { createCustomerMembership, createTenantMembership } from '../../../domain/memberships';
+import { createCustomerMembership, createTenantMembership, parseMembershipDisplayLabel } from '../../../domain/memberships';
 import { parseCustomerId, parseTenantId, type CustomerId } from '../../../domain/identifiers';
 import type { CustomerMembership, TenantMembership } from '../../../domain/memberships';
 import { createTenantKey, type OrganizationStatus, type TenantKey } from '../../../domain/organization';
@@ -49,18 +49,26 @@ export class SqliteMembershipRepository implements MembershipRepositoryPort {
             .get(query.customerId) as { readonly total_items: number };
         const rows = this.connection
             .prepare(
-                `SELECT user_id, status, created_at_ms FROM customer_memberships
+                `SELECT user_id, status, display_label, created_at_ms FROM customer_memberships
                   WHERE customer_id = ? ORDER BY user_id LIMIT ? OFFSET ?`
             )
             .all(query.customerId, query.limit, query.offset) as ReadonlyArray<{
             readonly user_id: string;
             readonly status: 'active' | 'suspended';
+            readonly display_label: string | null;
             readonly created_at_ms: number;
         }>;
 
         return Object.freeze({
             items: Object.freeze(
-                rows.map(row => Object.freeze({ userId: row.user_id, status: row.status, createdAtMs: row.created_at_ms }))
+                rows.map(row =>
+                    Object.freeze({
+                        userId: row.user_id,
+                        status: row.status,
+                        ...(row.display_label === null ? {} : { label: row.display_label }),
+                        createdAtMs: row.created_at_ms,
+                    })
+                )
             ),
             totalItems: total.total_items,
         });
@@ -74,16 +82,26 @@ export class SqliteMembershipRepository implements MembershipRepositoryPort {
             .get(customerId, tenantId) as { readonly total_items: number };
         const rows = this.connection
             .prepare(
-                `SELECT user_id, created_at_ms FROM tenant_memberships
-                  WHERE customer_id = ? AND tenant_id = ? ORDER BY user_id LIMIT ? OFFSET ?`
+                `SELECT t.user_id, c.display_label, t.created_at_ms FROM tenant_memberships t
+                   LEFT JOIN customer_memberships c ON c.user_id = t.user_id AND c.customer_id = t.customer_id
+                  WHERE t.customer_id = ? AND t.tenant_id = ? ORDER BY t.user_id LIMIT ? OFFSET ?`
             )
             .all(customerId, tenantId, query.limit, query.offset) as ReadonlyArray<{
             readonly user_id: string;
+            readonly display_label: string | null;
             readonly created_at_ms: number;
         }>;
 
         return Object.freeze({
-            items: Object.freeze(rows.map(row => Object.freeze({ userId: row.user_id, createdAtMs: row.created_at_ms }))),
+            items: Object.freeze(
+                rows.map(row =>
+                    Object.freeze({
+                        userId: row.user_id,
+                        ...(row.display_label === null ? {} : { label: row.display_label }),
+                        createdAtMs: row.created_at_ms,
+                    })
+                )
+            ),
             totalItems: total.total_items,
         });
     }
@@ -133,14 +151,22 @@ export class SqliteMembershipRepository implements MembershipRepositoryPort {
 
     createCustomerMembership(
         membership: CustomerMembership<string>,
-        createdAtMs: number
+        createdAtMs: number,
+        displayLabel?: string
     ): void {
         validateTimestamp(createdAtMs);
         this.connection
             .prepare(
-                'INSERT INTO customer_memberships (user_id, customer_id, status, created_at_ms, updated_at_ms) VALUES (?, ?, ?, ?, ?)'
+                'INSERT INTO customer_memberships (user_id, customer_id, status, display_label, created_at_ms, updated_at_ms) VALUES (?, ?, ?, ?, ?, ?)'
             )
-            .run(membership.userId, membership.customerId, membership.status, createdAtMs, createdAtMs);
+            .run(
+                membership.userId,
+                membership.customerId,
+                membership.status,
+                displayLabel === undefined ? null : parseMembershipDisplayLabel(displayLabel),
+                createdAtMs,
+                createdAtMs
+            );
     }
 
     createTenantMembership(

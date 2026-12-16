@@ -78,6 +78,49 @@ describe('CreateCustomerMembershipService', () => {
         });
     });
 
+    it('stores a validated display label on the membership without ever copying it into audit or outbox data', () => {
+        withSeededRuntime((runtime, filename) => {
+            const service = createService(runtime);
+
+            expect(service.execute({ ...command('user-active', '1000000001'), displayLabel: 'Alice Martin' })).toMatchObject({
+                status: 'completed',
+            });
+
+            const reader = new SqliteUnitOfWorkAdapter(filename, () => undefined);
+
+            try {
+                const db = reader.connectionForInfrastructure;
+
+                expect(db.prepare('SELECT display_label FROM customer_memberships').all()).toEqual([
+                    { display_label: 'Alice Martin' },
+                ]);
+                expect(JSON.stringify(db.prepare('SELECT * FROM audit_events').all())).not.toContain('Alice');
+                expect(JSON.stringify(db.prepare('SELECT * FROM outbox_events').all())).not.toContain('Alice');
+            } finally {
+                reader.close();
+            }
+        });
+    });
+
+    it('rejects an invalid display label before any write', () => {
+        withSeededRuntime((runtime, filename) => {
+            const service = createService(runtime);
+
+            for (const displayLabel of ['', ' Alice', 'Alice\u0000', 'a\nb', 'x'.repeat(101)]) {
+                expect(() => service.execute({ ...command('user-active', '1000000001'), displayLabel }), displayLabel).toThrow(TypeError);
+            }
+
+            const reader = new SqliteUnitOfWorkAdapter(filename, () => undefined);
+
+            try {
+                expect(reader.connectionForInfrastructure.prepare('SELECT count(*) AS count FROM customer_memberships').get()).toEqual({ count: 0 });
+                expect(reader.connectionForInfrastructure.prepare('SELECT count(*) AS count FROM audit_events').get()).toEqual({ count: 0 });
+            } finally {
+                reader.close();
+            }
+        });
+    });
+
     it('denies suspended users and inactive customer projections without creating a membership', () => {
         withSeededRuntime((runtime, filename) => {
             const service = createService(runtime);

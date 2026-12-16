@@ -35,13 +35,18 @@ describe('ListMembershipsService', () => {
 
             expect(service.listCustomerMemberships({ customerId: ALPHA })).toEqual({
                 items: [
-                    { user_id: 'user-a', status: 'active', created_at_ms: 10 },
-                    { user_id: 'user-b', status: 'suspended', created_at_ms: 11 },
+                    { user_id: 'user-a', label: 'Alice Martin', status: 'active', created_at_ms: 10 },
+                    { user_id: 'user-b', label: null, status: 'suspended', created_at_ms: 11 },
                 ],
                 pagination: { page: 1, page_size: 25, total_items: 2, total_pages: 1 },
             });
             expect(service.listCustomerMemberships({ customerId: BETA }).items.map(item => item.user_id)).toEqual(['user-b']);
             expect(JSON.stringify(service.listCustomerMemberships({ customerId: ALPHA }))).not.toMatch(/issuer|subject|external/i);
+            // Each customer sees only its own label for a shared User.
+            expect(service.listCustomerMemberships({ customerId: BETA }).items).toEqual([
+                { user_id: 'user-b', label: 'Bob chez Beta', status: 'active', created_at_ms: 11 },
+            ]);
+            expect(JSON.stringify(service.listCustomerMemberships({ customerId: ALPHA }))).not.toContain('Bob chez Beta');
         });
     });
 
@@ -63,7 +68,7 @@ describe('ListMembershipsService', () => {
             const service = new ListMembershipsService(runtime);
 
             expect(service.listTenantMemberships({ customerId: ALPHA, tenantId: 'paris' })).toEqual({
-                items: [{ user_id: 'user-a', created_at_ms: 12 }],
+                items: [{ user_id: 'user-a', label: 'Alice Martin', created_at_ms: 12 }],
                 pagination: { page: 1, page_size: 25, total_items: 1, total_pages: 1 },
             });
             // Same tenant slug exists in both customers; each sees only its own members.
@@ -84,15 +89,16 @@ describe('ListRoleAssignmentsService', () => {
 
             expect(service.execute({ customerId: ALPHA, roleId: 'r-alpha' })).toEqual({
                 items: [
-                    { principal_kind: 'machine-principal', principal_id: PRINCIPAL, created_at_ms: 21 },
-                    { principal_kind: 'user', principal_id: 'user-a', created_at_ms: 20 },
-                    { principal_kind: 'user', principal_id: 'user-b', created_at_ms: 22 },
+                    { principal_kind: 'machine-principal', principal_id: PRINCIPAL, label: null, created_at_ms: 21 },
+                    { principal_kind: 'user', principal_id: 'user-a', label: 'Alice Martin', created_at_ms: 20 },
+                    // user-b has a Beta label but none in Alpha, the role's owner: it is not borrowed.
+                    { principal_kind: 'user', principal_id: 'user-b', label: null, created_at_ms: 22 },
                 ],
                 pagination: { page: 1, page_size: 25, total_items: 3, total_pages: 1 },
             });
             // A tenant-scoped role of the same customer is in scope too.
             expect(service.execute({ customerId: ALPHA, roleId: 'r-paris' })?.items).toEqual([
-                { principal_kind: 'user', principal_id: 'user-a', created_at_ms: 23 },
+                { principal_kind: 'user', principal_id: 'user-a', label: 'Alice Martin', created_at_ms: 23 },
             ]);
         });
     });
@@ -204,10 +210,11 @@ const withDatabase = (run: (runtime: SqliteApplicationRuntime) => void): void =>
         tenant.run(ALPHA, 'paris', 'Paris', 'active', 1, 1);
         tenant.run(ALPHA, 'lyon', 'Lyon', 'active', 1, 1);
         tenant.run(BETA, 'paris', 'Paris', 'active', 1, 1);
-        const membership = db.prepare('INSERT INTO customer_memberships (user_id, customer_id, status, created_at_ms, updated_at_ms) VALUES (?, ?, ?, ?, ?)');
-        membership.run('user-a', ALPHA, 'active', 10, 10);
-        membership.run('user-b', ALPHA, 'suspended', 11, 11);
-        membership.run('user-b', BETA, 'active', 11, 11);
+        const membership = db.prepare('INSERT INTO customer_memberships (user_id, customer_id, status, display_label, created_at_ms, updated_at_ms) VALUES (?, ?, ?, ?, ?, ?)');
+        membership.run('user-a', ALPHA, 'active', 'Alice Martin', 10, 10);
+        membership.run('user-b', ALPHA, 'suspended', null, 11, 11);
+        // The same User, named differently by another customer: that label must never reach Alpha.
+        membership.run('user-b', BETA, 'active', 'Bob chez Beta', 11, 11);
         db.prepare('INSERT INTO tenant_memberships (user_id, customer_id, tenant_id, created_at_ms) VALUES (?, ?, ?, ?)').run('user-a', ALPHA, 'paris', 12);
         db.prepare('INSERT INTO service_principals (service_principal_id, customer_id, is_active, created_at_ms, updated_at_ms) VALUES (?, ?, 1, ?, ?)').run(PRINCIPAL, ALPHA, 1, 1);
     } finally {

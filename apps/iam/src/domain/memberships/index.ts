@@ -11,3 +11,4 @@
  */
 
 export * from './Membership';
+export * from './MembershipDisplayLabel';
