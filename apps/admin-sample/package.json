@@ -9,6 +9,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@ffs2/iam-browser-client": "workspace:*",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },

@@ -10,7 +10,10 @@
  * See LICENSE.md for the full license terms.
  */
 
-import { useState, type ReactElement } from 'react';
+import { useEffect, useState, type ReactElement } from 'react';
+import type { RealSessionController, RealSessionMessage, RealSessionState } from './iam/RealSessionController';
+import { useRealSession } from './iam/useRealSession';
+import type { SelectionPage } from './iam/IamApi';
 import {
     SAMPLE_ACCESS,
     SAMPLE_ADMIN,
@@ -41,12 +44,65 @@ const VIEW_TITLES: Record<AdminView, { readonly title: string; readonly descript
     audit: { title: 'Journal d’audit', description: 'Exemples d’événements IAM — données fictives.' },
 };
 
-export const AdminSampleApp = (): ReactElement => {
+const MESSAGES: Record<RealSessionMessage, string> = {
+    'selection-expired': 'La sélection a expiré. Reconnectez-vous.',
+    'session-expired': 'Votre session IAM a pris fin. Reconnectez-vous.',
+    'customer-refused': 'Ce customer n’est pas disponible pour votre compte.',
+    'switch-refused': 'Changement de customer refusé.',
+    'switch-unchanged': 'Vous utilisez déjà ce customer.',
+    'invalid-customer': 'Identifiant de customer invalide (10 chiffres).',
+    unavailable: 'Le service IAM est indisponible. Réessayez.',
+};
+
+type AdminSampleAppProps = {
+    /** Present only when the page can reach IAM on its own origin; absent, the app is the simulated demo alone. */
+    readonly session?: RealSessionController;
+};
+
+export const AdminSampleApp = ({ session }: AdminSampleAppProps = {}): ReactElement => {
     const [isDemoSession, setIsDemoSession] = useState(false);
     const [activeView, setActiveView] = useState<AdminView>('overview');
+    const real = useRealSession(session);
+
+    useEffect(() => {
+        void session?.start();
+    }, [session]);
+
+    if (session !== undefined && real.phase === 'restoring') {
+        return <StatusScreen text="Restauration de la session IAM…" />;
+    }
+
+    if (session !== undefined && real.phase === 'selecting') {
+        return <SelectionScreen state={real} controller={session} />;
+    }
+
+    if (session !== undefined && real.phase === 'signed-in') {
+        return (
+            <AdminConsole
+                activeView={activeView}
+                onNavigate={setActiveView}
+                onSignOut={() => {
+                    setActiveView('overview');
+                    void session.signOut();
+                }}
+                realSession={{
+                    ...(real.customerId === undefined ? {} : { customerId: real.customerId }),
+                    busy: real.busy,
+                    ...(real.message === undefined ? {} : { message: real.message }),
+                    onSwitchCustomer: customerId => void session.switchCustomer(customerId),
+                }}
+            />
+        );
+    }
 
     if (!isDemoSession) {
-        return <LoginScreen onEnterDemo={() => setIsDemoSession(true)} />;
+        return (
+            <LoginScreen
+                onEnterDemo={() => setIsDemoSession(true)}
+                {...(session === undefined ? {} : { onSignInWithIam: () => session.beginLogin() })}
+                {...(real.phase === 'idle' && real.message !== undefined ? { message: MESSAGES[real.message] } : {})}
+            />
+        );
     }
 
     return (
@@ -63,9 +119,12 @@ export const AdminSampleApp = (): ReactElement => {
 
 type LoginScreenProps = {
     readonly onEnterDemo: () => void;
+    /** Offered only when a real IAM is reachable on this origin. */
+    readonly onSignInWithIam?: () => void;
+    readonly message?: string;
 };
 
-export const LoginScreen = ({ onEnterDemo }: LoginScreenProps): ReactElement => (
+export const LoginScreen = ({ onEnterDemo, onSignInWithIam, message }: LoginScreenProps): ReactElement => (
     <main className="login-page">
         <div className="login-orbit login-orbit-one" />
         <div className="login-orbit login-orbit-two" />
@@ -90,18 +149,38 @@ export const LoginScreen = ({ onEnterDemo }: LoginScreenProps): ReactElement => 
                 <span aria-hidden="true">→</span>
             </button>
             <p className="login-footnote">Aucune identité ni aucun jeton réel n’est utilisé.</p>
+            {message !== undefined && <p className="session-message" role="alert">{message}</p>}
+            {onSignInWithIam !== undefined && (
+                <>
+                    <div className="login-divider"><span>ou</span></div>
+                    <button className="secondary-button login-button" type="button" onClick={onSignInWithIam}>
+                        Se connecter via IAM
+                        <span aria-hidden="true">→</span>
+                    </button>
+                    <p className="login-footnote">Connexion réelle (passkey) : nécessite un service IAM sur cette origine. Les données affichées restent fictives.</p>
+                </>
+            )}
         </section>
         <p className="login-caption">FFS2 IAM <span>·</span> Sample React</p>
     </main>
 );
 
+type RealSessionInfo = {
+    readonly customerId?: string;
+    readonly busy: boolean;
+    readonly message?: RealSessionMessage;
+    readonly onSwitchCustomer: (customerId: string) => void;
+};
+
 type AdminConsoleProps = {
     readonly activeView: AdminView;
     readonly onNavigate: (view: AdminView) => void;
     readonly onSignOut: () => void;
+    /** Set for a real IAM session; absent for the simulated demo. */
+    readonly realSession?: RealSessionInfo;
 };
 
-export const AdminConsole = ({ activeView, onNavigate, onSignOut }: AdminConsoleProps): ReactElement => {
+export const AdminConsole = ({ activeView, onNavigate, onSignOut, realSession }: AdminConsoleProps): ReactElement => {
     const page = VIEW_TITLES[activeView];
 
     return (
@@ -135,7 +214,7 @@ export const AdminConsole = ({ activeView, onNavigate, onSignOut }: AdminConsole
                     <div className="breadcrumb"><span>IAM</span><span className="breadcrumb-separator">/</span>{page.title}</div>
                     <div className="topbar-actions">
                         <span className="sample-badge"><span /> Données fictives</span>
-                        <button className="profile-button" type="button" onClick={onSignOut} aria-label="Quitter l’échantillon">
+                        <button className="profile-button" type="button" onClick={onSignOut} aria-label={realSession === undefined ? 'Quitter l’échantillon' : 'Se déconnecter d’IAM'}>
                             <span className="avatar">MD</span>
                             <span className="profile-name">{SAMPLE_ADMIN.name}<small>{SAMPLE_ADMIN.role}</small></span>
                             <span className="profile-chevron" aria-hidden="true">⌄</span>
@@ -145,8 +224,13 @@ export const AdminConsole = ({ activeView, onNavigate, onSignOut }: AdminConsole
 
                 <div className="sample-banner" role="status">
                     <span className="sample-banner-icon" aria-hidden="true">!</span>
-                    <p><strong>Session d’échantillon simulée.</strong> Aucun appel n’est envoyé à Logto ou à IAM; toutes les données affichées sont fictives.</p>
+                    {realSession === undefined ? (
+                        <p><strong>Session d’échantillon simulée.</strong> Aucun appel n’est envoyé à Logto ou à IAM; toutes les données affichées sont fictives.</p>
+                    ) : (
+                        <p><strong>Session IAM réelle.</strong> Seule l’authentification est réelle : IAM n’expose pas encore de routes de lecture d’administration, donc les données affichées restent fictives.</p>
+                    )}
                 </div>
+                {realSession !== undefined && <RealSessionBar session={realSession} />}
 
                 <main className="page-content">
                     <div className="page-heading">
@@ -166,6 +250,86 @@ export const AdminConsole = ({ activeView, onNavigate, onSignOut }: AdminConsole
                 </main>
             </div>
         </div>
+    );
+};
+
+const RealSessionBar = ({ session }: { readonly session: RealSessionInfo }): ReactElement => (
+    <section className="session-bar" aria-label="Session IAM">
+        <span className="session-customer">
+            Customer actuel <strong>{session.customerId ?? 'inconnu'}</strong>
+        </span>
+        <form
+            className="session-switch"
+            onSubmit={event => {
+                event.preventDefault();
+                const value = new FormData(event.currentTarget).get('customerId');
+
+                session.onSwitchCustomer(typeof value === 'string' ? value.trim() : '');
+            }}
+        >
+            <label>
+                <span className="visually-hidden">Identifiant du customer cible</span>
+                <input name="customerId" inputMode="numeric" autoComplete="off" placeholder="1000000002" maxLength={10} />
+            </label>
+            <button className="secondary-button" type="submit" disabled={session.busy}>Changer de customer</button>
+        </form>
+        {session.message !== undefined && <span className="session-message" role="status">{MESSAGES[session.message]}</span>}
+    </section>
+);
+
+const StatusScreen = ({ text }: { readonly text: string }): ReactElement => (
+    <main className="login-page">
+        <section className="login-card" aria-live="polite">
+            <Brand />
+            <p className="muted-copy">{text}</p>
+        </section>
+    </main>
+);
+
+type SelectionState = Extract<RealSessionState, { phase: 'selecting' }>;
+
+/** Pending customer selection after a real IAM login; choosing confirms it, leaving cancels it. */
+export const SelectionScreen = ({
+    state,
+    controller,
+}: {
+    readonly state: SelectionState;
+    readonly controller: Pick<RealSessionController, 'confirm' | 'cancel' | 'loadSelection'>;
+}): ReactElement => {
+    const page: SelectionPage | undefined = state.page;
+
+    return (
+        <main className="login-page">
+            <section className="login-card" aria-labelledby="selection-title">
+                <Brand />
+                <div className="login-copy">
+                    <p className="eyebrow">CONNEXION IAM</p>
+                    <h1 id="selection-title">Choisissez un customer</h1>
+                    <p className="muted-copy">Votre compte donne accès à plusieurs customers. Le choix crée une session limitée à celui-ci.</p>
+                </div>
+                {state.message !== undefined && <p className="session-message" role="alert">{MESSAGES[state.message]}</p>}
+                {page === undefined ? (
+                    <p className="muted-copy" aria-live="polite">Chargement…</p>
+                ) : (
+                    <ul className="selection-list">
+                        {page.items.map(option => (
+                            <li key={option.id}>
+                                <span><strong>{option.label}</strong><small>{option.id}</small></span>
+                                <button className="primary-button" type="button" disabled={state.busy} onClick={() => void controller.confirm(option.id)}>Choisir</button>
+                            </li>
+                        ))}
+                    </ul>
+                )}
+                {page !== undefined && page.pagination.total_pages > 1 && (
+                    <nav className="selection-pager" aria-label="Pagination des customers">
+                        <button className="secondary-button" type="button" disabled={state.busy || page.pagination.page <= 1} onClick={() => void controller.loadSelection(page.pagination.page - 1)}>Précédent</button>
+                        <span>Page {page.pagination.page} / {page.pagination.total_pages}</span>
+                        <button className="secondary-button" type="button" disabled={state.busy || page.pagination.page >= page.pagination.total_pages} onClick={() => void controller.loadSelection(page.pagination.page + 1)}>Suivant</button>
+                    </nav>
+                )}
+                <button className="secondary-button login-button" type="button" disabled={state.busy} onClick={() => void controller.cancel()}>Annuler la connexion</button>
+            </section>
+        </main>
     );
 };
 

@@ -148,7 +148,9 @@ Run the sample UI separately from Compose:
 pnpm --filter @ffs2/admin-sample dev
 ```
 
-Open the local URL printed by Vite (by default `http://127.0.0.1:5173`). The sample shows an administrator console with synthetic users, customer access, roles, and audit entries. Its sign-in button only opens the local preview: it does **not** authenticate with Keycloak or call IAM. A persistent banner marks the session and data as simulated. This UI is a prototype for the future integration, not an IAM client or an authorization boundary.
+Open the local URL printed by Vite (by default `http://127.0.0.1:5173`). The sample shows an administrator console with synthetic users, customer access, roles, and audit entries. Its first sign-in button only opens the local preview: it does **not** authenticate with Keycloak or call IAM, and a persistent banner marks that session and its data as simulated.
+
+When the browser supports Web Locks and BroadcastChannel, a second button, **Se connecter via IAM**, starts a real session: IAM's login redirect, the customer-selection screen, the cross-tab refresh coordinator from `apps/iam-browser-client`, customer switch and logout. Only authentication is real; IAM exposes no administrative read routes yet, so every displayed row stays synthetic and the banner says so. The real flow needs IAM on the same origin as the page: the Vite dev server proxies `/auth` to `IAM_DEV_PROXY_TARGET` (default `https://localhost:8443`), IAM's `IAM_HUMAN_HTTP_PUBLIC_ORIGIN` must be the dev server's origin, its selection/signed-in paths must match `VITE_IAM_SELECTION_PATH` (default `/select-customer`) and `VITE_IAM_SIGNED_IN_PATH` (default `/`), and `<origin>/auth/login/callback` must be the registered human-login redirect URI. This path has not been qualified in a real browser. The UI is a prototype, not an authorization boundary.
 
 Stop the containers without deleting local state with:
 
