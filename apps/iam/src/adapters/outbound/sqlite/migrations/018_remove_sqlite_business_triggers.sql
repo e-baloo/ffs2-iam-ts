@@ -1,0 +1,35 @@
+DROP TRIGGER IF EXISTS customer_refs_tombstones_are_retained;
+DROP TRIGGER IF EXISTS tenant_refs_identity_immutable;
+DROP TRIGGER IF EXISTS tenant_refs_tombstones_are_retained;
+
+DROP TRIGGER IF EXISTS iam_bootstrap_state_is_immutable_update;
+DROP TRIGGER IF EXISTS iam_bootstrap_state_is_immutable_delete;
+
+DROP TRIGGER IF EXISTS audit_events_platform_scope_insert_guard;
+DROP TRIGGER IF EXISTS audit_events_platform_scope_update_guard;
+DROP TRIGGER IF EXISTS audit_customer_switch_fields_are_closed;
+DROP TRIGGER IF EXISTS audit_machine_principal_metadata_insert_guard;
+DROP TRIGGER IF EXISTS audit_permission_catalog_metadata_insert_guard;
+
+DROP TRIGGER IF EXISTS customer_selection_context_identity_matches_user;
+DROP TRIGGER IF EXISTS customer_selection_context_security_fields_are_immutable;
+DROP TRIGGER IF EXISTS customer_selection_context_terminal_state_is_immutable;
+DROP TRIGGER IF EXISTS customer_selection_context_status_transition_is_one_way;
+DROP TRIGGER IF EXISTS customer_selection_context_requires_context_id;
+DROP TRIGGER IF EXISTS customer_selection_context_id_is_immutable;
+
+DROP TRIGGER IF EXISTS service_principals_identity_is_immutable;
+DROP TRIGGER IF EXISTS service_principals_customer_is_immutable;
+DROP TRIGGER IF EXISTS machine_client_bindings_active_limit;
+DROP TRIGGER IF EXISTS machine_client_bindings_identity_is_immutable;
+DROP TRIGGER IF EXISTS machine_client_bindings_retirement_is_terminal;
+DROP TRIGGER IF EXISTS machine_client_bindings_active_customer_required;
+DROP TRIGGER IF EXISTS machine_principals_are_retained;
+DROP TRIGGER IF EXISTS machine_client_bindings_are_retained;
+
+DROP TRIGGER IF EXISTS permission_catalog_identity_is_immutable;
+DROP TRIGGER IF EXISTS permission_catalog_version_is_monotonic;
+DROP TRIGGER IF EXISTS permission_catalog_entries_namespace_match;
+DROP TRIGGER IF EXISTS permission_catalog_entries_identity_is_immutable;
+DROP TRIGGER IF EXISTS customer_permission_catalog_approval_identity_is_immutable;
+DROP TRIGGER IF EXISTS customer_permission_scope_approval_identity_is_immutable;

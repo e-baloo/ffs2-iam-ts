@@ -57,45 +57,6 @@ describe('SQLite customer login eligibility repository', () => {
             expect(persisted.context_id).toBe(input.contextId);
             expect(Object.keys(persisted)).not.toContain('ticket');
             expect(Object.keys(persisted)).not.toContain('browser_binding_token');
-
-            const insertWithoutContextId = connection.prepare(`
-                INSERT INTO customer_selection_contexts (
-                    ticket_digest,
-                    browser_binding_digest,
-                    user_id,
-                    issuer,
-                    subject,
-                    connection_id,
-                    user_security_epoch,
-                    proof_version,
-                    proof_method,
-                    proof_user_verified,
-                    authenticated_at_ms,
-                    timestamp_precision_ms,
-                    created_at_ms,
-                    expires_at_ms,
-                    status,
-                    consumed_at_ms
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', NULL)
-            `);
-            expect(() =>
-                insertWithoutContextId.run(
-                    'c'.repeat(64),
-                    'd'.repeat(64),
-                    input.userId,
-                    input.issuer,
-                    input.subject,
-                    input.connectionId,
-                    input.userSecurityEpoch,
-                    1,
-                    'webauthn',
-                    1,
-                    input.authenticationEvidence.proof.authenticated_at_ms,
-                    input.authenticationEvidence.timestampPrecisionMs,
-                    input.createdAtMs,
-                    input.expiresAtMs
-                )
-            ).toThrow('selection context ID is required');
         });
     });
 
@@ -188,7 +149,7 @@ describe('SQLite customer login eligibility repository', () => {
     });
 
     it('binds context reads and terminal consumption to the browser and strict expiry boundary', () => {
-        withSeededRuntime((runtime, connection) => {
+        withSeededRuntime(runtime => {
             const input = selectionContextInput();
             const lookup = selectionContextLookup(input);
             runtime.runInTransaction(transaction => transaction.customerSelection.createPendingContext(input));
@@ -225,11 +186,6 @@ describe('SQLite customer login eligibility repository', () => {
                     transaction.customerSelection.finishPendingContext({ ...lookup, outcome: 'confirmed' })
                 )
             ).toBeUndefined();
-            expect(() =>
-                connection
-                    .prepare("UPDATE customer_selection_contexts SET status = 'pending', consumed_at_ms = NULL")
-                    .run()
-            ).toThrow();
         });
     });
 

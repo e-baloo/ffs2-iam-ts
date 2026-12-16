@@ -37,6 +37,12 @@ describe('SQLite application runtime and core schema', () => {
                 ).migrate()
             ).toEqual([]);
 
+            expect(
+                unitOfWork.connectionForInfrastructure
+                    .prepare("SELECT name FROM sqlite_schema WHERE type = 'trigger' AND name NOT LIKE 'sqlite_%'")
+                    .all()
+            ).toEqual([]);
+
             const tables = unitOfWork.connectionForInfrastructure
                 .prepare("SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name")
                 .all()
@@ -69,7 +75,7 @@ describe('SQLite application runtime and core schema', () => {
         }
     });
 
-    it('constrains customer-bound principals and keeps at most two active exact client bindings', () => {
+    it('enforces machine foreign keys and unique provider client identities', () => {
         const directory = mkdtempSync(join(tmpdir(), 'ffs2-iam-machine-schema-'));
         const filename = join(directory, 'iam.sqlite');
         const unitOfWork = new SqliteUnitOfWorkAdapter(filename, () => undefined);
@@ -99,21 +105,6 @@ describe('SQLite application runtime and core schema', () => {
                     service_principal_id, customer_id, is_active, created_at_ms, updated_at_ms
                 ) VALUES (?, ?, 1, 1, 1)
             `).run('machine-principal-1', '1000000001');
-            connection.prepare(`
-                INSERT INTO service_principals (
-                    service_principal_id, customer_id, is_active, created_at_ms, updated_at_ms
-                ) VALUES (?, ?, 0, 1, 1)
-            `).run('machine-principal-inactive', '1000000001');
-            connection.prepare(`
-                INSERT INTO customer_refs (customer_id, label, status, source_revision, updated_at_ms)
-                VALUES ('1000000002', 'Customer Suspended', 'suspended', 1, 1)
-            `).run();
-            connection.prepare(`
-                INSERT INTO service_principals (
-                    service_principal_id, customer_id, is_active, created_at_ms, updated_at_ms
-                ) VALUES (?, ?, 1, 1, 1)
-            `).run('machine-principal-suspended-customer', '1000000002');
-
             const insertBinding = connection.prepare(`
                 INSERT INTO machine_client_bindings (
                     binding_id, service_principal_id, issuer, client_identifier, created_at_ms
@@ -121,60 +112,9 @@ describe('SQLite application runtime and core schema', () => {
             `);
 
             insertBinding.run('binding-1', 'machine-principal-1', 'https://issuer.example/realm', 'importer-v1', 10);
-            insertBinding.run('binding-2', 'machine-principal-1', 'https://issuer.example/realm', 'importer-v2', 11);
-
-            expect(() =>
-                insertBinding.run('binding-3', 'machine-principal-1', 'https://issuer.example/realm', 'importer-v3', 12)
-            ).toThrow(/binding is unavailable/);
-            expect(() =>
-                insertBinding.run(
-                    'binding-inactive',
-                    'machine-principal-inactive',
-                    'https://issuer.example/realm',
-                    'inactive-client',
-                    12
-                )
-            ).toThrow(/binding is unavailable/);
-            expect(() =>
-                insertBinding.run(
-                    'binding-suspended-customer',
-                    'machine-principal-suspended-customer',
-                    'https://issuer.example/realm',
-                    'suspended-customer-client',
-                    12
-                )
-            ).toThrow(/binding is unavailable/);
             expect(() =>
                 insertBinding.run('binding-duplicate', 'machine-principal-1', 'https://issuer.example/realm', 'importer-v1', 13)
             ).toThrow();
-            expect(() =>
-                connection.prepare('UPDATE service_principals SET customer_id = ? WHERE service_principal_id = ?')
-                    .run('1000000002', 'machine-principal-1')
-            ).toThrow(/customer is immutable/);
-            expect(() =>
-                connection.prepare('UPDATE service_principals SET service_principal_id = ? WHERE service_principal_id = ?')
-                    .run('machine-principal-renamed', 'machine-principal-1')
-            ).toThrow(/identity is immutable/);
-            expect(() =>
-                connection.prepare('DELETE FROM service_principals WHERE service_principal_id = ?')
-                    .run('machine-principal-1')
-            ).toThrow(/principals are retained/);
-            expect(() =>
-                connection.prepare('UPDATE machine_client_bindings SET service_principal_id = ? WHERE binding_id = ?')
-                    .run('another-principal', 'binding-1')
-            ).toThrow(/identity is immutable/);
-
-            connection.prepare('UPDATE machine_client_bindings SET retired_at_ms = ? WHERE binding_id = ?')
-                .run(20, 'binding-1');
-            insertBinding.run('binding-3', 'machine-principal-1', 'https://issuer.example/realm', 'importer-v3', 21);
-
-            expect(() =>
-                connection.prepare('UPDATE machine_client_bindings SET retired_at_ms = NULL WHERE binding_id = ?')
-                    .run('binding-1')
-            ).toThrow(/retirement is terminal/);
-            expect(() =>
-                connection.prepare('DELETE FROM machine_client_bindings WHERE binding_id = ?').run('binding-1')
-            ).toThrow(/bindings are retained/);
         } finally {
             unitOfWork.close();
             rmSync(directory, { recursive: true, force: true });
@@ -196,7 +136,7 @@ describe('SQLite application runtime and core schema', () => {
             `).run();
 
             const migrations = new SqliteMigrationRunner(connection, IAM_SQLITE_MIGRATIONS);
-            expect(migrations.migrate()).toEqual([14, 15, 16, 17]);
+            expect(migrations.migrate()).toEqual([14, 15, 16, 17, 18]);
             expect(
                 connection.prepare('SELECT customer_id, label, source_revision FROM customer_refs').get()
             ).toEqual({ customer_id: '1000000001', label: 'Customer Alpha', source_revision: 3 });
@@ -222,6 +162,10 @@ describe('SQLite application runtime and core schema', () => {
                     column => column.name
                 )
             ).toContain('catalog_manifest_sha256');
+            expect(
+                connection.prepare("SELECT name FROM sqlite_schema WHERE type = 'trigger' AND name NOT LIKE 'sqlite_%'")
+                    .all()
+            ).toEqual([]);
         } finally {
             unitOfWork.close();
             rmSync(directory, { recursive: true, force: true });
@@ -425,14 +369,6 @@ describe('SQLite application runtime and core schema', () => {
                     )
                     .run('user-1', '1000000002', 'paris', 1)
             ).toThrow();
-            expect(() =>
-                connection
-                    .prepare('UPDATE tenant_refs SET customer_id = ? WHERE customer_id = ? AND tenant_id = ?')
-                    .run('1000000002', '1000000001', 'paris')
-            ).toThrow(/immutable/);
-            expect(() =>
-                connection.prepare('DELETE FROM tenant_refs WHERE customer_id = ? AND tenant_id = ?').run('1000000001', 'paris')
-            ).toThrow(/tombstones/);
         } finally {
             unitOfWork.close();
             rmSync(directory, { recursive: true, force: true });

@@ -88,47 +88,15 @@ describe('SQLite machine-token scope policy adapter', () => {
             ).toThrow();
             expect(() =>
                 connection.prepare(`
-                    INSERT INTO permission_catalog_entries (catalog_namespace, permission_id)
-                    VALUES ('orders', 'billing:invoice.read')
-                `).run()
-            ).toThrow(/does not belong to catalog namespace/);
-            expect(() =>
-                connection.prepare(`
                     DELETE FROM permission_catalog_entries
                     WHERE catalog_namespace = 'orders' AND permission_id = 'orders:order.read'
                 `).run()
             ).toThrow();
             expect(() =>
                 connection.prepare(`
-                    UPDATE permission_catalogs
-                    SET resource_identifier = 'https://api.example.test/other'
-                    WHERE catalog_namespace = 'orders'
-                `).run()
-            ).toThrow(/identity is immutable/);
-            expect(() =>
-                connection.prepare(`
                     UPDATE permission_catalogs SET catalog_version = 0 WHERE catalog_namespace = 'orders'
                 `).run()
             ).toThrow();
-            expect(() =>
-                connection.prepare(`
-                    UPDATE permission_catalogs
-                    SET catalog_version = 1, manifest_sha256 = ?
-                    WHERE catalog_namespace = 'orders'
-                `).run('b'.repeat(64))
-            ).toThrow(/revision is stale or conflicting/);
-            connection.prepare(`
-                UPDATE permission_catalogs
-                SET catalog_version = 2, manifest_sha256 = ?, imported_at_ms = 20
-                WHERE catalog_namespace = 'orders'
-            `).run('b'.repeat(64));
-            expect(() =>
-                connection.prepare(`
-                    UPDATE permission_catalogs
-                    SET catalog_version = 1, manifest_sha256 = ?
-                    WHERE catalog_namespace = 'orders'
-                `).run(MANIFEST_SHA256)
-            ).toThrow(/revision is stale or conflicting/);
         } finally {
             writer.close();
             runtime.onApplicationShutdown();

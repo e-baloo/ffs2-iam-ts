@@ -27,6 +27,7 @@ import machinePrincipalsAndClientBindingsSql from './migrations/014_machine_prin
 import machinePrincipalAuditMetadataSql from './migrations/015_machine_principal_audit_metadata.sql?raw';
 import machineTokenScopePolicySql from './migrations/016_machine_token_scope_policy.sql?raw';
 import auditPermissionCatalogRevisionSql from './migrations/017_audit_permission_catalog_revision.sql?raw';
+import removeSqliteBusinessTriggersSql from './migrations/018_remove_sqlite_business_triggers.sql?raw';
 import type { SqliteMigrationDefinition } from './SqliteMigrationRunner';
 
 /** Persisted IAM slices; complete machine token flows remain outstanding. */
@@ -115,5 +116,10 @@ export const IAM_SQLITE_MIGRATIONS: readonly SqliteMigrationDefinition[] = Objec
         version: 17,
         name: 'audit-permission-catalog-revision',
         sql: auditPermissionCatalogRevisionSql,
+    }),
+    Object.freeze({
+        version: 18,
+        name: 'remove-sqlite-business-triggers',
+        sql: removeSqliteBusinessTriggersSql,
     }),
 ]);
