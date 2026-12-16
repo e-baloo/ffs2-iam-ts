@@ -34,6 +34,7 @@ import type { ImportPermissionCatalogService } from '../../authorization/ImportP
 import type { CustomerSessionAuditEventFactoryPort } from '../CustomerSessionAuditEventFactoryPort';
 import type { KeycloakBootstrapFlowPort } from '../../authentication/KeycloakBootstrapFlowPort';
 import type { AuthenticateCustomerAccessTokenService } from '../../authentication/AuthenticateCustomerAccessTokenService';
+import type { AuthorizeCustomerOperationService } from '../../authorization/AuthorizeCustomerOperationService';
 import type { SwitchCustomerSessionService } from '../../sessions/SwitchCustomerSessionService';
 import type { KeycloakHumanLoginFlowPort } from '../../authentication/KeycloakHumanLoginFlowPort';
 import type { CustomerAccessTokenPort, CustomerAccessTokenVerifierPort } from '../CustomerAccessTokenPort';
@@ -144,6 +145,10 @@ export const IAM_DI_TOKENS = Object.freeze({
     CUSTOMER_ACCESS_TOKEN_AUTHENTICATOR: createDiToken<AuthenticateCustomerAccessTokenService | null>({
         bc: 'iam',
         binding: 'customer-access-token-authenticator',
+    }),
+    CUSTOMER_OPERATION_AUTHORIZER: createDiToken<AuthorizeCustomerOperationService | null>({
+        bc: 'iam',
+        binding: 'customer-operation-authorizer',
     }),
     CUSTOMER_SESSION_SWITCHER: createDiToken<SwitchCustomerSessionService | null>({
         bc: 'iam',

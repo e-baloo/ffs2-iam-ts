@@ -19,6 +19,7 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import { decodeProtectedHeader, SignJWT } from 'jose';
 import { describe, expect, it, vi } from 'vitest';
 import { AuthenticateCustomerAccessTokenService } from './application/authentication/AuthenticateCustomerAccessTokenService';
+import { AuthorizeCustomerOperationService } from './application/authorization/AuthorizeCustomerOperationService';
 import { LogoutCustomerSessionService } from './application/sessions/LogoutCustomerSessionService';
 import { ReloadCustomerAccessTokenRuntimeConfigurationService } from './application/configuration/ReloadCustomerAccessTokenRuntimeConfigurationService';
 import { AppModule } from './app.module';
@@ -92,6 +93,7 @@ describe('AppModule ordinary human-login composition', () => {
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.KEYCLOAK_HUMAN_LOGIN_FLOW);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_VERIFIER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_AUTHENTICATOR);
+        expect(exportedProviders).not.toContain(IAM_DI_TOKENS.CUSTOMER_OPERATION_AUTHORIZER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.CUSTOMER_SESSION_SWITCHER);
         expect(exportedProviders).not.toContain(LogoutCustomerSessionService);
         expect(exportedProviders).not.toContain(ReloadCustomerAccessTokenRuntimeConfigurationService);
@@ -253,6 +255,9 @@ describe('AppModule ordinary human-login composition', () => {
             const authenticator = testingModule.get<AuthenticateCustomerAccessTokenService | null>(
                 IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_AUTHENTICATOR
             );
+            const authorizer = testingModule.get<AuthorizeCustomerOperationService | null>(
+                IAM_DI_TOKENS.CUSTOMER_OPERATION_AUTHORIZER
+            );
             const machineSigner = testingModule.get<MachineAccessTokenSignerPort | null>(
                 IAM_DI_TOKENS.MACHINE_ACCESS_TOKEN_SIGNER
             );
@@ -268,6 +273,7 @@ describe('AppModule ordinary human-login composition', () => {
 
             expect(loginFlow).not.toBeNull();
             expect(authenticator).not.toBeNull();
+            expect(authorizer).not.toBeNull();
             expect(machineSigner).not.toBeNull();
             expect(machineVerifier).not.toBeNull();
             expect(machineTokenIssuance).toBeNull();
@@ -316,6 +322,16 @@ describe('AppModule ordinary human-login composition', () => {
                 customerId: CUSTOMER_ID,
                 sessionId: parseUuidV7(loginResult.value.sessionId),
             });
+
+            // No catalog is imported in this fixture, so the wired decision must fail closed after authenticating.
+            await expect(
+                authorizer!.execute({
+                    accessToken: loginResult.value.accessToken,
+                    permissionId: 'crm:contact.read',
+                    target: { kind: 'customer' },
+                    requireRecentProof: false,
+                })
+            ).resolves.toEqual({ status: 'denied', reason: 'permission-unknown' });
 
             const machineIssuedAt = parseUnixTimestampSeconds(Math.floor(Date.now() / 1_000));
             const machineResource = 'https://api.example.test/orders';
@@ -415,6 +431,14 @@ describe('AppModule ordinary human-login composition', () => {
             await expect(authenticator!.execute({ accessToken: loginResult.value.accessToken })).resolves.toEqual({
                 status: 'unauthenticated',
             });
+            await expect(
+                authorizer!.execute({
+                    accessToken: loginResult.value.accessToken,
+                    permissionId: 'crm:contact.read',
+                    target: { kind: 'customer' },
+                    requireRecentProof: false,
+                })
+            ).resolves.toEqual({ status: 'unauthenticated' });
         } finally {
             try {
                 await testingModule?.close();

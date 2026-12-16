@@ -25,6 +25,7 @@ import { CatalogCustomerSelectionAuditEventFactoryAdapter } from './adapters/out
 import { CatalogMachinePrincipalAuditEventFactoryAdapter } from './adapters/outbound/audit/CatalogMachinePrincipalAuditEventFactoryAdapter';
 import { CatalogPermissionCatalogAuditEventFactoryAdapter } from './adapters/outbound/audit/CatalogPermissionCatalogAuditEventFactoryAdapter';
 import { ApprovePermissionCatalogService } from './application/authorization/ApprovePermissionCatalogService';
+import { AuthorizeCustomerOperationService } from './application/authorization/AuthorizeCustomerOperationService';
 import { ImportPermissionCatalogService } from './application/authorization/ImportPermissionCatalogService';
 import { PreparePermissionCatalogImportService } from './application/permissions/PreparePermissionCatalogImportService';
 import { NodePermissionCatalogManifestDigestAdapter } from './adapters/outbound/crypto/NodePermissionCatalogManifestDigestAdapter';
@@ -614,6 +615,31 @@ const readSqliteDatabasePath = (): string => {
                 clock: ClockPort
             ): AuthenticateCustomerAccessTokenService | null =>
                 verifier === null ? null : new AuthenticateCustomerAccessTokenService(verifier, unitOfWork, clock),
+        },
+        {
+            provide: IAM_DI_TOKENS.CUSTOMER_OPERATION_AUTHORIZER,
+            inject: [
+                IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_VERIFIER,
+                IAM_DI_TOKENS.SQLITE_RUNTIME,
+                COMMON_DI_TOKENS.CLOCK,
+            ],
+            useFactory: (
+                verifier: CustomerAccessTokenVerifierPort | null,
+                unitOfWork: IamUnitOfWorkPort,
+                clock: ClockPort
+            ): AuthorizeCustomerOperationService | null => {
+                // Same gate as the other human-session services: proof freshness needs the configured provider clock bound.
+                const humanLoginConfiguration = readKeycloakHumanLoginConfiguration();
+
+                return verifier === null || humanLoginConfiguration === undefined
+                    ? null
+                    : new AuthorizeCustomerOperationService(
+                          verifier,
+                          unitOfWork,
+                          clock,
+                          humanLoginConfiguration.clockUncertaintyMs
+                      );
+            },
         },
         {
             provide: IAM_DI_TOKENS.CUSTOMER_SESSION_SWITCHER,
