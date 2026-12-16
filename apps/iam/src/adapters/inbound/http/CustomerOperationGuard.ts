@@ -12,7 +12,6 @@
 
 import {
     createParamDecorator,
-    HttpException,
     Inject,
     Injectable,
     SetMetadata,
@@ -23,7 +22,6 @@ import { Reflector } from '@nestjs/core';
 import type {
     AuthorizeCustomerOperationResult,
     AuthorizeCustomerOperationService,
-    CustomerOperationTarget,
 } from '../../../application/authorization/AuthorizeCustomerOperationService';
 import { IAM_DI_TOKENS } from '../../../application/ports/di/tokens';
 import {
@@ -33,15 +31,12 @@ import {
     type HttpReply,
     type HttpRequest,
 } from './HumanHttpSupport';
+import { refuse, refuseUnauthenticated, resolveRouteTarget, type RouteTarget } from './BearerGuardSupport';
 
 const REQUIREMENT_METADATA_KEY = 'iam:customer-operation-requirement';
 const PRINCIPAL_REQUEST_KEY = 'customerPrincipal';
 
-/** Where the guarded operation applies inside the session customer; a request can never name another customer. */
-export type CustomerOperationRouteTarget =
-    | Readonly<{ kind: 'customer' }>
-    /** The tenant id is read from this route parameter and resolved inside the token's customer. */
-    | Readonly<{ kind: 'tenant'; param: string }>;
+export type CustomerOperationRouteTarget = RouteTarget;
 
 export type CustomerOperationRequirement = Readonly<{
     /** Exact catalog PermissionId. */
@@ -91,7 +86,7 @@ export class CustomerOperationGuard implements CanActivate {
         setNoStoreHeaders(reply);
 
         if (this.authorizer === null) {
-            return this.refuse(503, UNAVAILABLE_BODY);
+            return refuse(503, UNAVAILABLE_BODY);
         }
 
         const requirement = this.reflector.getAllAndOverride<CustomerOperationRequirement | undefined>(
@@ -101,14 +96,14 @@ export class CustomerOperationGuard implements CanActivate {
         const accessToken = readBearerToken(request);
 
         if (accessToken === undefined) {
-            return this.refuseUnauthenticated(reply);
+            return refuseUnauthenticated(reply);
         }
 
         // A guarded route without a usable declaration is a programming error: never fall through to allow.
-        const target = requirement === undefined ? undefined : resolveTarget(requirement.target, request.params);
+        const target = requirement === undefined ? undefined : resolveRouteTarget(requirement.target, request.params);
 
         if (requirement === undefined || target === undefined) {
-            return this.refuse(requirement === undefined ? 403 : 400, {
+            return refuse(requirement === undefined ? 403 : 400, {
                 error: requirement === undefined ? 'forbidden' : 'invalid-request',
             });
         }
@@ -123,49 +118,25 @@ export class CustomerOperationGuard implements CanActivate {
                 requireRecentProof: requirement.requireRecentProof === true,
             });
         } catch {
-            return this.refuse(503, UNAVAILABLE_BODY);
+            return refuse(503, UNAVAILABLE_BODY);
         }
 
         if (decision.status === 'unauthenticated') {
-            return this.refuseUnauthenticated(reply);
+            return refuseUnauthenticated(reply);
         }
 
         if (decision.status === 'denied') {
             if (decision.reason === 'recent-proof-required') {
-                return this.refuse(403, { error: 'recent-proof-required' });
+                return refuse(403, { error: 'recent-proof-required' });
             }
 
             return decision.reason === 'invalid-request'
-                ? this.refuse(400, { error: 'invalid-request' })
-                : this.refuse(403, { error: 'forbidden' });
+                ? refuse(400, { error: 'invalid-request' })
+                : refuse(403, { error: 'forbidden' });
         }
 
         (request as unknown as Record<string, unknown>)[PRINCIPAL_REQUEST_KEY] = decision.principal;
 
         return true;
     }
-
-    /** Nest turns a `false` into its own 403, so every refusal is an exception carrying the exact status and body. */
-    private refuse(statusCode: number, body: unknown): never {
-        throw new HttpException(body as Record<string, unknown>, statusCode);
-    }
-
-    private refuseUnauthenticated(reply: HttpReply): never {
-        reply.header('WWW-Authenticate', 'Bearer');
-
-        return this.refuse(401, { error: 'unauthenticated' });
-    }
 }
-
-const resolveTarget = (target: CustomerOperationRouteTarget, params: unknown): CustomerOperationTarget | undefined => {
-    if (target.kind === 'customer') {
-        return Object.freeze({ kind: 'customer' });
-    }
-
-    const value =
-        params !== null && typeof params === 'object' ? (params as Record<string, unknown>)[target.param] : undefined;
-
-    return typeof value === 'string' && value.length > 0 && value.length <= 64
-        ? Object.freeze({ kind: 'tenant', tenantId: value })
-        : undefined;
-};
