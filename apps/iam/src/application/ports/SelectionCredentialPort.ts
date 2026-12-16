@@ -12,15 +12,15 @@
 
 import type { SelectionCredentialDigest } from '../../types/SelectionCredentialDigest';
 
-export interface IssuedSelectionCredential {
+export type IssuedSelectionCredential = {
     /** High-entropy opaque value; only the trusted HTTP boundary may set it as a cookie. */
     readonly value: string;
     /** Persist only this digest, never `value`. */
     readonly digest: SelectionCredentialDigest;
-}
+};
 
 /** Issues/digests high-entropy selection tickets and independent browser-binding values. */
-export interface SelectionCredentialPort {
+export type SelectionCredentialPort = {
     issue(): IssuedSelectionCredential;
     digest(value: string): SelectionCredentialDigest;
-}
+};

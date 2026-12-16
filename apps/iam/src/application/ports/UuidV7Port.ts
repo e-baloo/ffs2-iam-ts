@@ -13,6 +13,6 @@
 import type { UuidV7 } from '../../types/UuidV7';
 
 /** Supplies UUIDv7 identifiers at application boundaries that need one. */
-export interface UuidV7Port {
+export type UuidV7Port = {
     generate(): UuidV7;
-}
+};

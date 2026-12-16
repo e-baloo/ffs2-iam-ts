@@ -19,11 +19,11 @@ import type {
 } from '../ports/CustomerSessionAuditEventFactoryPort';
 import type { IamTransactionPort, IamUnitOfWorkPort } from '../ports/IamTransactionPort';
 
-export interface LogoutCustomerSessionCommand {
+export type LogoutCustomerSessionCommand = {
     /** Existing IAM access token; never included in the result or audit. */
     readonly accessToken: string;
     readonly auditContext: CustomerSessionAuditContext;
-}
+};
 
 export type LogoutCustomerSessionResult =
     | Readonly<{ status: 'logged-out' }>

@@ -20,30 +20,30 @@ import {
 import { permissionSelectorMatches } from './PermissionSelector';
 
 /** Declarative permission metadata; semantics remain owned by its business BC. */
-export interface PermissionDefinition<TPermissionId extends string = string> {
+export type PermissionDefinition<TPermissionId extends string = string> = {
     readonly id: TPermissionId;
     readonly allowedScopes: readonly PermissionScopeLevel[];
-}
+};
 
 /** One non-inheriting permission set owned by a concrete scope. */
-export interface ScopedRole<
+export type ScopedRole<
     TRoleId extends string = string,
     TPermissionId extends string = string
-> {
+> = {
     readonly id: TRoleId;
     readonly scope: AuthorizationScope;
     /** V1 permission IDs granted by this role; matching is exact. */
     readonly permissionIds: readonly TPermissionId[];
     /** V1 permission IDs explicitly denied by this role; matching is exact. */
     readonly deniedPermissionIds?: readonly TPermissionId[];
-}
+};
 
 /** A principal's explicit assignment of a role at a concrete scope. */
-export interface ScopedRoleAssignment<TPrincipalId, TRoleId extends string = string> {
+export type ScopedRoleAssignment<TPrincipalId, TRoleId extends string = string> = {
     readonly principalId: TPrincipalId;
     readonly roleId: TRoleId;
     readonly scope: AuthorizationScope;
-}
+};
 
 export type ScopedRbacDenialReason =
     | 'unknown-permission'
@@ -58,14 +58,14 @@ export type ScopedRbacDecision =
     | Readonly<{ allowed: true }>
     | Readonly<{ allowed: false; reason: ScopedRbacDenialReason }>;
 
-export interface ScopedRbacEvaluation<TPrincipalId, TRoleId extends string, TPermissionId extends string> {
+export type ScopedRbacEvaluation<TPrincipalId, TRoleId extends string, TPermissionId extends string> = {
     readonly principalId: TPrincipalId;
     readonly permissionId: TPermissionId;
     readonly scope: AuthorizationScope;
     readonly permissions: readonly PermissionDefinition<TPermissionId>[];
     readonly roles: readonly ScopedRole<TRoleId, TPermissionId>[];
     readonly assignments: readonly ScopedRoleAssignment<TPrincipalId, TRoleId>[];
-}
+};
 
 /**
  * Evaluates only the explicit scoped-role portion of RBAC. It does not check

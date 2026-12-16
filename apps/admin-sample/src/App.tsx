@@ -61,9 +61,9 @@ export const AdminSampleApp = (): ReactElement => {
     );
 };
 
-interface LoginScreenProps {
+type LoginScreenProps = {
     readonly onEnterDemo: () => void;
-}
+};
 
 export const LoginScreen = ({ onEnterDemo }: LoginScreenProps): ReactElement => (
     <main className="login-page">
@@ -95,11 +95,11 @@ export const LoginScreen = ({ onEnterDemo }: LoginScreenProps): ReactElement => 
     </main>
 );
 
-interface AdminConsoleProps {
+type AdminConsoleProps = {
     readonly activeView: AdminView;
     readonly onNavigate: (view: AdminView) => void;
     readonly onSignOut: () => void;
-}
+};
 
 export const AdminConsole = ({ activeView, onNavigate, onSignOut }: AdminConsoleProps): ReactElement => {
     const page = VIEW_TITLES[activeView];

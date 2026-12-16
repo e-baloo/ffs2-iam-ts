@@ -134,7 +134,7 @@ describe('JoseCustomerAccessTokenVerifierAdapter', () => {
     });
 });
 
-interface TokenOverrides {
+type TokenOverrides = {
     readonly keyId?: string;
     readonly audience?: string | string[];
     readonly issuedAtSeconds?: number;
@@ -142,7 +142,7 @@ interface TokenOverrides {
     readonly expiresAtSeconds?: number;
     readonly extraHeader?: Readonly<Record<string, unknown>>;
     readonly extraPayload?: Readonly<Record<string, unknown>>;
-}
+};
 
 const createVerifier = (verificationKeys: readonly { readonly keyId: string; readonly publicKey: KeyObject }[]) =>
     new JoseCustomerAccessTokenVerifierAdapter({ issuer: ISSUER, audience: AUDIENCE, verificationKeys });

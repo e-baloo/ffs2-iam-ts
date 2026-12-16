@@ -14,10 +14,10 @@ import { AuthenticationProofV1Schema } from '../authentication/AuthenticationPro
 import type { VerifiedAuthenticationEvidence } from '../authentication/AuthenticationEvidencePort';
 import type { IamUnitOfWorkPort } from '../ports/IamTransactionPort';
 
-export interface ResolveExistingUserForLoginCommand {
+export type ResolveExistingUserForLoginCommand = {
     /** Must be produced by the completed, server-validated OIDC callback. */
     readonly verifiedAuthenticationEvidence: VerifiedAuthenticationEvidence;
-}
+};
 
 /**
  * Deliberately collapses unknown and inactive identities into one outcome so

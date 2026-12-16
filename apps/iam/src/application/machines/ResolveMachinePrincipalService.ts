@@ -15,10 +15,10 @@ import type { VerifiedMachineClientIdentity } from '../ports/MachineClientCreden
 import type { IamUnitOfWorkPort } from '../ports/IamTransactionPort';
 import { isValidMachineClientIdentity } from './MachinePrincipalCommandValidation';
 
-export interface ResolveMachinePrincipalCommand {
+export type ResolveMachinePrincipalCommand = {
     /** Must be supplied only after an upstream provider adapter verifies client credentials. */
     readonly verifiedClientIdentity: VerifiedMachineClientIdentity;
-}
+};
 
 export type MachinePrincipalResolution =
     | {

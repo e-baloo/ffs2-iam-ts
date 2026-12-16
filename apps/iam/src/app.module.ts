@@ -31,6 +31,8 @@ import { AddMachineClientBindingService } from './application/machines/AddMachin
 import { RetireMachineClientBindingService } from './application/machines/RetireMachineClientBindingService';
 import { ResolveMachinePrincipalService } from './application/machines/ResolveMachinePrincipalService';
 import { AuthenticateMachineClientCredentialsService } from './application/machines/AuthenticateMachineClientCredentialsService';
+import { IssueMachineAccessTokenService } from './application/machines/IssueMachineAccessTokenService';
+import { AuthenticateMachineAccessTokenService } from './application/machines/AuthenticateMachineAccessTokenService';
 import { RevokeCustomerSessionService } from './application/sessions/RevokeCustomerSessionService';
 import { LogoutCustomerSessionService } from './application/sessions/LogoutCustomerSessionService';
 import { RotateCustomerSessionRefreshCredentialService } from './application/sessions/RotateCustomerSessionRefreshCredentialService';
@@ -39,6 +41,8 @@ import { SwitchCustomerSessionService } from './application/sessions/SwitchCusto
 import { SystemClockAdapter } from './adapters/outbound/clock/SystemClockAdapter';
 import { DefaultConfigAdapter } from './adapters/outbound/config/DefaultConfigAdapter';
 import {
+    configuredMachineSigner,
+    configuredMachineVerifier,
     configuredSigner,
     configuredVerifier,
     createAccessTokenRuntime,
@@ -97,6 +101,8 @@ import type { CustomerAccessTokenPort, CustomerAccessTokenVerifierPort } from '.
 import type { CustomerAccessTokenRuntimeConfigurationPort } from './application/ports/CustomerAccessTokenRuntimeConfigurationPort';
 import type { AuditFailureLoggerPort } from './application/ports/AuditFailureLoggerPort';
 import type { MachineClientCredentialsAuthenticatorPort } from './application/ports/MachineClientCredentialsAuthenticatorPort';
+import type { MachineAccessTokenSignerPort, MachineAccessTokenVerifierPort } from './application/ports/MachineAccessTokenPort';
+import type { MachineTokenScopePolicyPort } from './application/ports/MachineTokenScopePolicyPort';
 
 const DEFAULT_SQLITE_DATABASE_PATH = '/var/lib/iam/iam.sqlite';
 const LOCAL_OUTBOX_PUBLISHER_PROVIDERS =
@@ -307,6 +313,38 @@ const MACHINE_CLIENT_CREDENTIALS_FLOW_PROVIDER = {
             : new AuthenticateMachineClientCredentialsService(authenticator, machinePrincipalResolver),
 };
 
+const MACHINE_TOKEN_ISSUANCE_FLOW_PROVIDER = {
+    provide: IAM_DI_TOKENS.MACHINE_TOKEN_ISSUANCE_FLOW,
+    inject: [
+        IAM_DI_TOKENS.MACHINE_CLIENT_CREDENTIALS_FLOW,
+        IAM_DI_TOKENS.MACHINE_TOKEN_SCOPE_POLICY,
+        IAM_DI_TOKENS.MACHINE_ACCESS_TOKEN_SIGNER,
+        COMMON_DI_TOKENS.CLOCK,
+        COMMON_DI_TOKENS.UUID_V7,
+    ],
+    useFactory: (
+        authenticateClient: AuthenticateMachineClientCredentialsService | null,
+        scopePolicy: MachineTokenScopePolicyPort | null,
+        accessTokens: MachineAccessTokenSignerPort | null,
+        clock: ClockPort,
+        uuidV7: UuidV7Port
+    ): IssueMachineAccessTokenService | null =>
+        authenticateClient === null || scopePolicy === null || accessTokens === null
+            ? null
+            : new IssueMachineAccessTokenService(authenticateClient, scopePolicy, accessTokens, clock, uuidV7),
+};
+
+const MACHINE_ACCESS_TOKEN_AUTHENTICATOR_PROVIDER = {
+    provide: IAM_DI_TOKENS.MACHINE_ACCESS_TOKEN_AUTHENTICATOR,
+    inject: [IAM_DI_TOKENS.MACHINE_ACCESS_TOKEN_VERIFIER, IAM_DI_TOKENS.SQLITE_RUNTIME, COMMON_DI_TOKENS.CLOCK],
+    useFactory: (
+        accessTokens: MachineAccessTokenVerifierPort | null,
+        unitOfWork: IamUnitOfWorkPort,
+        clock: ClockPort
+    ): AuthenticateMachineAccessTokenService | null =>
+        accessTokens === null ? null : new AuthenticateMachineAccessTokenService(accessTokens, unitOfWork, clock),
+};
+
 const readSqliteDatabasePath = (): string => {
     const configuredPath = process.env.IAM_DATABASE_PATH;
 
@@ -474,6 +512,17 @@ const readSqliteDatabasePath = (): string => {
             useFactory: configuredVerifier,
         },
         {
+            provide: IAM_DI_TOKENS.MACHINE_ACCESS_TOKEN_SIGNER,
+            inject: [IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_RUNTIME],
+            useFactory: configuredMachineSigner,
+        },
+        {
+            provide: IAM_DI_TOKENS.MACHINE_ACCESS_TOKEN_VERIFIER,
+            inject: [IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_RUNTIME],
+            useFactory: configuredMachineVerifier,
+        },
+        { provide: IAM_DI_TOKENS.MACHINE_TOKEN_SCOPE_POLICY, useValue: null },
+        {
             provide: LocalCustomerAccessTokenRuntimeConfigurationAdapter,
             inject: [IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_RUNTIME],
             useFactory: (runtime: AtomicCustomerAccessTokenAdapter | null): CustomerAccessTokenRuntimeConfigurationPort | null =>
@@ -556,6 +605,8 @@ const readSqliteDatabasePath = (): string => {
         KEYCLOAK_HUMAN_LOGIN_FLOW_PROVIDER,
         KEYCLOAK_MACHINE_CREDENTIALS_AUTHENTICATOR_PROVIDER,
         MACHINE_CLIENT_CREDENTIALS_FLOW_PROVIDER,
+        MACHINE_TOKEN_ISSUANCE_FLOW_PROVIDER,
+        MACHINE_ACCESS_TOKEN_AUTHENTICATOR_PROVIDER,
         {
             provide: RotateCustomerSessionRefreshCredentialService,
             inject: [

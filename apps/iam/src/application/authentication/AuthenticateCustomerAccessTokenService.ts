@@ -15,12 +15,12 @@ import type { CustomerAccessTokenClaims, CustomerAccessTokenVerifierPort } from 
 import type { CustomerSessionAuthenticationEvidence } from '../ports/SessionRepositoryPort';
 import type { IamUnitOfWorkPort } from '../ports/IamTransactionPort';
 
-export interface AuthenticateCustomerAccessTokenCommand {
+export type AuthenticateCustomerAccessTokenCommand = {
     /** Bearer token from a trusted ingress boundary; never included in the result. */
     readonly accessToken: string;
-}
+};
 
-export interface AuthenticatedCustomerPrincipal {
+export type AuthenticatedCustomerPrincipal = {
     readonly userId: string;
     readonly sessionId: CustomerAccessTokenClaims['sessionId'];
     readonly customerId: CustomerAccessTokenClaims['customerId'];
@@ -29,7 +29,7 @@ export interface AuthenticatedCustomerPrincipal {
     readonly sessionVersion: number;
     readonly authenticationConnectionId: string | null;
     readonly authenticationEvidence: CustomerSessionAuthenticationEvidence;
-}
+};
 
 export type AuthenticateCustomerAccessTokenResult =
     | Readonly<{ status: 'authenticated'; principal: AuthenticatedCustomerPrincipal }>

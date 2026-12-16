@@ -12,15 +12,15 @@
 
 import type { AuthenticationProofV1 } from './AuthenticationProof';
 
-export interface VerifiedAuthenticationEvidence {
+export type VerifiedAuthenticationEvidence = {
     readonly issuer: string;
     /** Opaque OIDC subject; never parse it as a UUID or infer it from email. */
     readonly subject: string;
     readonly proof: AuthenticationProofV1;
     readonly timestampPrecisionMs: number;
-}
+};
 
 /** Validates provider-signed OIDC evidence and maps only approved proof profiles. */
-export interface AuthenticationEvidencePort {
+export type AuthenticationEvidencePort = {
     verifyAndMapIdToken(idToken: string, expectedNonce: string): Promise<VerifiedAuthenticationEvidence>;
-}
+};

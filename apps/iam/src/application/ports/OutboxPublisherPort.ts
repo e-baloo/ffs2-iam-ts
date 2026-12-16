@@ -12,13 +12,13 @@
 
 import type { LeasedOutboxEvent } from './OutboxDeliveryPort';
 
-export interface OutboxPublishReceipt {
+export type OutboxPublishReceipt = {
     readonly durability: 'durable' | 'local-only';
-}
+};
 
 /** Publishes to a configured destination and declares whether acknowledgement is durable. */
-export interface OutboxPublisherPort {
+export type OutboxPublisherPort = {
     publish(
         event: Pick<LeasedOutboxEvent, 'eventId' | 'schemaVersion' | 'payloadJson'>
     ): Promise<OutboxPublishReceipt>;
-}
+};

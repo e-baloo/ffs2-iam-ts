@@ -22,10 +22,10 @@ import { OIDC_LOGIN_TRANSACTION_TTL_MS } from '../../../application/authenticati
 const OIDC_RANDOM_VALUE_BYTES = 32;
 const OPAQUE_VALUE_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 
-interface StoredOidcLoginTransaction {
+type StoredOidcLoginTransaction = {
     readonly browserBindingDigest: Buffer;
     readonly transaction: OidcLoginTransaction;
-}
+};
 
 export class OidcLoginTransactionCapacityError extends Error {
     constructor() {

@@ -17,6 +17,7 @@ import type {
     MachineClientCredentialsAuthenticatorPort,
     VerifiedMachineClientIdentity,
 } from '../../../application/ports/MachineClientCredentialsAuthenticatorPort';
+import { MachineClientCredentialsAuthenticationError } from '../../../application/ports/MachineClientCredentialsAuthenticatorPort';
 import {
     isValidMachineClientCredentials,
     MAX_MACHINE_CLIENT_IDENTIFIER_LENGTH,
@@ -45,9 +46,9 @@ const KeycloakMachineAccessTokenClaimsSchema = z.object({
     azp: z.string().min(1).max(MAX_MACHINE_CLIENT_IDENTIFIER_LENGTH).optional(),
 });
 
-export class KeycloakMachineClientCredentialsAuthenticationError extends Error {
-    constructor() {
-        super('The Keycloak machine client credentials could not be authenticated.');
+export class KeycloakMachineClientCredentialsAuthenticationError extends MachineClientCredentialsAuthenticationError {
+    constructor(reason: 'invalid-credentials' | 'provider-unavailable' = 'provider-unavailable') {
+        super(reason);
         this.name = 'KeycloakMachineClientCredentialsAuthenticationError';
     }
 }
@@ -87,7 +88,7 @@ export class KeycloakMachineClientCredentialsAuthenticatorAdapter implements Mac
 
     async authenticate(credentials: MachineClientCredentials): Promise<VerifiedMachineClientIdentity> {
         if (!isValidMachineClientCredentials(credentials)) {
-            throw new KeycloakMachineClientCredentialsAuthenticationError();
+            throw new KeycloakMachineClientCredentialsAuthenticationError('invalid-credentials');
         }
 
         const request = new Request(this.tokenEndpoint, {
@@ -113,7 +114,9 @@ export class KeycloakMachineClientCredentialsAuthenticatorAdapter implements Mac
 
         if (!response.ok || !isJsonContentType(response.headers.get('content-type'))) {
             await cancelResponseBody(response);
-            throw new KeycloakMachineClientCredentialsAuthenticationError();
+            throw new KeycloakMachineClientCredentialsAuthenticationError(
+                response.status === 401 ? 'invalid-credentials' : 'provider-unavailable'
+            );
         }
 
         let responseText: string;

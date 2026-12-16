@@ -37,6 +37,10 @@ import type { CustomerAccessTokenPort, CustomerAccessTokenVerifierPort } from '.
 import type { CustomerAccessTokenRuntimePort } from '../CustomerAccessTokenRuntimeConfigurationPort';
 import type { MachineClientCredentialsAuthenticatorPort } from '../MachineClientCredentialsAuthenticatorPort';
 import type { AuthenticateMachineClientCredentialsService } from '../../machines/AuthenticateMachineClientCredentialsService';
+import type { MachineAccessTokenSignerPort, MachineAccessTokenVerifierPort } from '../MachineAccessTokenPort';
+import type { MachineTokenScopePolicyPort } from '../MachineTokenScopePolicyPort';
+import type { IssueMachineAccessTokenService } from '../../machines/IssueMachineAccessTokenService';
+import type { AuthenticateMachineAccessTokenService } from '../../machines/AuthenticateMachineAccessTokenService';
 
 /** Sole owner of shared technical token declarations in this application composition. */
 export const COMMON_DI_TOKENS = Object.freeze({
@@ -87,6 +91,26 @@ export const IAM_DI_TOKENS = Object.freeze({
     MACHINE_CLIENT_CREDENTIALS_FLOW: createDiToken<AuthenticateMachineClientCredentialsService | null>({
         bc: 'iam',
         binding: 'machine-client-credentials-flow',
+    }),
+    MACHINE_ACCESS_TOKEN_SIGNER: createDiToken<MachineAccessTokenSignerPort | null>({
+        bc: 'iam',
+        binding: 'machine-access-token-signer',
+    }),
+    MACHINE_ACCESS_TOKEN_VERIFIER: createDiToken<MachineAccessTokenVerifierPort | null>({
+        bc: 'iam',
+        binding: 'machine-access-token-verifier',
+    }),
+    MACHINE_TOKEN_SCOPE_POLICY: createDiToken<MachineTokenScopePolicyPort | null>({
+        bc: 'iam',
+        binding: 'machine-token-scope-policy',
+    }),
+    MACHINE_TOKEN_ISSUANCE_FLOW: createDiToken<IssueMachineAccessTokenService | null>({
+        bc: 'iam',
+        binding: 'machine-token-issuance-flow',
+    }),
+    MACHINE_ACCESS_TOKEN_AUTHENTICATOR: createDiToken<AuthenticateMachineAccessTokenService | null>({
+        bc: 'iam',
+        binding: 'machine-access-token-authenticator',
     }),
     CUSTOMER_ACCESS_TOKEN_SIGNER: createDiToken<CustomerAccessTokenPort | null>({
         bc: 'iam',

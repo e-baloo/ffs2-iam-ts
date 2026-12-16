@@ -34,7 +34,7 @@ import { createCustomerSessionAndRefreshFamilyInTransaction } from '../sessions/
 const SELECTION_ASSURANCE_PROFILE = 'webauthn_uv_v1' as const;
 const AUTO_SELECTION_PAGE_SIZE = 25;
 
-export interface ConfirmCustomerSelectionCommand {
+export type ConfirmCustomerSelectionCommand = {
     /** Opaque ticket cookie value; never included in an error or audit event. */
     readonly ticket: string;
     /** Independent browser-binding cookie value; never included in an error or audit event. */
@@ -43,7 +43,7 @@ export interface ConfirmCustomerSelectionCommand {
     readonly customerId?: string;
     /** Supplied by trusted ingress/application composition, never from request data. */
     readonly auditContext: CustomerSelectionAuditContext;
-}
+};
 
 export type ConfirmCustomerSelectionResult =
     | Readonly<{

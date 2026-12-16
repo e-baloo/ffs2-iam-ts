@@ -27,9 +27,9 @@ import { SqliteUnitOfWorkAdapter } from '../../adapters/outbound/sqlite/SqliteUn
 import type { IamTransactionPort } from '../ports/IamTransactionPort';
 import { executeAuditedCommand, IamCommandDenied } from './executeAuditedCommand';
 
-interface TestTransaction extends IamTransactionPort {
+type TestTransaction = IamTransactionPort & {
     readonly insertBusinessRecord: (id: string) => void;
-}
+};
 
 const event = (eventId: string, action: string, reasonCode: string) => ({
     eventId,

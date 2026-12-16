@@ -33,16 +33,16 @@ export const sameTenantKey = (left: TenantKey, right: TenantKey): boolean =>
 export type OrganizationStatus = 'active' | 'suspended' | 'deleted';
 
 /** Customer lifecycle facts needed to determine whether child tenants are blocked. */
-export interface CustomerLifecycle {
+export type CustomerLifecycle = {
     readonly customerId: CustomerId;
     readonly status: OrganizationStatus;
-}
+};
 
 /** Tenant lifecycle facts keyed by the complete, customer-scoped identity. */
-export interface TenantLifecycle {
+export type TenantLifecycle = {
     readonly key: TenantKey;
     readonly status: OrganizationStatus;
-}
+};
 
 export const createCustomerLifecycle = (
     customerId: CustomerId,

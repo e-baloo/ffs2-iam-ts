@@ -19,11 +19,11 @@ import type { NumberedPage } from '../ports/OrganizationDirectoryPort';
 import type { CompleteKeycloakHumanLoginCallbackCommand } from './CompleteKeycloakHumanLoginCallbackService';
 import type { CompleteKeycloakHumanLoginCallbackService } from './CompleteKeycloakHumanLoginCallbackService';
 
-export interface CompleteKeycloakHumanLoginFlowCommand {
+export type CompleteKeycloakHumanLoginFlowCommand = {
     readonly callback: CompleteKeycloakHumanLoginCallbackCommand;
     /** Supplied by trusted ingress/application composition, never from request data. */
     readonly auditContext: CustomerSelectionAuditContext;
-}
+};
 
 export type CompleteKeycloakHumanLoginFlowResult =
     | Extract<ConfirmCustomerSelectionResult, { readonly status: 'confirmed' }>

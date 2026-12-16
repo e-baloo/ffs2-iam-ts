@@ -10,33 +10,33 @@
  * See LICENSE.md for the full license terms.
  */
 
-export interface LeasedOutboxEvent {
+export type LeasedOutboxEvent = {
     readonly eventId: string;
     readonly schemaVersion: number;
     readonly payloadJson: string;
     readonly retryCount: number;
     readonly leaseOwner: string;
-}
+};
 
-export interface OutboxClaimRequest {
+export type OutboxClaimRequest = {
     readonly nowMs: number;
     readonly leaseExpiresAtMs: number;
     readonly leaseOwner: string;
     readonly limit: number;
-}
+};
 
-export interface OutboxFailureUpdate {
+export type OutboxFailureUpdate = {
     readonly eventId: string;
     readonly leaseOwner: string;
     readonly nowMs: number;
     readonly nextAttemptAtMs: number;
     readonly quarantine: boolean;
     readonly safeErrorCode: string;
-}
+};
 
 /** Durable lease/fencing operations; every method commits locally before returning. */
-export interface OutboxDeliveryPort {
+export type OutboxDeliveryPort = {
     claimBatch(request: OutboxClaimRequest): readonly LeasedOutboxEvent[];
     markPublished(eventId: string, leaseOwner: string, publishedAtMs: number): boolean;
     recordFailure(update: OutboxFailureUpdate): boolean;
-}
+};

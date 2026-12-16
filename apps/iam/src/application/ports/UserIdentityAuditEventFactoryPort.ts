@@ -18,23 +18,23 @@ export type UserIdentityProvisioningDenialReason =
     | 'external-identity-already-bound'
     | 'invalid-command';
 
-export interface UserIdentityProvisioningAuditContext {
+export type UserIdentityProvisioningAuditContext = {
     readonly origin: AuditOrigin;
     readonly actor?: AuditEvent['actor'];
     readonly correlationId?: string;
     readonly coordinationId?: UuidV7;
-}
+};
 
 /** Deliberately excludes external issuer/subject under the approved initial redaction contract. */
-export interface UserIdentityProvisioningAuditInput {
+export type UserIdentityProvisioningAuditInput = {
     readonly userId: string;
     readonly occurredAtMs: number;
     readonly context: UserIdentityProvisioningAuditContext;
-}
+};
 
-export interface UserIdentityAuditEventFactoryPort {
+export type UserIdentityAuditEventFactoryPort = {
     userIdentityProvisioned(input: UserIdentityProvisioningAuditInput): AuditEvent;
     userIdentityProvisioningDenied(
         input: UserIdentityProvisioningAuditInput & { readonly reasonCode: UserIdentityProvisioningDenialReason }
     ): AuditEvent;
-}
+};

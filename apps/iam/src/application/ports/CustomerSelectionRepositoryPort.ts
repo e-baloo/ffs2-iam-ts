@@ -25,12 +25,12 @@ export const CUSTOMER_SELECTION_CONTEXT_MIN_TTL_MS = 1_000;
 export const CUSTOMER_SELECTION_CONTEXT_MAX_TTL_MS = 5 * 60 * 1_000;
 
 /** Safe customer option; status and internal membership/policy data are omitted. */
-export interface CustomerSelectionOption {
+export type CustomerSelectionOption = {
     readonly id: CustomerId;
     readonly label: string;
-}
+};
 
-export interface CustomerSelectionContextCreation {
+export type CustomerSelectionContextCreation = {
     readonly contextId: UuidV7;
     readonly ticketDigest: SelectionCredentialDigest;
     readonly browserBindingDigest: SelectionCredentialDigest;
@@ -42,9 +42,9 @@ export interface CustomerSelectionContextCreation {
     readonly authenticationEvidence: CustomerSessionAuthenticationEvidence;
     readonly createdAtMs: number;
     readonly expiresAtMs: number;
-}
+};
 
-export interface CustomerSelectionContext {
+export type CustomerSelectionContext = {
     readonly contextId: UuidV7;
     readonly userId: string;
     readonly issuer: string;
@@ -54,13 +54,13 @@ export interface CustomerSelectionContext {
     readonly authenticationEvidence: CustomerSessionAuthenticationEvidence;
     readonly createdAtMs: number;
     readonly expiresAtMs: number;
-}
+};
 
-export interface CustomerSelectionContextLookup {
+export type CustomerSelectionContextLookup = {
     readonly ticketDigest: SelectionCredentialDigest;
     readonly browserBindingDigest: SelectionCredentialDigest;
     readonly nowMs: number;
-}
+};
 
 /**
  * Transaction-scoped storage for browser-bound, one-use selection contexts and
@@ -69,7 +69,7 @@ export interface CustomerSelectionContextLookup {
  * grants access or creates a session. Context mutations belong in a use case
  * that appends the required approved audit/outbox evidence in the same unit of work.
  */
-export interface CustomerSelectionRepositoryPort {
+export type CustomerSelectionRepositoryPort = {
     /** Creates only when active User, exact external identity and security epoch still match. */
     createPendingContext(input: CustomerSelectionContextCreation): boolean;
     /** Reads only a pending, unexpired context with matching browser binding and current User epoch. */
@@ -110,4 +110,4 @@ export interface CustomerSelectionRepositoryPort {
         readonly assuranceProfile: CustomerHumanAssuranceProfile;
         readonly customerId: CustomerId;
     }): boolean;
-}
+};

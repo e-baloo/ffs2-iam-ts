@@ -17,7 +17,7 @@ import type {
 import type { StartedKeycloakAuthorization } from './StartKeycloakAuthorizationService';
 
 /** Internal composition port; returned opaque credentials still require trusted cookie transport. */
-export interface KeycloakHumanLoginFlowPort {
+export type KeycloakHumanLoginFlowPort = {
     startAuthorization(): StartedKeycloakAuthorization;
     completeLogin(command: CompleteKeycloakHumanLoginFlowCommand): Promise<CompleteKeycloakHumanLoginFlowResult>;
-}
+};

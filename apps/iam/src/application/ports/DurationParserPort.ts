@@ -13,6 +13,6 @@
 import type { Duration } from '../../domain/durations/Duration';
 
 /** Parses an external duration representation into the validated domain value. */
-export interface DurationParserPort {
+export type DurationParserPort = {
     parse(raw: string): Duration;
-}
+};

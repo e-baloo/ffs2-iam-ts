@@ -18,12 +18,12 @@ import type {
     UserIdentityProvisioningAuditContext,
 } from '../ports/UserIdentityAuditEventFactoryPort';
 
-export interface ProvisionUserIdentityCommand {
+export type ProvisionUserIdentityCommand = {
     readonly userId: string;
     /** Exact issuer/subject values already verified against an authoritative provider. */
     readonly identity: Omit<ExternalIdentityReference, 'userId'>;
     readonly auditContext: UserIdentityProvisioningAuditContext;
-}
+};
 
 /**
  * Internal create-only User/identity provisioner. It does not authenticate or

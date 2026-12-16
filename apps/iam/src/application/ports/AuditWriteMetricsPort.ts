@@ -10,7 +10,7 @@
  * See LICENSE.md for the full license terms.
  */
 
-export interface AuditWriteMetricsSnapshot {
+export type AuditWriteMetricsSnapshot = {
     readonly writesSucceeded: number;
     readonly writesFailed: number;
     readonly consecutiveFailures: number;
@@ -18,10 +18,10 @@ export interface AuditWriteMetricsSnapshot {
     readonly latencyCount: number;
     readonly latencyTotalMs: number;
     readonly latencyMaximumMs: number;
-}
+};
 
 /** Process-local telemetry only; it is not durable audit evidence or an alert transport. */
-export interface AuditWriteMetricsPort {
+export type AuditWriteMetricsPort = {
     recordWrite(durationMs: number, succeeded: boolean): void;
     snapshot(): AuditWriteMetricsSnapshot;
-}
+};

@@ -17,7 +17,7 @@ import { join } from 'node:path';
 import { decodeProtectedHeader } from 'jose';
 import { describe, expect, it } from 'vitest';
 import { parseUnixTimestampSeconds } from '../../../domain/durations';
-import { parseCustomerId } from '../../../domain/identifiers';
+import { parseCustomerId, parseMachineClientBindingId, parseServicePrincipalId } from '../../../domain/identifiers';
 import { parseUuidV7 } from '../../../types/UuidV7';
 import { AtomicCustomerAccessTokenAdapter } from '../crypto/AtomicCustomerAccessTokenAdapter';
 import {
@@ -35,6 +35,16 @@ const CLAIMS = Object.freeze({
     issuedAtSeconds: parseUnixTimestampSeconds(100),
     notBeforeSeconds: parseUnixTimestampSeconds(100),
     expiresAtSeconds: parseUnixTimestampSeconds(200),
+});
+const MACHINE_CLAIMS = Object.freeze({
+    servicePrincipalId: parseServicePrincipalId('018f47a2-7b3c-7def-8abc-1234567890ac'),
+    bindingId: parseMachineClientBindingId('018f47a2-7b3c-7def-8abc-1234567890af'),
+    resource: 'https://api.example.test/orders',
+    permissionIds: Object.freeze(['orders:order.read']),
+    tokenId: parseUuidV7('018f47a2-7b3c-7def-8abc-1234567890b0'),
+    issuedAtSeconds: parseUnixTimestampSeconds(100),
+    notBeforeSeconds: parseUnixTimestampSeconds(100),
+    expiresAtSeconds: parseUnixTimestampSeconds(400),
 });
 
 describe('CustomerAccessTokenRuntimeConfiguration', () => {
@@ -65,6 +75,7 @@ describe('CustomerAccessTokenRuntimeConfiguration', () => {
             const reload = new LocalCustomerAccessTokenRuntimeConfigurationAdapter(runtime, () => environment);
 
             const oldToken = await runtime.issueCustomerAccessToken(CLAIMS);
+            const oldMachineToken = await runtime.issueMachineAccessToken(MACHINE_CLAIMS);
             writeManifest(manifestFile, {
                 issuer: 'https://iam.example.test',
                 audience: 'ffs2-api',
@@ -76,13 +87,21 @@ describe('CustomerAccessTokenRuntimeConfiguration', () => {
             reload.reload();
 
             const nextToken = await runtime.issueCustomerAccessToken(CLAIMS);
+            const nextMachineToken = await runtime.issueMachineAccessToken(MACHINE_CLAIMS);
             expect(decodeProtectedHeader(nextToken).kid).toBe('iam-key-v2');
+            expect(decodeProtectedHeader(nextMachineToken)).toMatchObject({ kid: 'iam-key-v2', typ: 'at+jwt' });
             await expect(runtime.verifyCustomerAccessToken(oldToken, parseUnixTimestampSeconds(101))).resolves.toMatchObject({
                 userId: CLAIMS.userId,
             });
             await expect(runtime.verifyCustomerAccessToken(nextToken, parseUnixTimestampSeconds(101))).resolves.toMatchObject({
                 userId: CLAIMS.userId,
             });
+            await expect(
+                runtime.verifyMachineAccessToken(oldMachineToken, MACHINE_CLAIMS.resource, parseUnixTimestampSeconds(101))
+            ).resolves.toMatchObject({ bindingId: MACHINE_CLAIMS.bindingId });
+            await expect(
+                runtime.verifyMachineAccessToken(nextMachineToken, MACHINE_CLAIMS.resource, parseUnixTimestampSeconds(101))
+            ).resolves.toMatchObject({ bindingId: MACHINE_CLAIMS.bindingId });
 
             writeManifest(manifestFile, {
                 issuer: 'https://iam.example.test',
@@ -93,10 +112,15 @@ describe('CustomerAccessTokenRuntimeConfiguration', () => {
             });
             expect(() => reload.reload()).toThrow('IAM customer access-token verification configuration is invalid.');
             const tokenAfterRejectedReload = await runtime.issueCustomerAccessToken(CLAIMS);
+            const machineTokenAfterRejectedReload = await runtime.issueMachineAccessToken(MACHINE_CLAIMS);
             expect(decodeProtectedHeader(tokenAfterRejectedReload).kid).toBe('iam-key-v2');
+            expect(decodeProtectedHeader(machineTokenAfterRejectedReload).kid).toBe('iam-key-v2');
             await expect(runtime.verifyCustomerAccessToken(tokenAfterRejectedReload, parseUnixTimestampSeconds(101))).resolves.toMatchObject({
                 userId: CLAIMS.userId,
             });
+            await expect(
+                runtime.verifyMachineAccessToken(machineTokenAfterRejectedReload, MACHINE_CLAIMS.resource, parseUnixTimestampSeconds(101))
+            ).resolves.toMatchObject({ bindingId: MACHINE_CLAIMS.bindingId });
         });
     });
 

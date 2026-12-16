@@ -12,10 +12,10 @@
 
 export type PlatformOperatorBindingStatus = 'active' | 'revoked';
 
-export interface PlatformOperatorBootstrapCompletion {
+export type PlatformOperatorBootstrapCompletion = {
     readonly completedAtMs: number;
     readonly initialOperatorUserId: string;
-}
+};
 
 export type InitialPlatformOperatorBootstrapOutcome =
     | { readonly status: 'created' }
@@ -24,11 +24,11 @@ export type InitialPlatformOperatorBootstrapOutcome =
     | { readonly status: 'operator-not-found' };
 
 /** Local bootstrap state and operator binding, transaction-scoped with identity and audit. */
-export interface PlatformOperatorRepositoryPort {
+export type PlatformOperatorRepositoryPort = {
     findBootstrapCompletion(): PlatformOperatorBootstrapCompletion | undefined;
     findPlatformOperatorStatus(userId: string): PlatformOperatorBindingStatus | undefined;
     createInitialPlatformOperatorBinding(
         userId: string,
         createdAtMs: number
     ): InitialPlatformOperatorBootstrapOutcome;
-}
+};

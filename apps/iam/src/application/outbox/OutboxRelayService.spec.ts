@@ -142,14 +142,14 @@ describe('outbox relay', () => {
     });
 });
 
-interface RelayOverrides {
+type RelayOverrides = {
     readonly events: readonly LeasedOutboxEvent[];
     readonly publisher?: Pick<OutboxPublisherPort, 'publish'>;
     readonly markPublished?: (eventId: string, leaseOwner: string, publishedAtMs: number) => boolean;
     readonly recordFailure?: (update: OutboxFailureUpdate) => boolean;
     readonly options?: typeof options;
     readonly random?: () => number;
-}
+};
 
 const createRelay = (overrides: RelayOverrides): OutboxRelayService => {
     const clockValues = [1_000, 1_010];

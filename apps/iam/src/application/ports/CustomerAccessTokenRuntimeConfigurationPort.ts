@@ -11,12 +11,12 @@
  */
 
 /** Trusted internal control for atomically replacing the active token keys. */
-export interface CustomerAccessTokenRuntimeConfigurationPort {
+export type CustomerAccessTokenRuntimeConfigurationPort = {
     reload(): void;
-}
+};
 
 /** Shared atomic signer/verifier instance used only by internal DI composition. */
-export interface CustomerAccessTokenRuntimePort {
+export type CustomerAccessTokenRuntimePort = {
     readonly hasSigner: boolean;
     readonly hasVerifier: boolean;
-}
+};

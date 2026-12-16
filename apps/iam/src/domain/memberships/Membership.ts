@@ -23,17 +23,17 @@ import {
 export type CustomerMembershipStatus = 'active' | 'suspended';
 
 /** A user's explicit membership in one customer; user ID format is owned elsewhere. */
-export interface CustomerMembership<TUserId> {
+export type CustomerMembership<TUserId> = {
     readonly userId: TUserId;
     readonly customerId: CustomerId;
     readonly status: CustomerMembershipStatus;
-}
+};
 
 /** A user's explicit relationship to a customer-scoped tenant. */
-export interface TenantMembership<TUserId> {
+export type TenantMembership<TUserId> = {
     readonly userId: TUserId;
     readonly key: TenantKey;
-}
+};
 
 export const createCustomerMembership = <TUserId>(
     userId: TUserId,

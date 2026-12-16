@@ -18,17 +18,17 @@ import type {
     UserStatus,
 } from '../../../application/ports/IamTransactionPort';
 
-interface UserStatusRow {
+type UserStatusRow = {
     readonly status: UserStatus;
-}
+};
 
-interface UserSecurityEpochRow {
+type UserSecurityEpochRow = {
     readonly security_epoch: number;
-}
+};
 
-interface ExternalIdentityRow {
+type ExternalIdentityRow = {
     readonly user_id: string;
-}
+};
 
 /** Explicit SQLite mappings for User and exact issuer/subject identity persistence. */
 export class SqliteUserIdentityRepository implements UserIdentityRepositoryPort {

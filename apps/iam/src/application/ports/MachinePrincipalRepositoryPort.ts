@@ -13,14 +13,14 @@
 import type { CustomerId, MachineClientBindingId, ServicePrincipalId } from '../../domain/identifiers';
 import type { OrganizationStatus } from '../../domain/organization';
 
-export interface MachinePrincipalRecord {
+export type MachinePrincipalRecord = {
     readonly servicePrincipalId: ServicePrincipalId;
     readonly customerId: CustomerId;
     readonly isActive: boolean;
     readonly customerStatus: OrganizationStatus;
-}
+};
 
-export interface MachineClientBindingRecord {
+export type MachineClientBindingRecord = {
     readonly bindingId: MachineClientBindingId;
     readonly servicePrincipalId: ServicePrincipalId;
     readonly customerId: CustomerId;
@@ -28,10 +28,10 @@ export interface MachineClientBindingRecord {
     readonly clientIdentifier: string;
     readonly createdAtMs: number;
     readonly retiredAtMs?: number;
-}
+};
 
 /** Transaction-scoped persistence for customer-bound machine principals and exact OAuth client identities. */
-export interface MachinePrincipalRepositoryPort {
+export type MachinePrincipalRepositoryPort = {
     findPrincipal(servicePrincipalId: ServicePrincipalId): MachinePrincipalRecord | undefined;
     findBinding(bindingId: MachineClientBindingId): MachineClientBindingRecord | undefined;
     findBindingIdByClientIdentity(issuer: string, clientIdentifier: string): MachineClientBindingId | undefined;
@@ -53,4 +53,4 @@ export interface MachinePrincipalRepositoryPort {
         servicePrincipalId: ServicePrincipalId,
         retiredAtMs: number
     ): boolean;
-}
+};

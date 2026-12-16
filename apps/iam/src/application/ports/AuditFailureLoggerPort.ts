@@ -22,6 +22,6 @@ export type AuditFailureDiagnostic = Readonly<{
 }>;
 
 /** Best-effort operational trace only; never durable evidence or a substitute for the outbox. */
-export interface AuditFailureLoggerPort {
+export type AuditFailureLoggerPort = {
     log(diagnostic: AuditFailureDiagnostic): void;
-}
+};

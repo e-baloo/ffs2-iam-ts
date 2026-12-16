@@ -10,19 +10,29 @@
  * See LICENSE.md for the full license terms.
  */
 
-export interface MachineClientCredentials {
+export type MachineClientCredentials = {
     readonly clientIdentifier: string;
     /** Ephemeral secret supplied by the machine client; never persist or log it. */
     readonly clientSecret: string;
-}
+};
 
 /** Exact provider identity established only after successful upstream authentication. */
-export interface VerifiedMachineClientIdentity {
+export type VerifiedMachineClientIdentity = {
     readonly issuer: string;
     readonly clientIdentifier: string;
-}
+};
 
 /** Authenticates machine credentials with the configured upstream identity provider. */
-export interface MachineClientCredentialsAuthenticatorPort {
+export type MachineClientCredentialsAuthenticatorPort = {
     authenticate(credentials: MachineClientCredentials): Promise<VerifiedMachineClientIdentity>;
+};
+
+export type MachineClientCredentialsFailureReason = 'invalid-credentials' | 'provider-unavailable';
+
+/** Sanitized failure category shared across provider adapters and the internal token flow. */
+export class MachineClientCredentialsAuthenticationError extends Error {
+    constructor(readonly reason: MachineClientCredentialsFailureReason) {
+        super('Machine client credentials could not be authenticated.');
+        this.name = 'MachineClientCredentialsAuthenticationError';
+    }
 }

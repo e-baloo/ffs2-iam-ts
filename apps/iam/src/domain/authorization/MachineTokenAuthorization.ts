@@ -18,14 +18,14 @@ import {
 import { validateExactMachineAudience } from './MachineTokenAudience';
 
 /** Values must come from a signature-verified IAM token and trusted BC identity/resource mapping. */
-export interface MachineTokenAuthorizationEvaluation<
+export type MachineTokenAuthorizationEvaluation<
     TPrincipalId,
     TRoleId extends string,
     TPermissionId extends string
-> extends MachineScopedRbacEvaluation<TPrincipalId, TRoleId, TPermissionId> {
+> = MachineScopedRbacEvaluation<TPrincipalId, TRoleId, TPermissionId> & {
     readonly tokenAudienceValues: readonly string[];
     readonly expectedAudience: string;
-}
+};
 
 export type MachineTokenAuthorizationDecision =
     | MachineScopedRbacDecision

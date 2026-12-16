@@ -39,11 +39,11 @@ const MIGRATION_TWO: SqliteMigrationDefinition = {
     `,
 };
 
-interface AppliedMigrationRow {
+type AppliedMigrationRow = {
     readonly version: number;
     readonly name: string;
     readonly checksum: string;
-}
+};
 
 describe('SQLite migration runner', () => {
     it('reopens the database, reads the applied history and resumes with a new migration', () => {

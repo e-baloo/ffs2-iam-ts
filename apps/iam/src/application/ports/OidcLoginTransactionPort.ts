@@ -10,7 +10,7 @@
  * See LICENSE.md for the full license terms.
  */
 
-export interface OidcLoginTransaction {
+export type OidcLoginTransaction = {
     readonly connectionId: string;
     readonly issuer: string;
     readonly clientId: string;
@@ -21,9 +21,9 @@ export interface OidcLoginTransaction {
     readonly codeVerifier: string;
     readonly createdAtMs: number;
     readonly expiresAtMs: number;
-}
+};
 
-export interface BegunOidcLoginTransaction {
+export type BegunOidcLoginTransaction = {
     /** Returned to the browser only as the OIDC `state` parameter. */
     readonly state: string;
     /** Returned only so the HTTP boundary can set its HttpOnly browser-binding cookie. */
@@ -32,16 +32,16 @@ export interface BegunOidcLoginTransaction {
     readonly nonce: string;
     readonly codeChallenge: string;
     readonly expiresAtMs: number;
-}
+};
 
 export type OidcLoginTransactionStartInput = Omit<OidcLoginTransaction, 'nonce' | 'codeVerifier'>;
 
 /** Process-local, single-use OIDC transaction storage; implementations must not persist raw secrets. */
-export interface OidcLoginTransactionPort {
+export type OidcLoginTransactionPort = {
     begin(transaction: OidcLoginTransactionStartInput, nowMs: number): BegunOidcLoginTransaction;
     consume(
         state: string,
         browserBindingToken: string,
         nowMs: number
     ): OidcLoginTransaction | undefined;
-}
+};

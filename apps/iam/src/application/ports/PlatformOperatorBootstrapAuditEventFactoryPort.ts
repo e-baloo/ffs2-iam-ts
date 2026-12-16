@@ -23,13 +23,13 @@ export type PlatformOperatorRoleAssignmentDenialReason =
     | 'assignment-already-exists'
     | 'invalid-command';
 
-export interface PlatformOperatorBootstrapAuditInput {
+export type PlatformOperatorBootstrapAuditInput = {
     readonly occurredAtMs: number;
     /** Omitted when no verified User identity was resolved. */
     readonly userId?: string;
-}
+};
 
-export interface PlatformOperatorBootstrapAuditEventFactoryPort {
+export type PlatformOperatorBootstrapAuditEventFactoryPort = {
     operatorCreated(input: PlatformOperatorBootstrapAuditInput): AuditEvent;
     operatorCreationDenied(
         input: PlatformOperatorBootstrapAuditInput & { readonly reasonCode: PlatformOperatorBootstrapDenialReason }
@@ -41,4 +41,4 @@ export interface PlatformOperatorBootstrapAuditEventFactoryPort {
             readonly reasonCode: PlatformOperatorRoleAssignmentDenialReason;
         }
     ): AuditEvent;
-}
+};

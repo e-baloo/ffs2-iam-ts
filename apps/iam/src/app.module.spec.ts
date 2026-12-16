@@ -30,7 +30,8 @@ import { parseUnixTimestampSeconds } from './domain/durations';
 import { IAM_DI_TOKENS } from './application/ports/di/tokens';
 import { HealthController } from './health/HealthController';
 import type { CustomerAccessTokenPort } from './application/ports/CustomerAccessTokenPort';
-import { parseCustomerId } from './domain/identifiers';
+import type { MachineAccessTokenSignerPort, MachineAccessTokenVerifierPort } from './application/ports/MachineAccessTokenPort';
+import { parseCustomerId, parseMachineClientBindingId, parseServicePrincipalId } from './domain/identifiers';
 import { parseUuidV7 } from './types/UuidV7';
 import { ResolveMachinePrincipalService } from './application/machines/ResolveMachinePrincipalService';
 
@@ -96,6 +97,10 @@ describe('AppModule ordinary human-login composition', () => {
         expect(exportedProviders).not.toContain(ResolveMachinePrincipalService);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.MACHINE_CLIENT_CREDENTIALS_AUTHENTICATOR);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.MACHINE_CLIENT_CREDENTIALS_FLOW);
+        expect(exportedProviders).not.toContain(IAM_DI_TOKENS.MACHINE_ACCESS_TOKEN_SIGNER);
+        expect(exportedProviders).not.toContain(IAM_DI_TOKENS.MACHINE_ACCESS_TOKEN_VERIFIER);
+        expect(exportedProviders).not.toContain(IAM_DI_TOKENS.MACHINE_TOKEN_ISSUANCE_FLOW);
+        expect(exportedProviders).not.toContain(IAM_DI_TOKENS.MACHINE_ACCESS_TOKEN_AUTHENTICATOR);
 
         const providers = Reflect.getMetadata(MODULE_METADATA.PROVIDERS, AppModule) as readonly unknown[];
         expect(providers).toContainEqual(expect.objectContaining({ provide: ResolveMachinePrincipalService }));
@@ -104,6 +109,15 @@ describe('AppModule ordinary human-login composition', () => {
         );
         expect(providers).toContainEqual(
             expect.objectContaining({ provide: IAM_DI_TOKENS.MACHINE_CLIENT_CREDENTIALS_FLOW })
+        );
+        expect(providers).toContainEqual(
+            expect.objectContaining({ provide: IAM_DI_TOKENS.MACHINE_ACCESS_TOKEN_SIGNER })
+        );
+        expect(providers).toContainEqual(
+            expect.objectContaining({ provide: IAM_DI_TOKENS.MACHINE_ACCESS_TOKEN_VERIFIER })
+        );
+        expect(providers).toContainEqual(
+            expect.objectContaining({ provide: IAM_DI_TOKENS.MACHINE_TOKEN_ISSUANCE_FLOW })
         );
     });
 
@@ -235,12 +249,24 @@ describe('AppModule ordinary human-login composition', () => {
             const authenticator = testingModule.get<AuthenticateCustomerAccessTokenService | null>(
                 IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_AUTHENTICATOR
             );
+            const machineSigner = testingModule.get<MachineAccessTokenSignerPort | null>(
+                IAM_DI_TOKENS.MACHINE_ACCESS_TOKEN_SIGNER
+            );
+            const machineVerifier = testingModule.get<MachineAccessTokenVerifierPort | null>(
+                IAM_DI_TOKENS.MACHINE_ACCESS_TOKEN_VERIFIER
+            );
+            const machineTokenIssuance = testingModule.get(IAM_DI_TOKENS.MACHINE_TOKEN_ISSUANCE_FLOW);
+            const machineTokenAuthenticator = testingModule.get(IAM_DI_TOKENS.MACHINE_ACCESS_TOKEN_AUTHENTICATOR);
             const reloadConfiguration = testingModule.get<ReloadCustomerAccessTokenRuntimeConfigurationService | null>(
                 ReloadCustomerAccessTokenRuntimeConfigurationService
             );
 
             expect(loginFlow).not.toBeNull();
             expect(authenticator).not.toBeNull();
+            expect(machineSigner).not.toBeNull();
+            expect(machineVerifier).not.toBeNull();
+            expect(machineTokenIssuance).toBeNull();
+            expect(machineTokenAuthenticator).not.toBeNull();
             expect(reloadConfiguration).not.toBeNull();
 
             seedEligibleIdentity(databaseFile);
@@ -283,6 +309,26 @@ describe('AppModule ordinary human-login composition', () => {
                 userId: USER_ID,
                 customerId: CUSTOMER_ID,
                 sessionId: parseUuidV7(loginResult.value.sessionId),
+            });
+
+            const machineIssuedAt = parseUnixTimestampSeconds(Math.floor(Date.now() / 1_000));
+            const machineResource = 'https://api.example.test/orders';
+            const machineToken = await machineSigner!.issueMachineAccessToken({
+                servicePrincipalId: parseServicePrincipalId('018f47a2-7b3c-7def-8abc-1234567890ac'),
+                bindingId: parseMachineClientBindingId('018f47a2-7b3c-7def-8abc-1234567890af'),
+                resource: machineResource,
+                permissionIds: ['orders:order.read'],
+                tokenId: parseUuidV7('018f47a2-7b3c-7def-8abc-1234567890b0'),
+                issuedAtSeconds: machineIssuedAt,
+                notBeforeSeconds: machineIssuedAt,
+                expiresAtSeconds: parseUnixTimestampSeconds(machineIssuedAt + 300),
+            });
+            await expect(
+                machineVerifier!.verifyMachineAccessToken(machineToken, machineResource, machineIssuedAt)
+            ).resolves.toMatchObject({
+                servicePrincipalId: '018f47a2-7b3c-7def-8abc-1234567890ac',
+                bindingId: '018f47a2-7b3c-7def-8abc-1234567890af',
+                resource: machineResource,
             });
 
             const nextKeyPair = generateKeyPairSync('rsa', { modulusLength: 2_048 });

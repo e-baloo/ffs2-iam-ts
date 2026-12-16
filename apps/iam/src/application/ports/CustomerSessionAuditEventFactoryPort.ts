@@ -25,54 +25,54 @@ export type CustomerSessionSwitchDenialReason =
     | 'membership-unavailable'
     | 'invalid-command';
 
-export interface CustomerSessionAuditContext {
+export type CustomerSessionAuditContext = {
     readonly origin: AuditOrigin;
     readonly actor?: AuditEvent['actor'];
     readonly correlationId?: string;
     readonly coordinationId?: UuidV7;
-}
+};
 
 /** Excludes session identifiers and credentials under the approved initial redaction contract. */
-export interface CustomerSessionAuditInput {
+export type CustomerSessionAuditInput = {
     readonly userId: string;
     readonly customerId: string;
     readonly occurredAtMs: number;
     readonly context: CustomerSessionAuditContext;
-}
+};
 
 /** Redacted input for a missing-session denial; deliberately has no attempted session identifier. */
-export interface CustomerSessionRevocationDenialAuditInput {
+export type CustomerSessionRevocationDenialAuditInput = {
     readonly occurredAtMs: number;
     readonly context: CustomerSessionAuditContext;
-}
+};
 
 /** Fixed, redacted logout denial input; includes identity scope only after token authentication. */
-export interface CustomerSessionLogoutDenialAuditInput {
+export type CustomerSessionLogoutDenialAuditInput = {
     readonly occurredAtMs: number;
     readonly context: CustomerSessionAuditContext;
     readonly userId?: string;
     readonly customerId?: string;
     readonly reasonCode: CustomerSessionLogoutDenialReason;
-}
+};
 
 /** Fixed, redacted switch event input; session IDs and credentials are excluded. */
-export interface CustomerSessionSwitchedAuditInput {
+export type CustomerSessionSwitchedAuditInput = {
     readonly userId: string;
     readonly previousCustomerId: string;
     readonly targetCustomerId: string;
     readonly occurredAtMs: number;
     readonly context: CustomerSessionAuditContext;
-}
+};
 
 /** Denial input deliberately excludes any unresolved customer identifier. */
-export interface CustomerSessionSwitchDenialAuditInput {
+export type CustomerSessionSwitchDenialAuditInput = {
     readonly occurredAtMs: number;
     readonly context: CustomerSessionAuditContext;
     readonly userId?: string;
     readonly reasonCode: CustomerSessionSwitchDenialReason;
-}
+};
 
-export interface CustomerSessionAuditEventFactoryPort {
+export type CustomerSessionAuditEventFactoryPort = {
     customerSessionCreated(input: CustomerSessionAuditInput): AuditEvent;
     customerSessionCreationDenied(
         input: CustomerSessionAuditInput & { readonly reasonCode: CustomerSessionCreationDenialReason }
@@ -86,4 +86,4 @@ export interface CustomerSessionAuditEventFactoryPort {
     customerSessionSwitched(input: CustomerSessionSwitchedAuditInput): AuditEvent;
     customerSessionSwitchDenied(input: CustomerSessionSwitchDenialAuditInput): AuditEvent;
     refreshCredentialReplayDetected(input: CustomerSessionAuditInput): AuditEvent;
-}
+};

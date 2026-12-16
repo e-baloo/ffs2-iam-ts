@@ -1,6 +1,6 @@
 # Machine provider and token-boundary decisions
 
-Status: **Accepted.** Decision updates confirmed 2026-12-15.
+Status: **Accepted.** Decision updates confirmed 2026-12-16.
 
 This document is the canonical local record for ADR-048, ADR-049, and ADR-051. The [decision register](../09-decisions-open-questions.md#accepted-architecture-decisions) indexes these ADRs; [AGENTS.md](../../AGENTS.md) points coding agents here before changing machine authentication or token behavior.
 
@@ -17,7 +17,7 @@ This document is the canonical local record for ADR-048, ADR-049, and ADR-051. T
 
 ### Consequences and gates
 
-Keycloak-specific human proof mapping and the machine credential-validation adapter must be qualified independently. The isolated Keycloak POC is not production evidence. Normal human login and the machine token flow remain implementation/release gates. Provider replacement must not change the Batch-facing machine-token contract, but safe provider configuration and identity/binding migration are still required; no zero-downtime or automatic identity-linking guarantee is made. See the [Keycloak adoption record](../19-keycloak-provider-adoption.md) for provider-specific evidence and current qualification status.
+Keycloak-specific human proof mapping and the machine credential-validation adapter must be qualified independently. The isolated Keycloak POC is not production evidence. Normal human login and the end-to-end machine token flow remain implementation/release gates; internal machine-token components do not qualify provider integration or public routes. Provider replacement must not change the Batch-facing machine-token contract, but safe provider configuration and identity/binding migration are still required; no zero-downtime or automatic identity-linking guarantee is made. See the [Keycloak adoption record](../19-keycloak-provider-adoption.md) for provider-specific evidence and current qualification status.
 
 ## ADR-049
 
@@ -62,4 +62,14 @@ Consuming BC API
     -- valid token + BC mTLS identity --> IAM authorization/RBAC check
 ```
 
-This approves the boundary, not a particular proxy or token-exchange protocol. The exact endpoint and credential-validation mechanism, error/outage behavior, token claim schema and purpose separation, signing-key publication/rotation, provider disablement behavior, and end-to-end qualification remain open implementation gates. No machine token endpoint, provider integration, or route is delivered by this decision.
+The provider-independent boundary is accepted. Its first IAM request/token profile was approved on 2026-12-16 as recorded below. Provider qualification, persistent approved-scope/resource policy, HTTP error mapping, public JWKS publication/distribution, key-rotation operations, provider disablement behavior, and end-to-end qualification remain open gates. No machine token endpoint or route is delivered.
+
+## Approved initial IAM machine-token profile (2026-12-16)
+
+- Request profile: OAuth2 `client_credentials` at `POST /oauth2/token`, `application/x-www-form-urlencoded`, HTTP Basic client authentication, exactly one opaque `resource`, and a non-empty `scope` containing exact PermissionIds separated by single ASCII spaces. The response is a Bearer access token with `expires_in`; no refresh token is issued.
+- Resource: one exact receiving-BC resource is carried as the sole `aud` value. The identifier remains opaque and has no BC-specific URI grammar; the initial validator bounds it to 1–256 non-whitespace characters and rejects wildcard values. Trusted resource-to-BC and per-customer catalog/scope lookup is not implemented yet.
+- JWT: RS256, protected `typ=at+jwt`, trusted `kid`; exact payload claims are `iss`, `sub`, `aud`, `bid`, `scope`, `jti`, `iat`, `nbf`, and `exp`. `sub` is the IAM `ServicePrincipalId`; `bid` is the IAM `MachineClientBindingId` that authenticated the request, enabling IAM to reject tokens from a retired binding. Neither provider client identifiers nor customer IDs, human sessions, or human proof claims are included. `scope` is the canonical space-delimited set of unique exact PermissionIds and remains only an authorization ceiling.
+- Lifetime and validation: 300 seconds, `nbf=iat`, and 30 seconds of verifier clock tolerance. `jti` is a UUIDv7. Human and machine tokens use distinct protected token types and exact claim allowlists; the machine verifier also requires one exact audience and the active current binding/principal/customer state before returning an authenticated machine principal.
+- Error behavior: the internal application flow classifies invalid client credentials, invalid resource/scope requests, and generic temporary provider/policy/signing failures. Public status/body mapping remains to be wired and qualified; provider details and credentials must never be exposed.
+
+The implementation currently includes an internal RS256 signer/verifier sharing the trusted local IAM issuer/keyring runtime, a non-HTTP issuance service, and an internal current-binding authenticator. The issuance DI flow is disabled by default because no trusted resource/catalog/customer-scope policy adapter or persistence exists. The provider adapter is not yet invoked by an endpoint, no public JWKS is published, and no live machine IAM-token flow has been qualified.

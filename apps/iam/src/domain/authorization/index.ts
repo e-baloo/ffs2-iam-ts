@@ -16,6 +16,7 @@ export * from './MachineTokenAudience';
 export * from './MachineScopedRbac';
 export * from './MachineTokenAuthorization';
 export * from './MachineTokenScopeCeiling';
+export * from './MachineTokenScope';
 export * from './ScopedRbac';
 export * from './PermissionSelector';
 export * from './TenantScopedRbac';

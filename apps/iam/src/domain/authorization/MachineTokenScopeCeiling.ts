@@ -12,11 +12,11 @@
 
 import { isValidPermissionId } from './PermissionSelector';
 
-export interface MachineTokenScopeCeilingInput {
+export type MachineTokenScopeCeilingInput = {
     readonly requestedPermissionIds: readonly string[];
     /** Must be the approved catalog IDs for exactly one receiving BC. */
     readonly approvedPermissionIdsForReceivingBc: readonly string[];
-}
+};
 
 export type MachineTokenScopeCeilingResult =
     | Readonly<{ status: 'accepted'; permissionIds: readonly string[] }>

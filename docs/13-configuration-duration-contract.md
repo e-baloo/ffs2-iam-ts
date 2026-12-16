@@ -14,14 +14,14 @@ type ConfigScope =
   | { kind: "customer"; customerId: CustomerId }
   | { kind: "common" };
 
-interface CustomerConfigPort {
+type CustomerConfigPort = {
   getConfig(
     scope: ConfigScope,
     namespace: ConfigNamespace,
     key: ConfigKey,
     defaultValue: string,
   ): Promise<string>;
-}
+};
 ```
 
 `ConfigScope` maps `customer` to its canonical ID and `common` to the exact literal `"*"` at the future Config BC boundary. Only configuration accepts this common marker. It is not a domain customer, tenant, session, membership, or RBAC scope; padded wildcard strings are invalid.

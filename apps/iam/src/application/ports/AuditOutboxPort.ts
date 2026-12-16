@@ -19,7 +19,7 @@ export type AuditScope =
     | Readonly<{ customerId: string; tenantId?: string }>;
 
 /** Fixed-shape audit data; intentionally has no arbitrary metadata or credential field. */
-export interface AuditEvent {
+export type AuditEvent = {
     readonly eventId: string;
     readonly schemaVersion: number;
     readonly occurredAtMs: number;
@@ -37,9 +37,9 @@ export interface AuditEvent {
     readonly machinePrincipalId?: string;
     readonly correlationId?: string;
     readonly coordinationId?: UuidV7;
-}
+};
 
 /** Appends required audit evidence and its outbox delivery record in the current transaction. */
-export interface AuditOutboxPort {
+export type AuditOutboxPort = {
     append(event: AuditEvent): void;
-}
+};

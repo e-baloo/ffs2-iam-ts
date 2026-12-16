@@ -17,21 +17,21 @@ import type { CustomerMembership, TenantMembership } from '../../../domain/membe
 import { createTenantKey, type OrganizationStatus, type TenantKey } from '../../../domain/organization';
 import type { MembershipRepositoryPort } from '../../../application/ports/IamTransactionPort';
 
-interface CustomerMembershipRow {
+type CustomerMembershipRow = {
     readonly user_id: string;
     readonly customer_id: string;
     readonly status: 'active' | 'suspended';
-}
+};
 
-interface CustomerStatusRow {
+type CustomerStatusRow = {
     readonly status: 'active' | 'suspended' | 'deleted';
-}
+};
 
-interface TenantMembershipRow {
+type TenantMembershipRow = {
     readonly user_id: string;
     readonly customer_id: string;
     readonly tenant_id: string;
-}
+};
 
 /** Explicit SQLite mapping for membership data; instances are created per UoW transaction. */
 export class SqliteMembershipRepository implements MembershipRepositoryPort {

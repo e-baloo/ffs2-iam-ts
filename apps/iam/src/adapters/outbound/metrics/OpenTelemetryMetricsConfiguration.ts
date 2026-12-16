@@ -10,12 +10,18 @@
  * See LICENSE.md for the full license terms.
  */
 
-export interface OpenTelemetryMetricsConfiguration {
-    readonly exporter: 'none' | 'otlp';
-    readonly metricsEndpoint?: string;
-    readonly exportIntervalMillis: number;
-    readonly exportTimeoutMillis: number;
-}
+import { z } from 'zod';
+
+const OpenTelemetryMetricsConfigurationSchema = z
+    .strictObject({
+        exporter: z.enum(['none', 'otlp']),
+        metricsEndpoint: z.string().optional(),
+        exportIntervalMillis: z.number().int().safe().positive(),
+        exportTimeoutMillis: z.number().int().safe().positive(),
+    })
+    .readonly();
+
+export type OpenTelemetryMetricsConfiguration = z.infer<typeof OpenTelemetryMetricsConfigurationSchema>;
 
 /** OTLP is opt-in: an absent endpoint never causes a connection to localhost. */
 export const readOpenTelemetryMetricsConfiguration = (
@@ -42,19 +48,29 @@ export const readOpenTelemetryMetricsConfiguration = (
     }
 
     if (exporter === 'none') {
-        return Object.freeze({
+        return parseMetricsConfiguration({
             exporter,
             exportIntervalMillis: readPositiveInteger(environment.OTEL_METRIC_EXPORT_INTERVAL, 60_000),
             exportTimeoutMillis: readPositiveInteger(environment.OTEL_METRIC_EXPORT_TIMEOUT, 30_000),
         });
     }
 
-    return Object.freeze({
+    return parseMetricsConfiguration({
         exporter,
         ...(metricsEndpoint === undefined ? {} : { metricsEndpoint }),
         exportIntervalMillis: readPositiveInteger(environment.OTEL_METRIC_EXPORT_INTERVAL, 60_000),
         exportTimeoutMillis: readPositiveInteger(environment.OTEL_METRIC_EXPORT_TIMEOUT, 30_000),
     });
+};
+
+const parseMetricsConfiguration = (value: unknown): OpenTelemetryMetricsConfiguration => {
+    const parsed = OpenTelemetryMetricsConfigurationSchema.safeParse(value);
+
+    if (!parsed.success) {
+        throw new Error('OpenTelemetry metrics configuration is invalid.');
+    }
+
+    return parsed.data;
 };
 
 const readOptionalEndpoint = (value: string | undefined): string | undefined => {

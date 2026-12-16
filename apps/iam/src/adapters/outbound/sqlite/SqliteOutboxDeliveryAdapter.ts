@@ -19,14 +19,14 @@ import type {
 } from '../../../application/ports/OutboxDeliveryPort';
 import type { OutboxDeliveryMetricsSnapshot, OutboxMetricsPort } from '../../../application/ports/OutboxMetricsPort';
 
-interface OutboxRow {
+type OutboxRow = {
     readonly event_id: string;
     readonly schema_version: number;
     readonly payload_json: string;
     readonly retry_count: number;
-}
+};
 
-interface OutboxMetricsRow {
+type OutboxMetricsRow = {
     readonly pending_count: number;
     readonly pending_payload_bytes: number;
     readonly oldest_pending_created_at_ms: number | null;
@@ -34,7 +34,7 @@ interface OutboxMetricsRow {
     readonly quarantined_count: number;
     readonly published_count: number;
     readonly average_publication_lag_ms: number | null;
-}
+};
 
 /** Claims and finalizes outbox rows in short SQLite transactions with lease-owner fencing. */
 export class SqliteOutboxDeliveryAdapter implements OutboxDeliveryPort, OutboxMetricsPort {

@@ -14,6 +14,6 @@
 export type SynchronousTransactionResult<T> = T extends PromiseLike<unknown> ? never : T;
 
 /** Runs a short transaction with one transaction-scoped repository facade. */
-export interface UnitOfWorkPort<TTransaction> {
+export type UnitOfWorkPort<TTransaction> = {
     runInTransaction<T>(operation: (transaction: TTransaction) => SynchronousTransactionResult<T>): T;
-}
+};

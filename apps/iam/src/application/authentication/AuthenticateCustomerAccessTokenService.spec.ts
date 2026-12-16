@@ -109,7 +109,7 @@ describe('AuthenticateCustomerAccessTokenService', () => {
     });
 });
 
-interface FixtureOptions {
+type FixtureOptions = {
     readonly validToken?: boolean;
     readonly nowSeconds?: number;
     readonly session?: Partial<CustomerSessionRecord> | null;
@@ -119,7 +119,7 @@ interface FixtureOptions {
     readonly customerStatus?: 'active' | 'suspended' | 'deleted';
     readonly claims?: Partial<CustomerAccessTokenClaims>;
     readonly onVerify?: () => void;
-}
+};
 
 const createFixture = (options: FixtureOptions = {}) => {
     let nowSeconds = options.nowSeconds ?? 101;

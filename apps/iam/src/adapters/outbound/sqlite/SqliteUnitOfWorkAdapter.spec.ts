@@ -48,17 +48,17 @@ const PROOF_SCHEMA = `
     END;
 `;
 
-interface TransactionProofContext {
+type TransactionProofContext = {
     insertBusinessChange(id: string, value: string): void;
     appendAuditEvent(eventId: string, action: string, correlationId: string): void;
     appendOutboxEvent(eventId: string, subject: string, payload: string): void;
-}
+};
 
-interface TransactionCounts {
+type TransactionCounts = {
     readonly businessChanges: number;
     readonly auditEvents: number;
     readonly outboxEvents: number;
-}
+};
 
 describe('SQLite unit-of-work transaction proof', () => {
     it('configures each persistent connection with foreign keys, WAL, FULL sync and bounded busy timeout', () => {

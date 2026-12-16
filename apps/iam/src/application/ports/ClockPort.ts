@@ -13,6 +13,6 @@
 import type { UnixTimestampSeconds } from '../../domain/durations';
 
 /** Supplies one immutable, whole-second UTC instant to application operations. */
-export interface ClockPort {
+export type ClockPort = {
     now(): UnixTimestampSeconds;
-}
+};

@@ -13,7 +13,7 @@
 import type { JoseCustomerAccessTokenConfiguration } from './JoseCustomerAccessTokenAdapter';
 import type { JoseCustomerAccessTokenVerifierConfiguration } from './JoseCustomerAccessTokenVerifierAdapter';
 
-export interface CustomerAccessTokenRuntimeConfiguration {
+export type CustomerAccessTokenRuntimeConfiguration = {
     readonly signing: JoseCustomerAccessTokenConfiguration | undefined;
     readonly verification: JoseCustomerAccessTokenVerifierConfiguration | undefined;
-}
+};

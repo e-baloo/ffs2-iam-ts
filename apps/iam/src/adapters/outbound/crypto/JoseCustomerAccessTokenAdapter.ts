@@ -12,14 +12,16 @@
 
 import { KeyObject } from 'node:crypto';
 import { SignJWT } from 'jose';
-import type { CustomerAccessTokenClaims, CustomerAccessTokenPort } from '../../../application/ports/CustomerAccessTokenPort';
-import { parseCustomerId } from '../../../domain/identifiers';
-import { parseUuidV7 } from '../../../types/UuidV7';
+import {
+    CustomerAccessTokenClaimsSchema,
+    type CustomerAccessTokenClaims,
+    type CustomerAccessTokenPort,
+} from '../../../application/ports/CustomerAccessTokenPort';
 
 const MAX_CUSTOMER_ACCESS_TOKEN_LIFETIME_SECONDS = 60 * 60;
 const MAX_TOKEN_LENGTH = 16_384;
 
-export interface JoseCustomerAccessTokenConfiguration {
+export type JoseCustomerAccessTokenConfiguration = {
     /** Stable IAM issuer identifier; must be an absolute HTTPS URL. */
     readonly issuer: string;
     /** Trusted application audience, not copied from a browser or request. */
@@ -28,7 +30,7 @@ export interface JoseCustomerAccessTokenConfiguration {
     readonly keyId: string;
     /** Parsed private key supplied by trusted runtime configuration; never logged or persisted here. */
     readonly privateKey: KeyObject;
-}
+};
 
 /** Issues RS256 customer-bound IAM access tokens with an explicit claim and key allowlist. */
 export class JoseCustomerAccessTokenAdapter implements CustomerAccessTokenPort {
@@ -99,22 +101,21 @@ const validateConfiguration = (configuration: JoseCustomerAccessTokenConfigurati
 };
 
 const validateClaims = (input: CustomerAccessTokenClaims): CustomerAccessTokenClaims => {
-    const sessionId = parseUuidV7(input.sessionId);
-    const customerId = parseCustomerId(input.customerId);
-    const lifetimeSeconds = input.expiresAtSeconds - input.issuedAtSeconds;
+    const parsed = CustomerAccessTokenClaimsSchema.safeParse(input);
+
+    if (!parsed.success) {
+        throw new TypeError('IAM access-token claims are invalid.');
+    }
+
+    const claims = parsed.data;
+    const lifetimeSeconds = claims.expiresAtSeconds - claims.issuedAtSeconds;
 
     if (
-        typeof input.userId !== 'string' ||
-        input.userId.length === 0 ||
-        input.userId.length > 128 ||
-        input.userId !== input.userId.trim() ||
-        !Number.isSafeInteger(input.userSecurityEpoch) ||
-        input.userSecurityEpoch < 0 ||
-        !Number.isSafeInteger(input.issuedAtSeconds) ||
-        input.issuedAtSeconds < 0 ||
-        !Number.isSafeInteger(input.notBeforeSeconds) ||
-        input.notBeforeSeconds !== input.issuedAtSeconds ||
-        !Number.isSafeInteger(input.expiresAtSeconds) ||
+        claims.userId.length === 0 ||
+        claims.userId.length > 128 ||
+        claims.userId !== claims.userId.trim() ||
+        claims.userSecurityEpoch < 0 ||
+        claims.notBeforeSeconds !== claims.issuedAtSeconds ||
         !Number.isSafeInteger(lifetimeSeconds) ||
         lifetimeSeconds < 1 ||
         lifetimeSeconds > MAX_CUSTOMER_ACCESS_TOKEN_LIFETIME_SECONDS
@@ -122,5 +123,5 @@ const validateClaims = (input: CustomerAccessTokenClaims): CustomerAccessTokenCl
         throw new TypeError('IAM access-token claims are invalid.');
     }
 
-    return Object.freeze({ ...input, sessionId, customerId });
+    return claims;
 };

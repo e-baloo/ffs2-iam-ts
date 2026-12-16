@@ -16,10 +16,10 @@ import type {
     PublishedAuditCandidate,
 } from '../../../application/ports/AuditRetentionMaintenancePort';
 
-interface AuditCandidateRow {
+type AuditCandidateRow = {
     readonly event_id: string;
     readonly occurred_at_ms: number;
-}
+};
 
 const MAXIMUM_DELETE_BATCH_SIZE = 500;
 

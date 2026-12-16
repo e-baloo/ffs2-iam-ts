@@ -22,7 +22,7 @@ import type { CustomerSelectionRepositoryPort } from './CustomerSelectionReposit
 import type { MachinePrincipalRepositoryPort } from './MachinePrincipalRepositoryPort';
 
 /** Minimal write/read repository available only inside a local IAM transaction. */
-export interface MembershipRepositoryPort {
+export type MembershipRepositoryPort = {
     findCustomerStatus(customerId: CustomerId): OrganizationStatus | undefined;
     findTenantStatus(key: TenantKey): OrganizationStatus | undefined;
     findCustomerMembership(
@@ -32,19 +32,19 @@ export interface MembershipRepositoryPort {
     findTenantMembership(userId: string, key: TenantKey): TenantMembership<string> | undefined;
     createCustomerMembership(membership: CustomerMembership<string>, createdAtMs: number): void;
     createTenantMembership(membership: TenantMembership<string>, createdAtMs: number): void;
-}
+};
 
 export type UserStatus = 'active' | 'suspended' | 'deleted';
 export type UserSecurityEpoch = number;
 
-export interface ExternalIdentityReference {
+export type ExternalIdentityReference = {
     readonly issuer: string;
     readonly subject: string;
     readonly userId: string;
-}
+};
 
 /** Transaction-scoped persistence for IAM Users and exact external identities. */
-export interface UserIdentityRepositoryPort {
+export type UserIdentityRepositoryPort = {
     findUserStatus(userId: string): UserStatus | undefined;
     findUserSecurityEpoch(userId: string): UserSecurityEpoch | undefined;
     /** Compare-and-increment the current active User epoch; returns the new epoch on success. */
@@ -56,10 +56,10 @@ export interface UserIdentityRepositoryPort {
     findUserIdByExternalIdentity(issuer: string, subject: string): string | undefined;
     createUser(userId: string, status: UserStatus, createdAtMs: number): void;
     bindExternalIdentity(identity: ExternalIdentityReference, createdAtMs: number): void;
-}
+};
 
 /** Transaction-scoped application services available to write use cases. */
-export interface IamTransactionPort {
+export type IamTransactionPort = {
     readonly auditOutbox: AuditOutboxPort;
     readonly identities: UserIdentityRepositoryPort;
     readonly memberships: MembershipRepositoryPort;
@@ -67,6 +67,6 @@ export interface IamTransactionPort {
     readonly platformOperators: PlatformOperatorRepositoryPort;
     readonly customerSelection: CustomerSelectionRepositoryPort;
     readonly machinePrincipals: MachinePrincipalRepositoryPort;
-}
+};
 
-export interface IamUnitOfWorkPort extends UnitOfWorkPort<IamTransactionPort> {}
+export type IamUnitOfWorkPort = UnitOfWorkPort<IamTransactionPort> & {};

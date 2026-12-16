@@ -28,30 +28,30 @@ export type TenantMembershipDenialReason =
     | 'tenant-membership-already-exists'
     | 'invalid-command';
 
-export interface MembershipAuditContext {
+export type MembershipAuditContext = {
     readonly origin: AuditOrigin;
     readonly actor?: AuditEvent['actor'];
     readonly correlationId?: string;
     readonly coordinationId?: UuidV7;
-}
+};
 
-export interface CustomerMembershipAuditInput {
+export type CustomerMembershipAuditInput = {
     readonly userId: string;
     readonly customerId: CustomerId;
     readonly occurredAtMs: number;
     readonly context: MembershipAuditContext;
-}
+};
 
-export interface TenantMembershipAuditInput extends CustomerMembershipAuditInput {
+export type TenantMembershipAuditInput = CustomerMembershipAuditInput & {
     readonly tenantId: TenantId;
-}
+};
 
 /** Supplies contract-approved identifiers/action/reason conventions outside membership domain logic. */
-export interface MembershipAuditEventFactoryPort {
+export type MembershipAuditEventFactoryPort = {
     membershipCreated(input: CustomerMembershipAuditInput & { readonly membership: CustomerMembership<string> }): AuditEvent;
     membershipDenied(input: CustomerMembershipAuditInput & { readonly reasonCode: CustomerMembershipDenialReason }): AuditEvent;
     tenantMembershipCreated(
         input: TenantMembershipAuditInput & { readonly membership: TenantMembership<string> }
     ): AuditEvent;
     tenantMembershipDenied(input: TenantMembershipAuditInput & { readonly reasonCode: TenantMembershipDenialReason }): AuditEvent;
-}
+};

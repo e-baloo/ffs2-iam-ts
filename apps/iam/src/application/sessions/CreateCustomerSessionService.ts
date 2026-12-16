@@ -24,7 +24,7 @@ import type { VerifiedAuthenticationEvidence } from '../authentication/Authentic
 import { parseCustomerId } from '../../domain/identifiers';
 import { createCustomerSessionAndRefreshFamilyInTransaction } from './CreateCustomerSessionAndRefreshFamilyInTransaction';
 
-export interface CreateCustomerSessionCommand {
+export type CreateCustomerSessionCommand = {
     readonly sessionId: string;
     readonly userId: string;
     readonly customerId: string;
@@ -37,7 +37,7 @@ export interface CreateCustomerSessionCommand {
     /** Expected output of AuthenticationEvidencePort; never derive this from browser-provided claims. */
     readonly verifiedAuthenticationEvidence: VerifiedAuthenticationEvidence;
     readonly auditContext: CustomerSessionAuditContext;
-}
+};
 
 /**
  * Internal application slice for creating a customer session and its initial

@@ -12,7 +12,7 @@ database / cache / OIDC / broker adapters -> application ports
 
 NestJS is the composition and inbound-adapter framework, not the domain model. Controllers, guards, pipes, interceptors, gRPC handlers, and event handlers translate transport concerns into application inputs. Use cases depend on application ports. The domain imports neither NestJS nor persistence, transport, cache, OIDC, or broker packages.
 
-Use TypeScript `strict` mode. Runtime data is untrusted even when a TypeScript interface says otherwise. Validate at each inbound boundary with Zod v4, then pass parsed, domain-specific values to the application layer. Do not use type assertions as substitutes for parsing.
+Use TypeScript `strict` mode. Runtime data is untrusted even when a TypeScript type says otherwise. Validate at each inbound boundary with Zod v4, then pass parsed, domain-specific values to the application layer. Do not use type assertions as substitutes for parsing.
 
 ## Proposed repository structure
 
@@ -62,6 +62,8 @@ Use the pnpm workspace for package management and workspace-level scripts. Start
 V1 runs HTTP, gRPC, the integrated fake Organization adapter, and the outbox relay in one process. No separate Customer/Tenant service is required. The organization event consumer/snapshot simulator remains a contract/integration-test harness; the fake profile is ready without a real Organization connection. Enabled background workers must be supervised, bounded, cancellable, and covered by graceful shutdown. A failed critical worker must affect readiness and be observable, not silently disappear as an unobserved background task.
 
 ## NestJS and Zod v4 boundary rules
+
+The adoption sequence and detailed validation/error-handling rules are proposed in [ADR-052](adr/ADR-052-zod-v4-validation-strategy.md).
 
 - Use NestJS modules/providers for composition and controllers/handlers for transport. Keep use cases callable without a Nest application context so domain and application tests stay fast and deterministic.
 - Define one Zod v4 schema for each untrusted HTTP body, query, parameter, configuration payload, provider response, and event envelope. Parse before invoking a use case; never treat generated TypeScript declarations as runtime validation.
@@ -180,7 +182,7 @@ The root `mise.toml` provides Node.js `26` and pnpm `12` pins. The workspace loc
 | SQLite / PostgreSQL | Explicit SQL and mappings, versioned engine-specific migrations, no ORM or automatic schema synchronization |
 | IAM in-process cache | Bounded memory cache with explicit TTL, capacity, and version fencing; the current standalone primitive uses native `Map`, while production integration and any external-library choice follow qualification. Separate from the optional per-BC authorization cache under R51. |
 | NATS JetStream | Deferred: add a maintained Node.js client, durable acknowledgements, and bounded relay workers after the audit-event schema and subject ACL contract are frozen. The current local fake only logs and never marks events durably published. |
-| OIDC/OAuth | Maintained OIDC/JOSE libraries; Keycloak is the initial human OIDC provider and upstream machine-client authenticator behind IAM-owned contracts. IAM validates human OIDC evidence and issues its application tokens; IAM owns the stable machine `client_credentials` token boundary and issues machine access JWTs. Bootstrap composition is separate; normal routes, the machine-token flow and provider qualification remain outstanding. |
+| OIDC/OAuth | Maintained OIDC/JOSE libraries; Keycloak is the initial human OIDC provider and upstream machine-client authenticator behind IAM-owned contracts. IAM validates human OIDC evidence and issues its application tokens; IAM owns the stable machine `client_credentials` token boundary and issues machine access JWTs. Bootstrap composition is separate; machine-token signing/verification and non-HTTP issue/authenticate slices exist, while trusted scope-policy persistence, an HTTP route and end-to-end provider qualification remain outstanding. |
 | Application JWT | Maintained JOSE library with an explicit algorithm allowlist, strict validation, and key rotation |
 | Future storage/cache | SQLite is the only V1 database. PostgreSQL and SurrealDB are future storage targets; Redis/Valkey remain future cache-engine targets under R19. BC cache use is optional in V1. Require the applicable conformance proof; do not advertise placeholder adapters as supported. |
 | Test helpers | Nest testing utilities, deterministic clock/randomness, HTTP/provider fakes, and container-backed dependencies where required |
@@ -191,7 +193,7 @@ No ORM is approved. Keep queries and persistence mappings in outbound adapters; 
 
 ## Application ports and adapters
 
-Use cohesive application ports instead of one oversized repository abstraction, but do not create an interface for every method.
+Use cohesive application ports instead of one oversized repository abstraction, but do not create a port for every method.
 
 - User/external identity lookup and administration.
 - Membership and role persistence.

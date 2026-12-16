@@ -19,10 +19,10 @@ import {
 import type { UuidV7Port } from '../../../application/ports/UuidV7Port';
 import { UuidV7Schema } from '../../../types/UuidV7';
 
-export interface CatalogAuditEventInput extends Omit<AuditEvent, 'eventId' | 'schemaVersion'> {
+export type CatalogAuditEventInput = Omit<AuditEvent, 'eventId' | 'schemaVersion'> & {
     readonly action: string;
     readonly reasonCode: string;
-}
+};
 
 /** Constructs one event only when its origin/action/reason belongs to the approved initial catalog. */
 export const createCatalogAuditEvent = (uuidV7: UuidV7Port, input: CatalogAuditEventInput): AuditEvent => {

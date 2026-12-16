@@ -23,7 +23,7 @@ export class KeycloakBootstrapFlowUnavailableError extends Error {
 }
 
 /** Narrow inbound application port for the local bootstrap-only browser flow. */
-export interface KeycloakBootstrapFlowPort {
+export type KeycloakBootstrapFlowPort = {
     startAuthorization(): StartedKeycloakAuthorization;
     completeCallback(command: CompleteKeycloakAuthorizationCallbackCommand): Promise<void>;
-}
+};

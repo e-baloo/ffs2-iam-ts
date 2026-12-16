@@ -10,21 +10,27 @@
  * See LICENSE.md for the full license terms.
  */
 
+import { z } from 'zod';
+
 export const IAM_KEYCLOAK_BOOTSTRAP_CALLBACK_URI = 'https://localhost:8443/auth/oidc/callback';
 
-export interface KeycloakBootstrapConfiguration {
-    readonly connectionId: string;
-    readonly issuer: string;
-    readonly clientId: string;
-    readonly clientSecret: string;
-    readonly expectedSubject: string;
-    readonly authorizationEndpoint: string;
-    readonly tokenEndpoint: string;
-    readonly jwksUri: string;
-    readonly redirectUri: string;
-    readonly allowInsecureLocalhost: boolean;
-    readonly clockUncertaintyMs: number;
-}
+const KeycloakBootstrapConfigurationSchema = z
+    .strictObject({
+        connectionId: z.string(),
+        issuer: z.string(),
+        clientId: z.string(),
+        clientSecret: z.string(),
+        expectedSubject: z.string(),
+        authorizationEndpoint: z.string(),
+        tokenEndpoint: z.string(),
+        jwksUri: z.string(),
+        redirectUri: z.string(),
+        allowInsecureLocalhost: z.boolean(),
+        clockUncertaintyMs: z.number().int().safe().nonnegative().max(60_000),
+    })
+    .readonly();
+
+export type KeycloakBootstrapConfiguration = z.infer<typeof KeycloakBootstrapConfigurationSchema>;
 
 const REQUIRED_KEYS = Object.freeze([
     'IAM_KEYCLOAK_CONNECTION_ID',
@@ -89,7 +95,7 @@ export const readKeycloakBootstrapConfiguration = (
         throw new Error('The approved local Keycloak subject is invalid.');
     }
 
-    return Object.freeze({
+    const configuration = KeycloakBootstrapConfigurationSchema.safeParse({
         connectionId: values.IAM_KEYCLOAK_CONNECTION_ID as string,
         issuer: values.IAM_KEYCLOAK_ISSUER as string,
         clientId: values.IAM_KEYCLOAK_CLIENT_ID as string,
@@ -102,4 +108,10 @@ export const readKeycloakBootstrapConfiguration = (
         allowInsecureLocalhost: allowInsecureValue === 'true',
         clockUncertaintyMs,
     });
+
+    if (!configuration.success) {
+        throw new Error('The local Keycloak bootstrap configuration is invalid.');
+    }
+
+    return configuration.data;
 };

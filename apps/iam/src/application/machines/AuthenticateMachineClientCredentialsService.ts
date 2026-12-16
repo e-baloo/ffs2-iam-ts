@@ -17,9 +17,9 @@ import type {
 } from '../ports/MachineClientCredentialsAuthenticatorPort';
 import { isValidMachineClientCredentials } from './MachineClientCredentialsValidation';
 
-export interface AuthenticateMachineClientCredentialsCommand {
+export type AuthenticateMachineClientCredentialsCommand = {
     readonly credentials: MachineClientCredentials;
-}
+};
 
 /**
  * Authenticates machine credentials upstream, then resolves the exact provider identity

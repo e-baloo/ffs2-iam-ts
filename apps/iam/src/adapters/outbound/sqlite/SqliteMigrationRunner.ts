@@ -25,11 +25,11 @@ const MIGRATION_HISTORY_SCHEMA = `
 `;
 
 /** One ordered SQLite SQL migration, named by stable version and description. */
-export interface SqliteMigrationDefinition {
+export type SqliteMigrationDefinition = {
     readonly version: number;
     readonly name: string;
     readonly sql: string;
-}
+};
 
 /** Typed safe failure reasons for migration history and script application. */
 export type SqliteMigrationErrorReason =
@@ -58,15 +58,15 @@ export class SqliteMigrationError extends Error {
     }
 }
 
-interface PreparedMigration extends SqliteMigrationDefinition {
+type PreparedMigration = SqliteMigrationDefinition & {
     readonly checksum: string;
-}
+};
 
-interface AppliedMigration {
+type AppliedMigration = {
     readonly version: number;
     readonly name: string;
     readonly checksum: string;
-}
+};
 
 /**
  * Applies ordered SQLite SQL scripts and records each version/checksum in the

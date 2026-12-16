@@ -13,13 +13,13 @@
 import type { RefreshCredentialDigest } from '../../types/RefreshCredentialDigest';
 import type { AuthenticationProofV1 } from '../authentication/AuthenticationProof';
 
-export interface CustomerSessionAuthenticationEvidence {
+export type CustomerSessionAuthenticationEvidence = {
     readonly proof: AuthenticationProofV1;
     /** Provider timestamp source resolution; Keycloak `auth_time` is one second. */
     readonly timestampPrecisionMs: number;
-}
+};
 
-export interface CustomerSessionCreation {
+export type CustomerSessionCreation = {
     readonly sessionId: string;
     readonly userId: string;
     readonly customerId: string;
@@ -30,15 +30,15 @@ export interface CustomerSessionCreation {
     readonly authenticationConnectionId: string | null;
     /** Null means no verified provider evidence is available; protected effects must fail closed. */
     readonly authenticationEvidence: CustomerSessionAuthenticationEvidence | null;
-}
+};
 
-export interface CustomerSessionRecord extends CustomerSessionCreation {
+export type CustomerSessionRecord = CustomerSessionCreation & {
     readonly userSecurityEpoch: number;
     readonly lastActivityAtMs: number;
     readonly idleExpiresAtMs: number;
     readonly revokedAtMs: number | null;
     readonly version: number;
-}
+};
 
 export type SessionActivityOutcome =
     | { readonly status: 'recorded'; readonly session: CustomerSessionRecord }
@@ -58,19 +58,19 @@ export type SessionRevocationOutcome =
     | { readonly status: 'already-revoked' }
     | { readonly status: 'not-found' };
 
-export interface CustomerRefreshFamilyCreation {
+export type CustomerRefreshFamilyCreation = {
     readonly familyId: string;
     readonly sessionId: string;
     readonly initialCredentialDigest: RefreshCredentialDigest;
     readonly nowMs: number;
     readonly credentialLifetimeMs: number;
-}
+};
 
 export type CustomerRefreshFamilyCreationOutcome =
     | { readonly status: 'created'; readonly credentialExpiresAtMs: number }
     | { readonly status: 'session-unavailable' };
 
-export interface CustomerRefreshCredentialRotation {
+export type CustomerRefreshCredentialRotation = {
     readonly currentCredentialDigest: RefreshCredentialDigest;
     readonly nextCredentialDigest: RefreshCredentialDigest;
     readonly nowMs: number;
@@ -79,7 +79,7 @@ export interface CustomerRefreshCredentialRotation {
     readonly accessTokenIssuedAtMs: number;
     /** Signed access-token deadline; rotation must reject stale or overlong tokens. */
     readonly accessTokenExpiresAtMs: number;
-}
+};
 
 export type CustomerRefreshCredentialRotationOutcome =
     | { readonly status: 'rotated'; readonly session: CustomerSessionRecord; readonly credentialExpiresAtMs: number }
@@ -91,7 +91,7 @@ export type CustomerRefreshCredentialRotationOutcome =
  * Callers must append required creation/revocation audit and outbox evidence in
  * the same transaction. Activity updates are not separate audit events.
  */
-export interface SessionRepositoryPort {
+export type SessionRepositoryPort = {
     /** Creates only for an active User, active customer and active customer membership. */
     createCustomerSession(session: CustomerSessionCreation): boolean;
     findCustomerSession(sessionId: string): CustomerSessionRecord | undefined;
@@ -122,4 +122,4 @@ export interface SessionRepositoryPort {
     rotateCustomerRefreshCredential(
         input: CustomerRefreshCredentialRotation
     ): CustomerRefreshCredentialRotationOutcome;
-}
+};

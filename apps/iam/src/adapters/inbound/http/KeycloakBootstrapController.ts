@@ -23,17 +23,17 @@ const OIDC_BROWSER_BINDING_COOKIE_MAX_AGE_SECONDS = 300;
 const OIDC_CALLBACK_FAILURE_BODY = 'Authentication could not be completed. Restart the sign-in flow.';
 const OIDC_CALLBACK_SUCCESS_BODY = 'Initial IAM operator bootstrap completed. You may close this window.';
 
-interface HttpRequest {
+type HttpRequest = {
     readonly query: unknown;
     readonly headers: { readonly cookie?: string | string[] };
-}
+};
 
-interface HttpReply {
-    code(statusCode: number): this;
-    header(name: string, value: string): this;
-    type(contentType: string): this;
-    send(payload?: unknown): this;
-}
+type HttpReply = {
+    code(statusCode: number): HttpReply;
+    header(name: string, value: string): HttpReply;
+    type(contentType: string): HttpReply;
+    send(payload?: unknown): HttpReply;
+};
 
 @Controller('auth/oidc')
 export class KeycloakBootstrapController {

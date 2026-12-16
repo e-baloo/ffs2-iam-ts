@@ -12,8 +12,10 @@
 
 import { closeSync, fstatSync, openSync, readFileSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
+import { z } from 'zod';
 import type { CustomerAccessTokenRuntimeConfigurationPort } from '../../../application/ports/CustomerAccessTokenRuntimeConfigurationPort';
 import type { CustomerAccessTokenVerifierPort, CustomerAccessTokenPort } from '../../../application/ports/CustomerAccessTokenPort';
+import type { MachineAccessTokenSignerPort, MachineAccessTokenVerifierPort } from '../../../application/ports/MachineAccessTokenPort';
 import { AtomicCustomerAccessTokenAdapter } from '../crypto/AtomicCustomerAccessTokenAdapter';
 import type { CustomerAccessTokenRuntimeConfiguration } from '../crypto/CustomerAccessTokenRuntimeConfiguration';
 import { readCustomerAccessTokenSigningConfiguration } from './CustomerAccessTokenSigningConfiguration';
@@ -71,6 +73,16 @@ export const configuredSigner = (
 export const configuredVerifier = (
     runtime: AtomicCustomerAccessTokenAdapter | null
 ): CustomerAccessTokenVerifierPort | null => (runtime?.hasVerifier === true ? runtime : null);
+
+/** Makes the machine signer available only when the trusted shared IAM key runtime has a signer. */
+export const configuredMachineSigner = (
+    runtime: AtomicCustomerAccessTokenAdapter | null
+): MachineAccessTokenSignerPort | null => (runtime?.hasMachineSigner === true ? runtime : null);
+
+/** Makes the machine verifier available only when the trusted local IAM keyring is loaded. */
+export const configuredMachineVerifier = (
+    runtime: AtomicCustomerAccessTokenAdapter | null
+): MachineAccessTokenVerifierPort | null => (runtime?.hasMachineVerifier === true ? runtime : null);
 
 export const createAccessTokenRuntime = (
     configuration: CustomerAccessTokenRuntimeConfiguration
@@ -145,39 +157,21 @@ const parseRuntimeConfigurationFile = (filename: string): RuntimeConfigurationFi
         throw new Error(INVALID_CONFIGURATION_MESSAGE);
     }
 
-    if (
-        !isRecord(parsed) ||
-        !hasExactKeys(parsed, ['issuer', 'audience', 'keyId', 'privateKeyFile', 'verificationJwksFile']) ||
-        typeof parsed.issuer !== 'string' ||
-        typeof parsed.audience !== 'string' ||
-        typeof parsed.keyId !== 'string' ||
-        typeof parsed.privateKeyFile !== 'string' ||
-        typeof parsed.verificationJwksFile !== 'string'
-    ) {
+    const configuration = RuntimeConfigurationFileSchema.safeParse(parsed);
+
+    if (!configuration.success) {
         throw new Error(INVALID_CONFIGURATION_MESSAGE);
     }
 
-    return Object.freeze({
-        issuer: parsed.issuer,
-        audience: parsed.audience,
-        keyId: parsed.keyId,
-        privateKeyFile: parsed.privateKeyFile,
-        verificationJwksFile: parsed.verificationJwksFile,
-    });
+    return configuration.data;
 };
 
-interface RuntimeConfigurationFile {
-    readonly issuer: string;
-    readonly audience: string;
-    readonly keyId: string;
-    readonly privateKeyFile: string;
-    readonly verificationJwksFile: string;
-}
+const RuntimeConfigurationFileSchema = z.strictObject({
+    issuer: z.string(),
+    audience: z.string(),
+    keyId: z.string(),
+    privateKeyFile: z.string(),
+    verificationJwksFile: z.string(),
+}).readonly();
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-    typeof value === 'object' && value !== null && !Array.isArray(value);
-
-const hasExactKeys = (value: object, requiredKeys: readonly string[]): boolean => {
-    const keys = Object.keys(value);
-    return keys.length === requiredKeys.length && requiredKeys.every(key => Object.hasOwn(value, key));
-};
+type RuntimeConfigurationFile = z.infer<typeof RuntimeConfigurationFileSchema>;

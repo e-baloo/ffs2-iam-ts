@@ -26,7 +26,7 @@ const TokenEndpointResponseSchema = z.object({
     id_token: z.string().min(1).max(32_768),
 });
 
-export interface KeycloakAuthorizationCodeExchangeConfiguration {
+export type KeycloakAuthorizationCodeExchangeConfiguration = {
     readonly issuer: string;
     readonly tokenEndpoint: string;
     readonly clientId: string;
@@ -35,7 +35,7 @@ export interface KeycloakAuthorizationCodeExchangeConfiguration {
     readonly redirectUri: string;
     /** Explicitly enabled only for isolated loopback development providers. */
     readonly allowInsecureLocalhost: boolean;
-}
+};
 
 export class KeycloakAuthorizationCodeExchangeError extends Error {
     constructor() {

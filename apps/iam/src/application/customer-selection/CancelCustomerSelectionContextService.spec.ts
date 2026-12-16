@@ -204,7 +204,7 @@ describe('CancelCustomerSelectionContextService', () => {
     });
 });
 
-interface CancellationFixture {
+type CancellationFixture = {
     readonly connection: Database.Database;
     readonly credentials: NodeSelectionCredentialAdapter;
     readonly ticket: ReturnType<NodeSelectionCredentialAdapter['issue']>;
@@ -212,7 +212,7 @@ interface CancellationFixture {
     readonly service: CancelCustomerSelectionContextService;
     readonly command: () => Parameters<CancelCustomerSelectionContextService['execute']>[0];
     setNowSeconds(value: number): void;
-}
+};
 
 const withCancellationFixture = (run: (fixture: CancellationFixture) => void): void => {
     const directory = mkdtempSync(join(tmpdir(), 'ffs2-iam-selection-cancel-'));

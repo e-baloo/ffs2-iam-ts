@@ -21,11 +21,11 @@ const MINIMUM_RETENTION_MS = 86_400_000;
 const DEFAULT_CLEANUP_BATCH_SIZE = 250;
 const MAXIMUM_CLEANUP_BATCH_SIZE = 500;
 
-export interface AuditRetentionCleanupResult {
+export type AuditRetentionCleanupResult = {
     readonly scanned: number;
     readonly eligible: number;
     readonly deleted: number;
-}
+};
 
 /** Applies one global bc-audit retention value; publication state is rechecked by the adapter on delete. */
 export class AuditRetentionCleanupService {

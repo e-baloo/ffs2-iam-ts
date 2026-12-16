@@ -43,7 +43,7 @@ const KeycloakIdTokenClaimsSchema = z.object({
 
 type KeycloakIdTokenClaims = z.infer<typeof KeycloakIdTokenClaimsSchema>;
 
-export interface KeycloakAuthenticationEvidenceConfiguration {
+export type KeycloakAuthenticationEvidenceConfiguration = {
     /** Exact trusted issuer from the approved Keycloak OIDC discovery document. */
     readonly issuer: string;
     readonly clientId: string;
@@ -51,7 +51,7 @@ export interface KeycloakAuthenticationEvidenceConfiguration {
     readonly jwksUri: string;
     /** Explicitly enabled only for an isolated loopback development provider. */
     readonly allowInsecureLocalhost?: boolean;
-}
+};
 
 export class KeycloakAuthenticationEvidenceError extends Error {
     constructor() {

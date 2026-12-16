@@ -101,11 +101,11 @@ export class DurationSettingValidationError extends Error {
 }
 
 /** One parsed duration and its checked forward deadline at a particular reference. */
-export interface BoundedDuration {
+export type BoundedDuration = {
     readonly setting: DurationSetting;
     readonly duration: Duration;
     readonly deadline: UnixTimestampSeconds;
-}
+};
 
 /** Validates value/minimum/maximum against deadlines from exactly the same reference. */
 export const validateDurationSetting = (
@@ -164,12 +164,12 @@ export const validateDurationSetting = (
 };
 
 /** Validated initial profile for one customer or global operator context. */
-export interface SessionDurationProfile {
+export type SessionDurationProfile = {
     readonly jwtLifetime: BoundedDuration;
     readonly refreshLifetime: BoundedDuration;
     readonly idleTimeout: BoundedDuration;
     readonly absoluteTimeout: BoundedDuration;
-}
+};
 
 /** Pure initial deadline calculation; it creates no session, token, or persistence effect. */
 export const createSessionDeadlinePlan = (
@@ -198,12 +198,12 @@ export const createSessionDeadlinePlan = (
 };
 
 /** Initial deadlines only; no session lifecycle or persistence behavior is implied. */
-export interface SessionDeadlinePlan {
+export type SessionDeadlinePlan = {
     readonly absoluteExpiresAt: UnixTimestampSeconds;
     readonly idleExpiresAt: UnixTimestampSeconds;
     readonly jwtExpiresAt: UnixTimestampSeconds;
     readonly refreshExpiresAt: UnixTimestampSeconds;
-}
+};
 
 const assertSetting = (duration: BoundedDuration, expected: DurationSetting): void => {
     if (duration.setting !== expected) {

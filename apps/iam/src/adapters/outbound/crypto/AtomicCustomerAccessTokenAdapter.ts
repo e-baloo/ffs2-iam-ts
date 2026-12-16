@@ -16,19 +16,29 @@ import type {
     CustomerAccessTokenPort,
     CustomerAccessTokenVerifierPort,
 } from '../../../application/ports/CustomerAccessTokenPort';
+import type {
+    MachineAccessTokenClaims,
+    MachineAccessTokenRuntimePort,
+} from '../../../application/ports/MachineAccessTokenPort';
 import type { CustomerAccessTokenRuntimePort } from '../../../application/ports/CustomerAccessTokenRuntimeConfigurationPort';
 import type { CustomerAccessTokenRuntimeConfiguration } from './CustomerAccessTokenRuntimeConfiguration';
 import { JoseCustomerAccessTokenAdapter } from './JoseCustomerAccessTokenAdapter';
 import { JoseCustomerAccessTokenVerifierAdapter } from './JoseCustomerAccessTokenVerifierAdapter';
+import { JoseMachineAccessTokenAdapter } from './JoseMachineAccessTokenAdapter';
 
-interface RuntimeAdapters {
+type RuntimeAdapters = {
     readonly signer: CustomerAccessTokenPort | undefined;
     readonly verifier: CustomerAccessTokenVerifierPort | undefined;
-}
+    readonly machineTokens: MachineAccessTokenRuntimePort | undefined;
+};
 
 /** Signs and verifies against one immutable snapshot, atomically replaced on trusted reload. */
 export class AtomicCustomerAccessTokenAdapter
-    implements CustomerAccessTokenPort, CustomerAccessTokenVerifierPort, CustomerAccessTokenRuntimePort
+    implements
+        CustomerAccessTokenPort,
+        CustomerAccessTokenVerifierPort,
+        CustomerAccessTokenRuntimePort,
+        MachineAccessTokenRuntimePort
 {
     private adapters: RuntimeAdapters;
 
@@ -42,6 +52,14 @@ export class AtomicCustomerAccessTokenAdapter
 
     get hasVerifier(): boolean {
         return this.adapters.verifier !== undefined;
+    }
+
+    get hasMachineSigner(): boolean {
+        return this.adapters.machineTokens?.hasMachineSigner === true;
+    }
+
+    get hasMachineVerifier(): boolean {
+        return this.adapters.machineTokens?.hasMachineVerifier === true;
     }
 
     replaceConfiguration(configuration: CustomerAccessTokenRuntimeConfiguration): void {
@@ -71,6 +89,30 @@ export class AtomicCustomerAccessTokenAdapter
 
         return verifier.verifyCustomerAccessToken(token, nowSeconds);
     }
+
+    issueMachineAccessToken(claims: MachineAccessTokenClaims): Promise<string> {
+        const machineTokens = this.adapters.machineTokens;
+
+        if (machineTokens === undefined || !machineTokens.hasMachineSigner) {
+            throw new Error('IAM machine access-token signer is not configured.');
+        }
+
+        return machineTokens.issueMachineAccessToken(claims);
+    }
+
+    verifyMachineAccessToken(
+        token: string,
+        expectedResource: string,
+        nowSeconds: MachineAccessTokenClaims['issuedAtSeconds']
+    ): Promise<MachineAccessTokenClaims | undefined> {
+        const machineTokens = this.adapters.machineTokens;
+
+        if (machineTokens === undefined || !machineTokens.hasMachineVerifier) {
+            return Promise.resolve(undefined);
+        }
+
+        return machineTokens.verifyMachineAccessToken(token, expectedResource, nowSeconds);
+    }
 }
 
 const createAdapters = (configuration: CustomerAccessTokenRuntimeConfiguration): RuntimeAdapters => {
@@ -80,8 +122,21 @@ const createAdapters = (configuration: CustomerAccessTokenRuntimeConfiguration):
         configuration.verification === undefined
             ? undefined
             : new JoseCustomerAccessTokenVerifierAdapter(configuration.verification);
+    const machineTokenIssuer = configuration.signing?.issuer ?? configuration.verification?.issuer;
+    const machineTokens =
+        machineTokenIssuer === undefined
+            ? undefined
+            : new JoseMachineAccessTokenAdapter({
+                  issuer: machineTokenIssuer,
+                  ...(configuration.signing === undefined
+                      ? {}
+                      : { keyId: configuration.signing.keyId, privateKey: configuration.signing.privateKey }),
+                  ...(configuration.verification === undefined
+                      ? {}
+                      : { verificationKeys: configuration.verification.verificationKeys }),
+              });
 
-    return Object.freeze({ signer, verifier });
+    return Object.freeze({ signer, verifier, machineTokens });
 };
 
 const validatePair = (configuration: CustomerAccessTokenRuntimeConfiguration): void => {

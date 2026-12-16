@@ -17,11 +17,11 @@ import type { MembershipAuditContext, MembershipAuditEventFactoryPort } from '..
 import { parseCustomerId } from '../../domain/identifiers';
 import { createCustomerMembership } from '../../domain/memberships';
 
-export interface CreateCustomerMembershipCommand {
+export type CreateCustomerMembershipCommand = {
     readonly userId: string;
     readonly customerId: string;
     readonly auditContext: MembershipAuditContext;
-}
+};
 
 /**
  * First persistent membership slice. It is not an HTTP use case and does not

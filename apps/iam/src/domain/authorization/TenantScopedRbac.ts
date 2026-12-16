@@ -26,16 +26,16 @@ import {
 export type TenantScopedRbacDenialReason = 'membership-unavailable' | ScopedRbacDenialReason;
 
 /** Inputs for a single tenant-scoped RBAC decision, excluding session/authentication checks. */
-export interface TenantScopedRbacEvaluation<
+export type TenantScopedRbacEvaluation<
     TPrincipalId,
     TRoleId extends string,
     TPermissionId extends string
-> extends Omit<ScopedRbacEvaluation<TPrincipalId, TRoleId, TPermissionId>, 'scope'> {
+> = Omit<ScopedRbacEvaluation<TPrincipalId, TRoleId, TPermissionId>, 'scope'> & {
     readonly customerMembership: CustomerMembership<TPrincipalId>;
     readonly tenantMembership: TenantMembership<TPrincipalId>;
     readonly customer: CustomerLifecycle;
     readonly tenant: TenantLifecycle;
-}
+};
 
 export type TenantScopedRbacResult =
     | Readonly<{ allowed: true }>
@@ -69,17 +69,17 @@ export const evaluateTenantScopedRbac = <
     });
 };
 
-export interface TenantScopedTarget<TPrincipalId> {
+export type TenantScopedTarget<TPrincipalId> = {
     readonly tenantMembership: TenantMembership<TPrincipalId>;
     readonly tenant: TenantLifecycle;
-}
+};
 
 /** Inputs for all-or-nothing evaluation of tenant-scoped RBAC across one customer. */
-export interface MultiTenantScopedRbacEvaluation<
+export type MultiTenantScopedRbacEvaluation<
     TPrincipalId,
     TRoleId extends string,
     TPermissionId extends string
-> {
+> = {
     readonly principalId: TPrincipalId;
     readonly permissionId: TPermissionId;
     readonly customerMembership: CustomerMembership<TPrincipalId>;
@@ -88,7 +88,7 @@ export interface MultiTenantScopedRbacEvaluation<
     readonly permissions: ScopedRbacEvaluation<TPrincipalId, TRoleId, TPermissionId>['permissions'];
     readonly roles: ScopedRbacEvaluation<TPrincipalId, TRoleId, TPermissionId>['roles'];
     readonly assignments: ScopedRbacEvaluation<TPrincipalId, TRoleId, TPermissionId>['assignments'];
-}
+};
 
 /**
  * Checks lifecycle, membership, and exact-scope RBAC for every target tenant.

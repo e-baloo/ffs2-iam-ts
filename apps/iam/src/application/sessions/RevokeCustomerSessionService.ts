@@ -15,10 +15,10 @@ import type { ClockPort } from '../ports/ClockPort';
 import type { IamTransactionPort, IamUnitOfWorkPort } from '../ports/IamTransactionPort';
 import type { CustomerSessionAuditContext, CustomerSessionAuditEventFactoryPort } from '../ports/CustomerSessionAuditEventFactoryPort';
 
-export interface RevokeCustomerSessionCommand {
+export type RevokeCustomerSessionCommand = {
     readonly sessionId: string;
     readonly auditContext: CustomerSessionAuditContext;
-}
+};
 
 type CustomerSessionRevocationResult =
     | Readonly<{ status: 'revoked' }>

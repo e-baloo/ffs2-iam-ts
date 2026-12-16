@@ -29,16 +29,16 @@ import {
     CUSTOMER_SELECTION_CONTEXT_MIN_TTL_MS,
 } from '../../../application/ports/CustomerSelectionRepositoryPort';
 
-interface EligibleCustomerRow {
+type EligibleCustomerRow = {
     readonly customer_id: string;
     readonly label: string;
-}
+};
 
-interface CountRow {
+type CountRow = {
     readonly total_items: number;
-}
+};
 
-interface SelectionContextRow {
+type SelectionContextRow = {
     readonly context_id: string;
     readonly user_id: string;
     readonly issuer: string;
@@ -52,7 +52,7 @@ interface SelectionContextRow {
     readonly timestamp_precision_ms: number;
     readonly created_at_ms: number;
     readonly expires_at_ms: number;
-}
+};
 
 const ELIGIBLE_CUSTOMER_QUERY = `
     FROM users

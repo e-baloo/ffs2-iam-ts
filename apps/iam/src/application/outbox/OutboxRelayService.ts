@@ -13,30 +13,30 @@
 import type { OutboxDeliveryPort } from '../ports/OutboxDeliveryPort';
 import type { OutboxPublisherPort } from '../ports/OutboxPublisherPort';
 
-export interface OutboxRelayOptions {
+export type OutboxRelayOptions = {
     readonly batchSize: number;
     readonly leaseDurationMs: number;
     readonly maximumAttempts: number;
     readonly initialRetryDelayMs: number;
     readonly maximumRetryDelayMs: number;
-}
+};
 
-export interface OutboxRelayClock {
+export type OutboxRelayClock = {
     nowMs(): number;
-}
+};
 
-export interface OutboxLeaseIdGenerator {
+export type OutboxLeaseIdGenerator = {
     next(): string;
-}
+};
 
-export interface OutboxRelayRunResult {
+export type OutboxRelayRunResult = {
     readonly claimed: number;
     readonly published: number;
     readonly loggedLocally: number;
     readonly retried: number;
     readonly quarantined: number;
     readonly leaseLost: number;
-}
+};
 
 /** Publishes a bounded batch outside SQLite transactions, then finalizes with lease fencing. */
 export class OutboxRelayService {

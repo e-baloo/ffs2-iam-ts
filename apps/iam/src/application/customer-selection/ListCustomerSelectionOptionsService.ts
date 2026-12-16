@@ -19,14 +19,14 @@ import type { IamUnitOfWorkPort } from '../ports/IamTransactionPort';
 import { IamCommandDenied, executeAuditedCommand } from '../commands/executeAuditedCommand';
 import { isAuthenticationProofFreshAt } from '../authentication/AuthenticationProof';
 
-export interface ListCustomerSelectionOptionsCommand extends NumberedPageRequest {
+export type ListCustomerSelectionOptionsCommand = NumberedPageRequest & {
     /** Opaque ticket cookie value; never included in an error or audit event. */
     readonly ticket: string;
     /** Independent browser-binding cookie value; never included in an error or audit event. */
     readonly browserBindingToken: string;
     /** Supplied by trusted ingress/application composition, never from request data. */
     readonly auditContext: CustomerSelectionAuditContext;
-}
+};
 
 export type ListCustomerSelectionOptionsResult =
     | Readonly<{ status: 'listed'; page: NumberedPage<CustomerSelectionOption> }>

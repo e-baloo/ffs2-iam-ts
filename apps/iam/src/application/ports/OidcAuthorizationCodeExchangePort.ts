@@ -10,19 +10,19 @@
  * See LICENSE.md for the full license terms.
  */
 
-export interface OidcAuthorizationCodeExchangeRequest {
+export type OidcAuthorizationCodeExchangeRequest = {
     readonly code: string;
     readonly codeVerifier: string;
     /** Must be the exact redirect URI bound into the one-time authorization transaction. */
     readonly redirectUri: string;
-}
+};
 
-export interface OidcAuthorizationCodeExchangeResult {
+export type OidcAuthorizationCodeExchangeResult = {
     /** Ephemeral provider token; verify immediately and never persist or log it. */
     readonly idToken: string;
-}
+};
 
 /** Exchanges one authorization code using a trusted confidential-client configuration. */
-export interface OidcAuthorizationCodeExchangePort {
+export type OidcAuthorizationCodeExchangePort = {
     exchange(request: OidcAuthorizationCodeExchangeRequest): Promise<OidcAuthorizationCodeExchangeResult>;
-}
+};

@@ -15,7 +15,7 @@ import type { OidcLoginTransactionPort } from '../ports/OidcLoginTransactionPort
 
 export const OIDC_LOGIN_TRANSACTION_TTL_MS = 5 * 60 * 1_000;
 
-export interface KeycloakAuthorizationConfiguration {
+export type KeycloakAuthorizationConfiguration = {
     readonly connectionId: string;
     readonly issuer: string;
     readonly clientId: string;
@@ -23,14 +23,14 @@ export interface KeycloakAuthorizationConfiguration {
     readonly redirectUri: string;
     /** Explicitly enabled only for isolated loopback development providers. */
     readonly allowInsecureLocalhost: boolean;
-}
+};
 
-export interface StartedKeycloakAuthorization {
+export type StartedKeycloakAuthorization = {
     readonly authorizationUrl: string;
     /** Set by the future HTTP boundary as Secure, HttpOnly, SameSite=Lax. */
     readonly browserBindingToken: string;
     readonly expiresAtMs: number;
-}
+};
 
 /** Starts one server-bound Authorization Code + PKCE transaction; no endpoint or token exchange is exposed here. */
 export class StartKeycloakAuthorizationService {

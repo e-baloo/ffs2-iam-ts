@@ -27,12 +27,18 @@ export const AuthenticationProofV1Schema = z
 
 export type AuthenticationProofV1 = z.infer<typeof AuthenticationProofV1Schema>;
 
-export interface AuthenticationProofFreshnessUncertainty {
-    /** Maximum configured provider-to-IAM clock uncertainty. */
-    readonly clockUncertaintyMs: number;
-    /** Resolution of the provider timestamp; Keycloak `auth_time` is seconds when requested. */
-    readonly timestampPrecisionMs: number;
-}
+export const AuthenticationProofFreshnessUncertaintySchema = z
+    .object({
+        /** Maximum configured provider-to-IAM clock uncertainty. */
+        clockUncertaintyMs: z.number().int().safe().nonnegative(),
+        /** Resolution of the provider timestamp; Keycloak `auth_time` is seconds when requested. */
+        timestampPrecisionMs: z.number().int().safe().positive(),
+    })
+    .readonly();
+
+export type AuthenticationProofFreshnessUncertainty = z.infer<
+    typeof AuthenticationProofFreshnessUncertaintySchema
+>;
 
 /**
  * Applies the strict proof-age predicate at the sensitive-effect decision point.
@@ -44,29 +50,22 @@ export const isAuthenticationProofFreshAt = (
     uncertainty: AuthenticationProofFreshnessUncertainty
 ): value is AuthenticationProofV1 => {
     const proof = AuthenticationProofV1Schema.safeParse(value);
+    const parsedUncertainty = AuthenticationProofFreshnessUncertaintySchema.safeParse(uncertainty);
 
-    if (
-        !proof.success ||
-        !Number.isSafeInteger(nowMs) ||
-        nowMs < 0 ||
-        uncertainty === null ||
-        typeof uncertainty !== 'object' ||
-        !Number.isSafeInteger(uncertainty.clockUncertaintyMs) ||
-        uncertainty.clockUncertaintyMs < 0 ||
-        !Number.isSafeInteger(uncertainty.timestampPrecisionMs) ||
-        uncertainty.timestampPrecisionMs < 1
-    ) {
+    if (!proof.success || !parsedUncertainty.success || !Number.isSafeInteger(nowMs) || nowMs < 0) {
         return false;
     }
 
+    const validatedUncertainty = parsedUncertainty.data;
+
     const rawAgeMs = nowMs - proof.data.authenticated_at_ms;
 
-    if (!Number.isSafeInteger(rawAgeMs) || rawAgeMs < -uncertainty.clockUncertaintyMs) {
+    if (!Number.isSafeInteger(rawAgeMs) || rawAgeMs < -validatedUncertainty.clockUncertaintyMs) {
         return false;
     }
 
     const worstCaseAgeMs =
-        rawAgeMs + uncertainty.clockUncertaintyMs + uncertainty.timestampPrecisionMs - 1;
+        rawAgeMs + validatedUncertainty.clockUncertaintyMs + validatedUncertainty.timestampPrecisionMs - 1;
 
     return (
         Number.isSafeInteger(worstCaseAgeMs) &&

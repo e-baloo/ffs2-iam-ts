@@ -14,13 +14,13 @@ import type { CustomerId, TenantId } from '../../domain/identifiers';
 import type { OrganizationStatus } from '../../domain/organization';
 
 /** Numbered-page request shared by the internal Organization directory lists. */
-export interface NumberedPageRequest {
+export type NumberedPageRequest = {
     readonly page?: number;
     readonly page_size?: number;
-}
+};
 
 /** Coherent numbered-page result using the approved logical response envelope. */
-export interface NumberedPage<TItem> {
+export type NumberedPage<TItem> = {
     readonly items: readonly TItem[];
     readonly pagination: Readonly<{
         page: number;
@@ -28,22 +28,22 @@ export interface NumberedPage<TItem> {
         total_items: number;
         total_pages: number;
     }>;
-}
+};
 
 /** Trusted directory record; labels are display data, never authorization keys. */
-export interface CustomerDirectoryRecord {
+export type CustomerDirectoryRecord = {
     readonly id: CustomerId;
     readonly label: string;
     readonly status: OrganizationStatus;
-}
+};
 
 /** Tenant identity uses the customer-scoped source pair; `slug` is the canonical TenantId. */
-export interface TenantDirectoryRecord {
+export type TenantDirectoryRecord = {
     readonly customer_id: CustomerId;
     readonly slug: TenantId;
     readonly label: string;
     readonly status: OrganizationStatus;
-}
+};
 
 /**
  * Internal read-only Organization source. It is not an HTTP/public directory
@@ -51,10 +51,10 @@ export interface TenantDirectoryRecord {
  * trusted scope before exposing records or pagination totals. It carries no
  * synchronization, revision, or replay semantics.
  */
-export interface OrganizationDirectoryPort {
+export type OrganizationDirectoryPort = {
     listCustomers(request?: NumberedPageRequest): Promise<NumberedPage<CustomerDirectoryRecord>>;
     listTenants(
         customerId: CustomerId,
         request?: NumberedPageRequest
     ): Promise<NumberedPage<TenantDirectoryRecord>>;
-}
+};

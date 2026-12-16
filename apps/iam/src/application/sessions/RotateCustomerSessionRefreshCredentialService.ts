@@ -22,7 +22,7 @@ import { parseCustomerId } from '../../domain/identifiers';
 import { parseUnixTimestampSeconds } from '../../domain/durations';
 import { parseUuidV7 } from '../../types/UuidV7';
 
-export interface RotateCustomerSessionRefreshCredentialCommand {
+export type RotateCustomerSessionRefreshCredentialCommand = {
     /** Presented opaque cookie value. It is hashed before lookup and never persisted or logged. */
     readonly refreshCredential: string;
     /** Resolved refresh lifetime; absolute session expiry remains the hard ceiling. */
@@ -30,7 +30,7 @@ export interface RotateCustomerSessionRefreshCredentialCommand {
     /** Resolved JWT lifetime; the current session idle/absolute deadlines remain hard ceilings. */
     readonly jwtLifetimeMs: number;
     readonly auditContext: CustomerSessionAuditContext;
-}
+};
 
 export type RotateCustomerSessionRefreshCredentialResult =
     | Readonly<{

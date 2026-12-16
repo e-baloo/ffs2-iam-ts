@@ -19,15 +19,19 @@ const SECONDS_PER_DAY = 86_400n;
 const MILLISECONDS_PER_SECOND = 1_000;
 
 /** One integer ISO-8601 duration component, with weeks retained separately. */
-export interface DurationComponents {
-    readonly years: number;
-    readonly months: number;
-    readonly weeks: number;
-    readonly days: number;
-    readonly hours: number;
-    readonly minutes: number;
-    readonly seconds: number;
-}
+export const DurationComponentsSchema = z
+    .strictObject({
+        years: z.number(),
+        months: z.number(),
+        weeks: z.number(),
+        days: z.number(),
+        hours: z.number(),
+        minutes: z.number(),
+        seconds: z.number(),
+    })
+    .readonly();
+
+export type DurationComponents = z.infer<typeof DurationComponentsSchema>;
 
 declare const validatedDuration: unique symbol;
 

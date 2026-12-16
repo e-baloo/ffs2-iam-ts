@@ -1,6 +1,6 @@
 # TODO — Migration IAM vers Keycloak
 
-Dernière mise à jour : 2026-12-15.
+Dernière mise à jour : 2026-12-16.
 
 `[x]` signifie que le point est réalisé et vérifié dans le périmètre indiqué. `[ ]` signifie qu’il reste à faire. La présence d’une configuration ou d’un test unitaire ne vaut pas qualification d’un parcours réel.
 
@@ -14,7 +14,7 @@ Dernière mise à jour : 2026-12-15.
 - [x] Configurer le mapper AMR sur l’exécution WebAuthn avec `default.reference.maxAge=300` secondes. Cette configuration ne prouve pas encore le comportement du claim en situation réelle.
 - [x] Vérifier la discovery du realm, le support PKCE S256, le paramètre de réponse `iss` et la clé JWKS RSA/RS256.
 - [x] Ajouter le helper local de test OIDC/passkey : état/issuer, PKCE, vérification de l’ID token et sortie sans tokens. Le smoke test du chemin de refus est passé.
-- [x] Faire passer `pnpm check` : typechecks, 450 tests IAM, 4 tests admin et builds.
+- [x] Faire passer `pnpm check` : typechecks, 583 tests IAM, 4 tests admin et builds (2026-12-16).
 - [x] Valider le JSON du realm, la configuration Compose, la syntaxe du helper et `git diff --check`.
 - [x] Implémenter les fondations et tranches IAM déjà documentées : workspace TypeScript/NestJS, premières migrations et persistances SQLite, slices d’audit/outbox, domaine/RBAC pur et quelques use cases internes non exposés. Voir [`docs/12-implementation-status.md`](docs/12-implementation-status.md) pour le détail et les limites.
 - [x] Aligner la validation des durées de session : refuser années/mois calendaires pour les valeurs customer et opérateur, appliquer le plafond global `PT720H` sans relâcher les plafonds par clé, et conserver les durées calendaires pour la rétention d’audit.
@@ -101,18 +101,24 @@ KEYCLOAK_POC_ISSUER=http://localhost:18081/realms/iam-passkey-test \
 - [x] Figer la sémantique `client_credentials` : audience ressource exacte par BC et scopes mappés aux PermissionId IAM comme plafond, sans remplacer le RBAC. Confirmé le 2026-12-15, voir ADR-049.
 - [ ] Qualifier Keycloak comme fournisseur amont derrière la façade de tokens IAM : méthode de validation des credentials présentés à IAM, claim client vérifié, confiance aux éventuelles preuves/tokens internes, audience/scopes, erreurs/indisponibilité et rotation. Qualifier séparément le JWT IAM stable : claims, issuer/JWKS, algorithme, durée/skew, publication et rotation.
   - [x] Essai ciblé dans le realm isolé `18081` (2026-12-15) : client confidentiel dédié, échange `client_credentials` réussi, signature RS256 vérifiée avec le JWKS, `iss` exact et `azp`/`client_id` correspondant au client. Ce profil minimal n’émet ni `aud` ni scope, a une durée de 300 s et ne renvoie pas de refresh token. Cela ne qualifie ni l’adaptateur IAM, ni les erreurs/pannes, ni les scopes/audiences, ni la rotation; détail dans [`docs/19-keycloak-provider-adoption.md`](docs/19-keycloak-provider-adoption.md).
-  - [x] Ajouter un adaptateur Keycloak interne : échange `client_secret_basic`, vérification locale RS256/JWKS, issuer exact, claim signé `client_id` et cohérence de `azp` s’il existe. La configuration runtime est all-or-none, HTTPS requis hors loopback de développement; le token fournisseur n’est ni retourné ni utilisé comme token de ressource. Adaptateur DI interne uniquement, sans route, résolution de binding ou émission de JWT IAM.
-  - [x] Composer l’authentificateur avec le resolver IAM dans un service applicatif non-HTTP : seul le résultat signé `issuer`/`clientIdentifier` parvient à la résolution de binding/principal/customer actifs. La politique de réponse publique, les pannes fournisseur et l’émission IAM restent hors de cette tranche.
+  - [x] Ajouter un adaptateur Keycloak interne : échange `client_secret_basic`, vérification locale RS256/JWKS, issuer exact, claim signé `client_id` et cohérence de `azp` s’il existe. La configuration runtime est all-or-none, HTTPS requis hors loopback de développement; le token fournisseur n’est ni retourné ni utilisé comme token de ressource. Adaptateur DI interne uniquement, sans endpoint HTTP.
+  - [x] Composer l’authentificateur avec le resolver IAM dans un service applicatif non-HTTP : seul le résultat signé `issuer`/`clientIdentifier` parvient à la résolution de binding/principal/customer actifs. Les catégories d’erreur provider sont internes; la politique de réponse publique et la qualification des pannes restent hors de cette tranche.
 - [ ] Implémenter l’enregistrement et la validation des clients machine sans les confondre avec les identités humaines `(issuer, sub)`.
-  - [x] Ajouter un garde-fou domaine pur : le scope PermissionId vérifié du token borne l’évaluation RBAC; aucune émission, vérification cryptographique, persistance ni route n’est câblée.
+  - [x] Ajouter un garde-fou domaine pur : le scope PermissionId vérifié du token borne l’évaluation RBAC; ce helper n’effectue aucune émission/vérification cryptographique et n’est pas une route.
   - [x] Ajouter le schéma SQLite 014 pour les ServicePrincipal customer-bound et les bindings client exacts, sans données initiales.
   - [x] Approuver le contrat d’audit ADR-050 : création initiale atomique du principal et du binding, ajout du binding de chevauchement, retrait terminal audité; secrets et identité client exclus des événements.
-  - [x] Ajouter migrations 014–015, repository et use cases transactionnels audités internes pour création/ajout/retrait; aucun endpoint ni vérification Keycloak.
-  - [x] Ajouter un resolver interne qui mappe une identité amont déjà vérifiée au binding/principal/customer actifs; les identités inconnues, retirées, désactivées ou liées à un customer bloqué donnent le même résultat. Aucun contrôle de credential, JWT ou route.
-  - [x] Ajouter une validation de plafond de scopes PermissionId exacts contre le catalogue approuvé d’un BC; elle rejette les permissions inconnues/ambiguës et n’accorde aucune autorisation.
+  - [x] Ajouter migrations 014–015, repository et use cases transactionnels audités internes pour création/ajout/retrait; aucun endpoint public.
+  - [x] Ajouter un resolver interne qui mappe une identité amont déjà vérifiée au binding/principal/customer actifs; les identités inconnues, retirées, désactivées ou liées à un customer bloqué donnent le même résultat. L’authentificateur Keycloak interne et le service applicatif de credentials composent désormais cette résolution; aucun endpoint.
+  - [x] Ajouter une validation de plafond de scopes PermissionId exacts contre le catalogue approuvé d’un BC et le parseur OAuth de scopes machine; l’orchestration interne d’émission applique ce plafond. Ils rejettent les permissions inconnues/ambiguës et n’accordent aucune autorisation.
   - [x] Ajouter un garde-fou domaine pur pour exiger une audience de ressource machine unique et exacte, à comparer à la ressource dérivée de l’identité BC authentifiée; il ne parse ni ne vérifie de JWT.
   - [x] Composer ces garde-fous avec l’évaluation RBAC courante : une audience valide et un scope PermissionId correspondent au plafond, mais seul le RBAC IAM peut encore refuser l’opération.
 - [ ] Implémenter/qualifier l’endpoint IAM `client_credentials`, la délégation amont via adaptateur fournisseur, l’émission/vérification du JWT IAM, les plafonds audience/scope et la rotation avec chevauchement puis retrait des bindings. Le Batch et les APIs consommatrices ne doivent pas dépendre du token ni de l’issuer Keycloak.
+  - [x] Approuver le profil initial requête/JWT (2026-12-16, ADR-048/049/051) : formulaire OAuth2, authentification client Basic, un `resource` exact, scopes PermissionId non vides séparés par un espace, réponse Bearer sans refresh; JWT RS256 `typ=at+jwt`, `iss/sub/aud/bid/scope/jti/iat/nbf/exp`, durée 300 s, tolérance d’horloge 30 s. `bid` est l’identifiant IAM du binding, jamais un client ID Keycloak, pour que le retrait d’un binding invalide immédiatement ses tokens au contrôle IAM.
+  - [x] Implémenter le signer/vérificateur RS256 machine sur le runtime IAM local existant, avec audience unique, claims/header exacts, séparation du profil humain et ancien/new keyring atomique; tests de signature, rejets, limites d’expiration/skew et rotation de clés.
+  - [x] Ajouter l’orchestration interne d’émission après authentification fournisseur + résolution du principal, validation des scopes contre une politique de confiance, et réponse interne avec token Bearer sans refresh. Le flux ne décide pas le RBAC et n’émet aucun token si la politique ou le signer est indisponible.
+  - [x] Ajouter l’authentificateur IAM interne : vérifier le token et le `bid`, puis relire l’état actif du binding, du ServicePrincipal et du customer; le retrait de l’ancien binding échoue même si un nouveau binding de chevauchement reste actif.
+  - [ ] Persister et fournir la politique de confiance ressource→BC, catalogue PermissionId et scopes approuvés par customer. Aucun enregistrement n’est seedé; tant que ce port n’a pas d’adaptateur, la composition DI d’émission reste désactivée par défaut.
+  - [ ] Qualifier l’échange IAM/Keycloak live, les erreurs/pannes provider, publier/distribuer le JWKS IAM, intégrer le contrôle machine avec l’autorisation RBAC et mTLS, puis seulement exposer et tester l’endpoint HTTP et son mapping OAuth public. Aucun endpoint ni JWKS public n’est actuellement enregistré.
 
 ## À faire — complétion des tranches IAM V1
 

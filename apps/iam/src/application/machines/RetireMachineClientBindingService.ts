@@ -20,11 +20,11 @@ import type {
 import { parseMachineClientBindingId, parseServicePrincipalId } from '../../domain/identifiers';
 import { validateMachinePrincipalAuditContext } from './MachinePrincipalCommandValidation';
 
-export interface RetireMachineClientBindingCommand {
+export type RetireMachineClientBindingCommand = {
     readonly servicePrincipalId: string;
     readonly bindingId: string;
     readonly auditContext: MachinePrincipalAuditContext;
-}
+};
 
 /** Retires one binding terminally; repeating the same retirement is a no-op without duplicate audit. */
 export class RetireMachineClientBindingService {

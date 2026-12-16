@@ -432,7 +432,7 @@ describe('ConfirmCustomerSelectionService', () => {
     });
 });
 
-interface ConfirmationFixture {
+type ConfirmationFixture = {
     readonly runtime: SqliteApplicationRuntime;
     readonly connection: Database.Database;
     readonly credentials: NodeSelectionCredentialAdapter;
@@ -449,7 +449,7 @@ interface ConfirmationFixture {
     contextStatus(): { readonly status: string; readonly consumed_at_ms: number | null } | undefined;
     addEligibleCustomer(customerId: string, label: string): void;
     setNowSeconds(value: number): void;
-}
+};
 
 const withConfirmationFixture = async (run: (fixture: ConfirmationFixture) => Promise<void>): Promise<void> => {
     const directory = mkdtempSync(join(tmpdir(), 'ffs2-iam-selection-confirm-'));

@@ -105,8 +105,8 @@ const generateRsaKeyPair = (keyId: string): RsaKeyPair => {
     };
 };
 
-interface RsaKeyPair {
+type RsaKeyPair = {
     readonly privateKey: KeyObject;
     readonly publicKey: KeyObject;
     readonly keyId: string;
-}
+};

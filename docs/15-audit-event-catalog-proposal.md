@@ -10,7 +10,7 @@ Required security-mutation events outside these slices remain to be added before
 
 ## Initial event envelope
 
-Keep a closed event shape rather than adding arbitrary metadata. The TypeScript event interface and SQLite audit row now support optional `coordinationId`, with a versioned migration; `sourceBc` remains a catalog-level requirement for a future authenticated gRPC boundary and is not accepted in application payloads.
+Keep a closed event shape rather than adding arbitrary metadata. The TypeScript event type and SQLite audit row now support optional `coordinationId`, with a versioned migration; `sourceBc` remains a catalog-level requirement for a future authenticated gRPC boundary and is not accepted in application payloads.
 
 | Field | Proposed rule |
 | --- | --- |

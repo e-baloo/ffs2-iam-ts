@@ -10,12 +10,12 @@
  * See LICENSE.md for the full license terms.
  */
 
-export interface ExactMachineAudienceInput {
+export type ExactMachineAudienceInput = {
     /** Audience values extracted by a token verifier; this function does not parse or verify tokens. */
     readonly tokenAudienceValues: readonly string[];
     /** Must be derived from the authenticated receiving-BC identity, never from request data. */
     readonly expectedAudience: string;
-}
+};
 
 export type ExactMachineAudienceResult =
     | Readonly<{ status: 'accepted'; audience: string }>
@@ -31,15 +31,20 @@ const AUDIENCE_NOT_EXACT: ExactMachineAudienceResult = Object.freeze({
     reason: 'audience-not-exact',
 });
 
+/** Validates one opaque, exact resource identifier without imposing a BC-specific URI grammar. */
+export const isValidMachineResourceIdentifier = (value: unknown): value is string =>
+    typeof value === 'string' &&
+    value.length > 0 &&
+    value.length <= 256 &&
+    value === value.trim() &&
+    !/\s/.test(value) &&
+    !value.includes('*');
+
 /** Enforces one exact machine resource audience without choosing its wire format or identifier grammar. */
 export const validateExactMachineAudience = (
     input: ExactMachineAudienceInput
 ): ExactMachineAudienceResult => {
-    if (
-        typeof input?.expectedAudience !== 'string' ||
-        input.expectedAudience.trim().length === 0 ||
-        input.expectedAudience.includes('*')
-    ) {
+    if (!isValidMachineResourceIdentifier(input?.expectedAudience)) {
         return INVALID_EXPECTED_AUDIENCE;
     }
 

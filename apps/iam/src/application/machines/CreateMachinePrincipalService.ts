@@ -21,13 +21,13 @@ import { parseCustomerId, parseMachineClientBindingId, parseServicePrincipalId }
 import type { UuidV7Port } from '../ports/UuidV7Port';
 import { isValidMachineClientIdentity, validateMachinePrincipalAuditContext } from './MachinePrincipalCommandValidation';
 
-export interface CreateMachinePrincipalCommand {
+export type CreateMachinePrincipalCommand = {
     readonly customerId: string;
     /** Exact issuer and provider-verified OAuth client identifier from a trusted registration flow. */
     readonly issuer: string;
     readonly clientIdentifier: string;
     readonly auditContext: MachinePrincipalAuditContext;
-}
+};
 
 /**
  * Creates a customer-bound principal and its initial exact client binding atomically.

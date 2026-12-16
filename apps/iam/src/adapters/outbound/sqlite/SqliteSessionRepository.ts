@@ -24,7 +24,7 @@ import type {
     SessionRepositoryPort,
 } from '../../../application/ports/SessionRepositoryPort';
 
-interface SessionCoreRow {
+type SessionCoreRow = {
     readonly session_id: string;
     readonly user_id: string;
     readonly customer_id: string;
@@ -37,29 +37,29 @@ interface SessionCoreRow {
     readonly authentication_connection_id: string | null;
     readonly revoked_at_ms: number | null;
     readonly version: number;
-}
+};
 
-interface SessionRow extends SessionCoreRow {
+type SessionRow = SessionCoreRow & {
     readonly authn_proof_version: number | null;
     readonly authn_proof_method: string | null;
     readonly authn_proof_uv: number | null;
     readonly authn_authenticated_at_ms: number | null;
     readonly authn_timestamp_precision_ms: number | null;
-}
+};
 
-interface SessionWithUserRow extends SessionRow {
+type SessionWithUserRow = SessionRow & {
     readonly user_status: 'active' | 'suspended' | 'deleted';
     readonly current_user_security_epoch: number;
-}
+};
 
-interface SessionWithUserContextRow extends SessionCoreRow {
+type SessionWithUserContextRow = SessionCoreRow & {
     readonly user_status: 'active' | 'suspended' | 'deleted';
     readonly current_user_security_epoch: number;
     readonly customer_status: 'active' | 'suspended' | 'deleted';
     readonly membership_status: 'active' | 'suspended' | 'deleted';
-}
+};
 
-interface RefreshCredentialRow extends SessionRow {
+type RefreshCredentialRow = SessionRow & {
     readonly family_id: string;
     readonly family_created_at_ms: number;
     readonly family_absolute_expires_at_ms: number;
@@ -72,7 +72,7 @@ interface RefreshCredentialRow extends SessionRow {
     readonly current_user_security_epoch: number;
     readonly customer_status: 'active' | 'suspended' | 'deleted';
     readonly membership_status: 'active' | 'suspended' | 'deleted';
-}
+};
 
 /** Explicit SQLite mapping for customer-bound session creation and activity. */
 export class SqliteSessionRepository implements SessionRepositoryPort {

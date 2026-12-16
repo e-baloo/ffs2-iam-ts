@@ -12,35 +12,35 @@
 
 export type AdminView = 'overview' | 'users' | 'access' | 'roles' | 'audit';
 
-export interface SampleUser {
+export type SampleUser = {
     readonly id: string;
     readonly name: string;
     readonly email: string;
     readonly status: 'Actif' | 'Suspendu';
     readonly access: string;
-}
+};
 
-export interface SampleAccess {
+export type SampleAccess = {
     readonly user: string;
     readonly customer: string;
     readonly role: string;
     readonly status: 'Actif' | 'En attente';
-}
+};
 
-export interface SampleRole {
+export type SampleRole = {
     readonly name: string;
     readonly scope: string;
     readonly permissions: number;
     readonly assignments: number;
-}
+};
 
-export interface SampleAuditEntry {
+export type SampleAuditEntry = {
     readonly action: string;
     readonly actor: string;
     readonly target: string;
     readonly time: string;
     readonly result: 'Réussi' | 'Refusé';
-}
+};
 
 export const SAMPLE_ADMIN = Object.freeze({
     name: 'Marie Durand',

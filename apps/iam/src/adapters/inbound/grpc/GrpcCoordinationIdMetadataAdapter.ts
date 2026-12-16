@@ -16,10 +16,10 @@ import { parseUuidV7, type UuidV7 } from '../../../types/UuidV7';
 import { COORDINATION_ID_TRANSPORT_KEY } from '../coordination/coordinationIdTransportKey';
 
 /** Structural subset implemented by gRPC Metadata without coupling IAM to a client package. */
-export interface GrpcMetadataPort {
+export type GrpcMetadataPort = {
     get(key: string): readonly unknown[];
     set(key: string, value: string): unknown;
-}
+};
 
 /** Correlation-only adapter; it does not authenticate the gRPC peer or authorize an RPC. */
 export class GrpcCoordinationIdMetadataAdapter {

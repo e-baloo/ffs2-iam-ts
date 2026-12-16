@@ -25,13 +25,13 @@ export class IamCommandDenied extends Error {
     }
 }
 
-export interface AuditedCommandSuccess<TValue> {
+export type AuditedCommandSuccess<TValue> = {
     readonly value: TValue;
     /** Omitted only for an idempotent no-op that makes no state transition. */
     readonly auditEvent?: AuditEvent;
     /** Multiple required events produced by one atomic state transition. */
     readonly auditEvents?: readonly AuditEvent[];
-}
+};
 
 export type AuditedCommandResult<TValue> =
     | Readonly<{ status: 'completed'; value: TValue }>

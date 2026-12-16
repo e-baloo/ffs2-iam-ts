@@ -20,10 +20,10 @@ import type { UserIdentityAuditEventFactoryPort } from '../ports/UserIdentityAud
 import type { UuidV7Port } from '../ports/UuidV7Port';
 import { UuidV7Schema } from '../../types/UuidV7';
 
-export interface BootstrapFirstPlatformOperatorCommand {
+export type BootstrapFirstPlatformOperatorCommand = {
     /** Must be produced after the local OIDC flow validates state, PKCE, nonce, signature and Keycloak claims. */
     readonly verifiedAuthenticationEvidence: VerifiedAuthenticationEvidence;
-}
+};
 
 /**
  * Internal one-time bootstrap use case. It does not expose an HTTP endpoint,

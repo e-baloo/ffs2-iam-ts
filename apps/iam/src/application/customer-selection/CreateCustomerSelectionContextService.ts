@@ -28,12 +28,12 @@ import type { SelectionCredentialPort } from '../ports/SelectionCredentialPort';
 import type { UuidV7Port } from '../ports/UuidV7Port';
 import { parseUuidV7 } from '../../types/UuidV7';
 
-export interface CreateCustomerSelectionContextCommand {
+export type CreateCustomerSelectionContextCommand = {
     /** Output of the server-validated ordinary Keycloak callback; never browser input. */
     readonly login: CompletedKeycloakHumanLogin;
     /** Supplied by trusted ingress/application composition, never from request data. */
     readonly auditContext: CustomerSelectionAuditContext;
-}
+};
 
 export type CreateCustomerSelectionContextDenialReason =
     | CustomerSelectionContextCreationDenialReason
@@ -281,7 +281,7 @@ const parseSafeUserId = (value: unknown): string | undefined =>
         ? value
         : undefined;
 
-interface ParsedCompletedLogin {
+type ParsedCompletedLogin = {
     readonly connectionId: string;
     readonly userId: string;
     readonly userSecurityEpoch: number;
@@ -289,4 +289,4 @@ interface ParsedCompletedLogin {
     readonly subject: string;
     readonly proof: ReturnType<typeof AuthenticationProofV1Schema.parse>;
     readonly timestampPrecisionMs: number;
-}
+};

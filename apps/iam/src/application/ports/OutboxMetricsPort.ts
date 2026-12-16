@@ -10,7 +10,7 @@
  * See LICENSE.md for the full license terms.
  */
 
-export interface OutboxDeliveryMetricsSnapshot {
+export type OutboxDeliveryMetricsSnapshot = {
     readonly pendingCount: number;
     readonly pendingPayloadBytes: number;
     readonly oldestPendingAgeMs: number;
@@ -18,9 +18,9 @@ export interface OutboxDeliveryMetricsSnapshot {
     readonly quarantinedCount: number;
     readonly publishedCount: number;
     readonly averagePublicationLagMs: number;
-}
+};
 
 /** Read-only operational view; it contains no audit payload or event identifiers. */
-export interface OutboxMetricsPort {
+export type OutboxMetricsPort = {
     readMetrics(nowMs: number): OutboxDeliveryMetricsSnapshot;
-}
+};

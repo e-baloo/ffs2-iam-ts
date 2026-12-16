@@ -16,14 +16,14 @@ import type { ClockPort } from '../ports/ClockPort';
 import type { IamUnitOfWorkPort } from '../ports/IamTransactionPort';
 import type { SelectionCredentialPort } from '../ports/SelectionCredentialPort';
 
-export interface CancelCustomerSelectionContextCommand {
+export type CancelCustomerSelectionContextCommand = {
     /** Opaque ticket cookie value; never included in an error or audit event. */
     readonly ticket: string;
     /** Independent browser-binding cookie value; never included in an error or audit event. */
     readonly browserBindingToken: string;
     /** Supplied by trusted ingress/application composition, never from request data. */
     readonly auditContext: CustomerSelectionAuditContext;
-}
+};
 
 export type CancelCustomerSelectionContextResult =
     | Readonly<{ status: 'cancelled' }>

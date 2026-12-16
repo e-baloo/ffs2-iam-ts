@@ -14,6 +14,7 @@ import { parse as parseIsoDuration, pattern as iso8601DurationPattern } from 'is
 import type { DurationParserPort } from '../../../application/ports/DurationParserPort';
 import {
     createDuration,
+    DurationComponentsSchema,
     DurationParseError,
     type Duration,
     type DurationComponents,
@@ -54,10 +55,12 @@ export class Iso8601DurationParserAdapter implements DurationParserPort {
             seconds: parsed.seconds ?? 0,
         };
 
-        if (Object.values(components).some(value => !Number.isInteger(value))) {
+        const parsedComponents = DurationComponentsSchema.safeParse(components);
+
+        if (!parsedComponents.success) {
             throw new DurationParseError('syntax');
         }
 
-        return createDuration(components);
+        return createDuration(parsedComponents.data);
     }
 }

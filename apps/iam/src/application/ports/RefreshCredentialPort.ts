@@ -12,15 +12,15 @@
 
 import type { RefreshCredentialDigest } from '../../types/RefreshCredentialDigest';
 
-export interface IssuedRefreshCredential {
+export type IssuedRefreshCredential = {
     /** High-entropy opaque value; return only to the trusted caller that will set the HttpOnly cookie. */
     readonly value: string;
     /** Persist only this digest, never `value`. */
     readonly digest: RefreshCredentialDigest;
-}
+};
 
 /** Issues/digests high-entropy opaque credentials; never use it for passwords or other low-entropy secrets. */
-export interface RefreshCredentialPort {
+export type RefreshCredentialPort = {
     issue(): IssuedRefreshCredential;
     digest(value: string): RefreshCredentialDigest;
-}
+};

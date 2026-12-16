@@ -23,14 +23,14 @@ import {
  * to exact approved catalog entries. This function does not parse or authenticate
  * tokens.
  */
-export interface MachineScopedRbacEvaluation<
+export type MachineScopedRbacEvaluation<
     TPrincipalId,
     TRoleId extends string,
     TPermissionId extends string
-> extends ScopedRbacEvaluation<TPrincipalId, TRoleId, TPermissionId> {
+> = ScopedRbacEvaluation<TPrincipalId, TRoleId, TPermissionId> & {
     /** Exact permission IDs represented by the already-verified token scopes. */
     readonly tokenPermissionIds: readonly TPermissionId[];
-}
+};
 
 export type MachineScopedRbacDecision =
     | ScopedRbacDecision

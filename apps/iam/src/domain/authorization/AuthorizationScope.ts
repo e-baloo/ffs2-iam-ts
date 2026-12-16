@@ -13,19 +13,19 @@
 import type { CustomerId } from '../identifiers';
 import { sameTenantKey, type TenantKey } from '../organization';
 
-export interface PlatformAuthorizationScope {
+export type PlatformAuthorizationScope = {
     readonly kind: 'platform';
-}
+};
 
-export interface CustomerAuthorizationScope {
+export type CustomerAuthorizationScope = {
     readonly kind: 'customer';
     readonly customerId: CustomerId;
-}
+};
 
-export interface TenantAuthorizationScope {
+export type TenantAuthorizationScope = {
     readonly kind: 'tenant';
     readonly tenantKey: TenantKey;
-}
+};
 
 /** An explicit authorization target; no implicit/global customer context exists. */
 export type AuthorizationScope =

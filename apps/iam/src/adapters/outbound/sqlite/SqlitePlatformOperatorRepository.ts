@@ -18,14 +18,14 @@ import type {
     InitialPlatformOperatorBootstrapOutcome,
 } from '../../../application/ports/PlatformOperatorRepositoryPort';
 
-interface BootstrapStateRow {
+type BootstrapStateRow = {
     readonly initial_operator_user_id: string;
     readonly completed_at_ms: number;
-}
+};
 
-interface OperatorBindingRow {
+type OperatorBindingRow = {
     readonly status: PlatformOperatorBindingStatus;
-}
+};
 
 /** SQLite implementation for irreversible bootstrap completion and operator bindings. */
 export class SqlitePlatformOperatorRepository implements PlatformOperatorRepositoryPort {

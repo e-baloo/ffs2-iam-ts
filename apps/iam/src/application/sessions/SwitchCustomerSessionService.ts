@@ -29,12 +29,12 @@ import { createCustomerSessionAndRefreshFamilyInTransaction } from './CreateCust
 
 const SWITCH_ASSURANCE_PROFILE = 'webauthn_uv_v1' as const;
 
-export interface SwitchCustomerSessionCommand {
+export type SwitchCustomerSessionCommand = {
     /** Existing IAM access token; never included in the result or audit. */
     readonly accessToken: string;
     readonly targetCustomerId: string;
     readonly auditContext: CustomerSessionAuditContext;
-}
+};
 
 export type SwitchCustomerSessionResult =
     | Readonly<{

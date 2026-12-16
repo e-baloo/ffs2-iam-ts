@@ -18,12 +18,12 @@ import type { ClockPort } from '../ports/ClockPort';
 import type { IamUnitOfWorkPort } from '../ports/IamTransactionPort';
 import type { MembershipAuditContext, MembershipAuditEventFactoryPort } from '../ports/MembershipAuditEventFactoryPort';
 
-export interface CreateTenantMembershipCommand {
+export type CreateTenantMembershipCommand = {
     readonly userId: string;
     readonly customerId: string;
     readonly tenantId: string;
     readonly auditContext: MembershipAuditContext;
-}
+};
 
 /**
  * Internal tenant-membership provisioning slice. It is not exposed over HTTP

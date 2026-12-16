@@ -10,13 +10,13 @@
  * See LICENSE.md for the full license terms.
  */
 
-export interface PublishedAuditCandidate {
+export type PublishedAuditCandidate = {
     readonly eventId: string;
     readonly occurredAtMs: number;
-}
+};
 
 /** Local retention boundary exposes only metadata needed to age and atomically remove published evidence. */
-export interface AuditRetentionMaintenancePort {
+export type AuditRetentionMaintenancePort = {
     listPublishedCandidates(notAfterMs: number, limit: number): readonly PublishedAuditCandidate[];
     deletePublishedEvidence(eventIds: readonly string[]): number;
-}
+};

@@ -27,36 +27,36 @@ export type CustomerSelectionConfirmationDenialReason =
     | 'customer-not-eligible'
     | 'invalid-command';
 
-export interface CustomerSelectionAuditContext {
+export type CustomerSelectionAuditContext = {
     readonly origin: AuditOrigin;
     readonly correlationId?: string;
     readonly coordinationId?: UuidV7;
-}
+};
 
-export interface CustomerSelectionAuditInput {
+export type CustomerSelectionAuditInput = {
     readonly occurredAtMs: number;
     readonly context: CustomerSelectionAuditContext;
-}
+};
 
-export interface CustomerSelectionContextAuditInput extends CustomerSelectionAuditInput {
+export type CustomerSelectionContextAuditInput = CustomerSelectionAuditInput & {
     readonly userId: string;
     readonly contextId: UuidV7;
-}
+};
 
-export interface CustomerSelectionContextCreationDenialAuditInput extends CustomerSelectionAuditInput {
+export type CustomerSelectionContextCreationDenialAuditInput = CustomerSelectionAuditInput & {
     /** Omit when verified OIDC evidence did not resolve an IAM User. */
     readonly userId?: string;
     readonly reasonCode: CustomerSelectionContextCreationDenialReason;
-}
+};
 
-export interface CustomerSelectionContextDenialAuditInput extends CustomerSelectionAuditInput {
+export type CustomerSelectionContextDenialAuditInput = CustomerSelectionAuditInput & {
     /** Omit when the attempted context could not be resolved. */
     readonly userId?: string;
     /** Omit when the attempted context could not be resolved. */
     readonly contextId?: UuidV7;
-}
+};
 
-export interface CustomerSelectionAuditEventFactoryPort {
+export type CustomerSelectionAuditEventFactoryPort = {
     contextCreated(input: CustomerSelectionContextAuditInput): AuditEvent;
     contextCreationDenied(input: CustomerSelectionContextCreationDenialAuditInput): AuditEvent;
     listDenied(input: CustomerSelectionAuditInput & { readonly reasonCode: CustomerSelectionListDenialReason }): AuditEvent;
@@ -78,4 +78,4 @@ export interface CustomerSelectionAuditEventFactoryPort {
             readonly reasonCode: CustomerSelectionConfirmationDenialReason;
         }
     ): AuditEvent;
-}
+};

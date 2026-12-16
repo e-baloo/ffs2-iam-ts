@@ -26,14 +26,14 @@ import type {
     MachinePrincipalRepositoryPort,
 } from '../../../application/ports/MachinePrincipalRepositoryPort';
 
-interface PrincipalRow {
+type PrincipalRow = {
     readonly service_principal_id: string;
     readonly customer_id: string;
     readonly is_active: number;
     readonly customer_status: OrganizationStatus;
-}
+};
 
-interface BindingRow {
+type BindingRow = {
     readonly binding_id: string;
     readonly service_principal_id: string;
     readonly customer_id: string;
@@ -41,15 +41,15 @@ interface BindingRow {
     readonly client_identifier: string;
     readonly created_at_ms: number;
     readonly retired_at_ms: number | null;
-}
+};
 
-interface BindingIdRow {
+type BindingIdRow = {
     readonly binding_id: string;
-}
+};
 
-interface CountRow {
+type CountRow = {
     readonly count: number;
-}
+};
 
 /** SQLite mapping for machine principals and exact issuer/client-identifier bindings. */
 export class SqliteMachinePrincipalRepository implements MachinePrincipalRepositoryPort {

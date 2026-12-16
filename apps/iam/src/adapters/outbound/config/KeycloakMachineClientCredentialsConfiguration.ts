@@ -10,13 +10,21 @@
  * See LICENSE.md for the full license terms.
  */
 
-export interface KeycloakMachineClientCredentialsConfiguration {
-    readonly issuer: string;
-    readonly tokenEndpoint: string;
-    readonly jwksUri: string;
-    /** Explicitly enabled only for an isolated loopback development provider. */
-    readonly allowInsecureLocalhost: boolean;
-}
+import { z } from 'zod';
+
+const KeycloakMachineClientCredentialsConfigurationSchema = z
+    .strictObject({
+        issuer: z.string(),
+        tokenEndpoint: z.string(),
+        jwksUri: z.string(),
+        /** Explicitly enabled only for an isolated loopback development provider. */
+        allowInsecureLocalhost: z.boolean(),
+    })
+    .readonly();
+
+export type KeycloakMachineClientCredentialsConfiguration = z.infer<
+    typeof KeycloakMachineClientCredentialsConfigurationSchema
+>;
 
 const REQUIRED_KEYS = Object.freeze([
     'IAM_KEYCLOAK_MACHINE_ISSUER',
@@ -62,7 +70,18 @@ export const readKeycloakMachineClientCredentialsConfiguration = (
         throw new Error(INVALID_CONFIGURATION_MESSAGE);
     }
 
-    return Object.freeze({ issuer, tokenEndpoint, jwksUri, allowInsecureLocalhost });
+    const configuration = KeycloakMachineClientCredentialsConfigurationSchema.safeParse({
+        issuer,
+        tokenEndpoint,
+        jwksUri,
+        allowInsecureLocalhost,
+    });
+
+    if (!configuration.success) {
+        throw new Error(INVALID_CONFIGURATION_MESSAGE);
+    }
+
+    return configuration.data;
 };
 
 export const areTrustedCanonicalProviderUrls = (

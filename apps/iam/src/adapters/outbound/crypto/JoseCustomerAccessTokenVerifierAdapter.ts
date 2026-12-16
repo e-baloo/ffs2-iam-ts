@@ -25,19 +25,19 @@ const MAX_TOKEN_LENGTH = 16_384;
 const REQUIRED_CLAIMS = ['iss', 'aud', 'sub', 'sid', 'cid', 'epoch', 'iat', 'nbf', 'exp'];
 const REQUIRED_HEADER = Object.freeze(['alg', 'kid', 'typ']);
 
-export interface CustomerAccessTokenVerificationKey {
+export type CustomerAccessTokenVerificationKey = {
     readonly keyId: string;
     readonly publicKey: KeyObject;
-}
+};
 
-export interface JoseCustomerAccessTokenVerifierConfiguration {
+export type JoseCustomerAccessTokenVerifierConfiguration = {
     /** Trusted IAM issuer; never taken from the token before signature verification. */
     readonly issuer: string;
     /** Trusted single application audience. */
     readonly audience: string;
     /** Current and retiring verification keys, each addressed only by a trusted key id. */
     readonly verificationKeys: readonly CustomerAccessTokenVerificationKey[];
-}
+};
 
 /** Verifies only the pinned RS256 IAM customer-token contract and never resolves keys remotely. */
 export class JoseCustomerAccessTokenVerifierAdapter implements CustomerAccessTokenVerifierPort {

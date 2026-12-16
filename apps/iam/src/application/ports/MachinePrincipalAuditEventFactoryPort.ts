@@ -28,25 +28,25 @@ export type MachineBindingCreationDenialReason =
 
 export type MachineBindingRetirementDenialReason = 'binding-not-found' | 'invalid-command';
 
-export interface MachinePrincipalAuditContext {
+export type MachinePrincipalAuditContext = {
     readonly origin: AuditOrigin;
     readonly actor?: AuditEvent['actor'];
     readonly correlationId?: string;
     readonly coordinationId?: UuidV7;
-}
+};
 
-export interface MachinePrincipalAuditInput {
+export type MachinePrincipalAuditInput = {
     readonly servicePrincipalId: ServicePrincipalId;
     readonly customerId: CustomerId;
     readonly occurredAtMs: number;
     readonly context: MachinePrincipalAuditContext;
-}
+};
 
-export interface MachineBindingAuditInput extends MachinePrincipalAuditInput {
+export type MachineBindingAuditInput = MachinePrincipalAuditInput & {
     readonly bindingId: MachineClientBindingId;
-}
+};
 
-export interface MachinePrincipalAuditEventFactoryPort {
+export type MachinePrincipalAuditEventFactoryPort = {
     principalCreated(input: MachinePrincipalAuditInput): AuditEvent;
     principalCreationDenied(input: Readonly<{
         occurredAtMs: number;
@@ -67,4 +67,4 @@ export interface MachinePrincipalAuditEventFactoryPort {
         context: MachinePrincipalAuditContext;
         reasonCode: MachineBindingRetirementDenialReason;
     }>): AuditEvent;
-}
+};

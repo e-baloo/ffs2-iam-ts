@@ -199,6 +199,30 @@ describe('KeycloakMachineClientCredentialsAuthenticatorAdapter', () => {
         }
     });
 
+    it('classifies invalid upstream credentials separately from temporary provider failures without details', async () => {
+        const invalidCredentials = new KeycloakMachineClientCredentialsAuthenticatorAdapter(
+            configuration,
+            vi.fn<typeof fetch>(async () => new Response('private provider response', { status: 401 })),
+            adapterKeyResolver()
+        );
+        const unavailable = new KeycloakMachineClientCredentialsAuthenticatorAdapter(
+            configuration,
+            vi.fn<typeof fetch>(async () => new Response('private provider response', { status: 503 })),
+            adapterKeyResolver()
+        );
+
+        await expect(invalidCredentials.authenticate({ clientIdentifier: CLIENT_ID, clientSecret: CLIENT_SECRET })).rejects.toMatchObject({
+            name: 'KeycloakMachineClientCredentialsAuthenticationError',
+            reason: 'invalid-credentials',
+            message: expect.not.stringContaining('private provider response'),
+        });
+        await expect(unavailable.authenticate({ clientIdentifier: CLIENT_ID, clientSecret: CLIENT_SECRET })).rejects.toMatchObject({
+            name: 'KeycloakMachineClientCredentialsAuthenticationError',
+            reason: 'provider-unavailable',
+            message: expect.not.stringContaining('private provider response'),
+        });
+    });
+
     it('rejects untrusted provider configuration', () => {
         expect(
             () =>

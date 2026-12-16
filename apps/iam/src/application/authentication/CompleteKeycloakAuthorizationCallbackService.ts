@@ -16,7 +16,7 @@ import type { ClockPort } from '../ports/ClockPort';
 import type { OidcAuthorizationCodeExchangePort } from '../ports/OidcAuthorizationCodeExchangePort';
 import type { OidcLoginTransactionPort } from '../ports/OidcLoginTransactionPort';
 
-export interface CompleteKeycloakAuthorizationCallbackCommand {
+export type CompleteKeycloakAuthorizationCallbackCommand = {
     readonly state: string;
     readonly browserBindingToken: string;
     /** Keycloak's authorization-response `iss` parameter, checked against the consumed transaction. */
@@ -24,15 +24,15 @@ export interface CompleteKeycloakAuthorizationCallbackCommand {
     readonly code?: string;
     /** Provider error is only a signal; its text is never reflected or logged. */
     readonly providerError?: true;
-}
+};
 
-export interface CompleteKeycloakAuthorizationCallbackConfiguration {
+export type CompleteKeycloakAuthorizationCallbackConfiguration = {
     readonly issuer: string;
     readonly clientId: string;
     readonly redirectUri: string;
     /** Exact, pre-authorized OIDC subject; never inferred from a display name or email. */
     readonly expectedSubject: string;
-}
+};
 
 export class KeycloakAuthorizationCallbackError extends Error {
     constructor() {

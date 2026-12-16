@@ -98,7 +98,7 @@ export type ConfigLookup = z.infer<typeof ConfigLookupSchema>;
  * Resolves one configuration value. The future Config BC owns customer → common →
  * supplied-default lookup; IAM makes one call and never duplicates that fallback.
  */
-export interface CustomerConfigPort {
+export type CustomerConfigPort = {
     getConfig(
         scope: CustomerConfigScope,
         namespace: 'bc-iam',
@@ -111,4 +111,4 @@ export interface CustomerConfigPort {
         key: 'AUDIT_RETENTION',
         defaultValue: string
     ): Promise<string>;
-}
+};

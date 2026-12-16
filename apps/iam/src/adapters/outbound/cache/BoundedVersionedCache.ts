@@ -18,18 +18,18 @@ export type CacheLookup<Value> =
     | { readonly hit: false }
     | { readonly hit: true; readonly value: Value };
 
-export interface BoundedVersionedCacheOptions {
+export type BoundedVersionedCacheOptions = {
     readonly capacity: number;
     readonly maxAgeMs: number;
     /** A monotonic clock, injectable for deterministic tests. */
     readonly now?: () => number;
-}
+};
 
-interface CacheEntry<Value, Version extends CacheVersion> {
+type CacheEntry<Value, Version extends CacheVersion> = {
     readonly value: Value;
     readonly version: Version;
     readonly loadedAtMs: number;
-}
+};
 
 const MISS: CacheLookup<never> = Object.freeze({ hit: false });
 

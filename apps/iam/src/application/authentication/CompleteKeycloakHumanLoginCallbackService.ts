@@ -20,7 +20,7 @@ import type {
     ResolveExistingUserForLoginService,
 } from '../identities/ResolveExistingUserForLoginService';
 
-export interface CompleteKeycloakHumanLoginCallbackCommand {
+export type CompleteKeycloakHumanLoginCallbackCommand = {
     readonly state: string;
     readonly browserBindingToken: string;
     /** Keycloak's authorization-response `iss` parameter, checked against the consumed transaction. */
@@ -28,23 +28,23 @@ export interface CompleteKeycloakHumanLoginCallbackCommand {
     readonly code?: string;
     /** Provider error is only a signal; its text is never reflected or logged. */
     readonly providerError?: true;
-}
+};
 
-export interface CompleteKeycloakHumanLoginCallbackConfiguration {
+export type CompleteKeycloakHumanLoginCallbackConfiguration = {
     readonly connectionId: string;
     readonly issuer: string;
     readonly clientId: string;
     readonly redirectUri: string;
     readonly clockUncertaintyMs: number;
-}
+};
 
-export interface CompletedKeycloakHumanLogin {
+export type CompletedKeycloakHumanLogin = {
     readonly connectionId: string;
     readonly userId: string;
     /** Snapshot rechecked when a selection context is created. */
     readonly userSecurityEpoch: number;
     readonly verifiedAuthenticationEvidence: VerifiedAuthenticationEvidence;
-}
+};
 
 export class KeycloakHumanLoginCallbackError extends Error {
     constructor() {

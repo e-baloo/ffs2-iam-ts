@@ -20,10 +20,10 @@ import type {
 import { parseCustomerId, parseTenantId, type CustomerId } from '../../../domain/identifiers';
 
 /** Test-only replacement records; the default V1 directory remains fixed below. */
-export interface FakeOrganizationDataset {
+export type FakeOrganizationDataset = {
     readonly customers: readonly CustomerDirectoryRecord[];
     readonly tenants: readonly TenantDirectoryRecord[];
-}
+};
 
 const DEFAULT_DATASET: FakeOrganizationDataset = Object.freeze({
     customers: Object.freeze([

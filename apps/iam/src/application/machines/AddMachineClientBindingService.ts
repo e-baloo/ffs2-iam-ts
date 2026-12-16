@@ -21,13 +21,13 @@ import { parseMachineClientBindingId, parseServicePrincipalId } from '../../doma
 import type { UuidV7Port } from '../ports/UuidV7Port';
 import { isValidMachineClientIdentity, validateMachinePrincipalAuditContext } from './MachinePrincipalCommandValidation';
 
-export interface AddMachineClientBindingCommand {
+export type AddMachineClientBindingCommand = {
     readonly servicePrincipalId: string;
     /** Exact issuer and provider-verified OAuth client identifier from a trusted registration flow. */
     readonly issuer: string;
     readonly clientIdentifier: string;
     readonly auditContext: MachinePrincipalAuditContext;
-}
+};
 
 /** Adds one distinct client identity for a later rotation overlap; no OAuth secret is accepted or stored. */
 export class AddMachineClientBindingService {

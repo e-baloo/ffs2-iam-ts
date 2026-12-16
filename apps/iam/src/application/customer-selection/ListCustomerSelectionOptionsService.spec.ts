@@ -178,7 +178,7 @@ describe('ListCustomerSelectionOptionsService', () => {
     });
 });
 
-interface SelectionFixture {
+type SelectionFixture = {
     readonly connection: Database.Database;
     readonly credentials: NodeSelectionCredentialAdapter;
     readonly ticket: ReturnType<NodeSelectionCredentialAdapter['issue']>;
@@ -186,7 +186,7 @@ interface SelectionFixture {
     readonly service: ListCustomerSelectionOptionsService;
     readonly command: () => Parameters<ListCustomerSelectionOptionsService['execute']>[0];
     setNowSeconds(value: number): void;
-}
+};
 
 const withSelectionFixture = (run: (fixture: SelectionFixture) => void): void => {
     const directory = mkdtempSync(join(tmpdir(), 'ffs2-iam-selection-list-'));

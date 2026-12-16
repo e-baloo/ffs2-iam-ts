@@ -264,7 +264,7 @@ describe('CreateCustomerSelectionContextService', () => {
     });
 });
 
-interface ContextFixture {
+type ContextFixture = {
     readonly connection: Database.Database;
     readonly runtime: SqliteApplicationRuntime;
     readonly credentials: NodeSelectionCredentialAdapter;
@@ -272,7 +272,7 @@ interface ContextFixture {
     readonly login: CompletedKeycloakHumanLogin;
     setNowSeconds(value: number): void;
     command(login?: CompletedKeycloakHumanLogin): Parameters<CreateCustomerSelectionContextService['execute']>[0];
-}
+};
 
 const withContextFixture = (run: (fixture: ContextFixture) => void): void => {
     const directory = mkdtempSync(join(tmpdir(), 'ffs2-iam-selection-create-'));
