@@ -136,7 +136,7 @@ describe('SQLite application runtime and core schema', () => {
             `).run();
 
             const migrations = new SqliteMigrationRunner(connection, IAM_SQLITE_MIGRATIONS);
-            expect(migrations.migrate()).toEqual([14, 15, 16, 17, 18, 19]);
+            expect(migrations.migrate()).toEqual([14, 15, 16, 17, 18, 19, 20]);
             expect(
                 connection.prepare('SELECT customer_id, label, source_revision FROM customer_refs').get()
             ).toEqual({ customer_id: '1000000001', label: 'Customer Alpha', source_revision: 3 });
@@ -200,7 +200,7 @@ describe('SQLite application runtime and core schema', () => {
                 ) VALUES ('1000000001', 'orders', 'orders:order.read', 30);
             `);
 
-            expect(new SqliteMigrationRunner(connection, IAM_SQLITE_MIGRATIONS).migrate()).toEqual([18, 19]);
+            expect(new SqliteMigrationRunner(connection, IAM_SQLITE_MIGRATIONS).migrate()).toEqual([18, 19, 20]);
             expect(
                 connection.prepare(`
                     SELECT catalog_version, manifest_sha256, imported_by_operator_user_id

@@ -17,6 +17,7 @@ import { SqliteAuditOutboxAdapter } from './SqliteAuditOutboxAdapter';
 import type { IamTransactionPort, IamUnitOfWorkPort } from '../../../application/ports/IamTransactionPort';
 import type { SynchronousTransactionResult } from '../../../application/ports/UnitOfWorkPort';
 import { SqliteMembershipRepository } from './SqliteMembershipRepository';
+import { SqliteRoleRepository } from './SqliteRoleRepository';
 import { SqliteUserIdentityRepository } from './SqliteUserIdentityRepository';
 import { SqliteSessionRepository } from './SqliteSessionRepository';
 import { SqlitePlatformOperatorRepository } from './SqlitePlatformOperatorRepository';
@@ -75,6 +76,7 @@ export class SqliteApplicationRuntime
                 machinePrincipals: new SqliteMachinePrincipalRepository(connection),
                 machineTokenScopePolicy: new SqliteMachineTokenScopePolicyRepository(connection),
                 permissionCatalogs: new SqlitePermissionCatalogAdministrationRepository(connection),
+                roles: new SqliteRoleRepository(connection),
             })
         );
 

@@ -29,6 +29,7 @@ import machineTokenScopePolicySql from './migrations/016_machine_token_scope_pol
 import auditPermissionCatalogRevisionSql from './migrations/017_audit_permission_catalog_revision.sql?raw';
 import removeSqliteBusinessTriggersSql from './migrations/018_remove_sqlite_business_triggers.sql?raw';
 import permissionCatalogOperatorProvenanceSql from './migrations/019_permission_catalog_operator_provenance.sql?raw';
+import scopedRolesAndAssignmentsSql from './migrations/020_scoped_roles_and_assignments.sql?raw';
 import type { SqliteMigrationDefinition } from './SqliteMigrationRunner';
 
 /** Persisted IAM slices; complete machine token flows remain outstanding. */
@@ -127,5 +128,10 @@ export const IAM_SQLITE_MIGRATIONS: readonly SqliteMigrationDefinition[] = Objec
         version: 19,
         name: 'permission-catalog-operator-provenance',
         sql: permissionCatalogOperatorProvenanceSql,
+    }),
+    Object.freeze({
+        version: 20,
+        name: 'scoped-roles-and-assignments',
+        sql: scopedRolesAndAssignmentsSql,
     }),
 ]);

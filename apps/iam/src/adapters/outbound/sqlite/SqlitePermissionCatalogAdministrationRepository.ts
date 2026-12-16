@@ -117,10 +117,16 @@ export class SqlitePermissionCatalogAdministrationRepository implements Permissi
             WHERE catalog_namespace = ? AND permission_id = ?
             LIMIT 1
         `);
+        const findRoleReference = this.connection.prepare(
+            'SELECT 1 FROM role_permissions WHERE permission_id = ? LIMIT 1'
+        );
         const referenced: string[] = [];
 
         for (const permissionId of new Set(permissionIds)) {
-            if (findCustomerScopeReference.get(catalogNamespace, permissionId) !== undefined) {
+            if (
+                findCustomerScopeReference.get(catalogNamespace, permissionId) !== undefined ||
+                findRoleReference.get(permissionId) !== undefined
+            ) {
                 referenced.push(permissionId);
             }
         }

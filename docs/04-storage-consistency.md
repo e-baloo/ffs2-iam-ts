@@ -41,7 +41,7 @@ Select and qualify a Node.js migration tool for SQLite/PostgreSQL; the requireme
 | Authentication policies | approved OIDC connections, customer-to-connection approvals and customer assurance rules; Keycloak is selected under ADR-048 and has an isolated passkey-test realm/client, but IAM has no qualified ordinary-login integration |
 | Organization projection | customer_refs and tenant_refs including identifiers/labels/parent/status; source_checkpoints, sync_runs |
 | Memberships | customer_memberships, tenant_memberships |
-| RBAC | roles, permissions, role_permissions, user_role_assignments, principal_role_assignments |
+| RBAC | roles, role_permissions, user_role_assignments, service_principal_role_assignments (migration 020; permission definitions come from imported catalogs, not a separate table) |
 | Sessions | sessions, refresh_families, refresh_credentials |
 | Login selection | customer_selection_contexts: non-secret UUIDv7 context ID, ticket and browser-binding digests, exact verified User identity/connection, security epoch, WebAuthn-UV proof, bounded expiry and one-way consumption state |
 | Machines | service_principals, machine_client_bindings |
@@ -57,7 +57,7 @@ Required constraints include:
 - Tenant membership requires the same customer's customer membership and tenant reference.
 - Session tenant associations cannot reference another customer.
 - A machine principal has a stable ID and immutable customer reference. Its exact `(issuer, client_identifier)` binding is globally unique, directly references one principal, supports terminal retirement, and permits at most two active client identities per principal. Principal/binding rows cannot be physically deleted; a retired binding cannot be reactivated.
-- Scoped role assignments cannot point at a role owned by a different customer/tenant.
+- Scoped role assignments cannot point at a role owned by a different customer/tenant. Migration 020 enforces this declaratively: every role stores a canonical `scope_key` (`platform`, `customer:<id>` or `tenant:<customerId>:<tenantId>`) and each assignment carries a composite foreign key `(role_id, scope_key)` to it. A role has one effect (`allow` or `deny`) per exact PermissionId. A service-principal assignment also carries the principal's customer and may only reference customer/tenant roles of that customer. Role rows are retained (`ON DELETE RESTRICT`); role/assignment deletion semantics are not defined yet.
 - Unique refresh digest and single-use state/version checks.
 - Unique selection-ticket digest; confirmation consumes the context in the same transaction as session/refresh/audit/outbox creation. Stale User epochs and duplicate confirmations cannot create sessions.
 - Unique source/event ID for inbox deduplication.

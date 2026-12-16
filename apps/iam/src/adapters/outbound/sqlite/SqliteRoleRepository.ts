@@ -1,0 +1,254 @@
+/*
+ * Copyright (c) 2026 FFS2 IP SAS. All rights reserved.
+ * Proprietary and confidential.
+ * Licensed under the FFS2 Commercial License.
+ *
+ * Use, reproduction, modification, distribution, or disclosure of this
+ * source code, in whole or in part, is prohibited except under a valid
+ * written commercial agreement with FFS2 IP SAS.
+ *
+ * See LICENSE.md for the full license terms.
+ */
+
+import type Database from 'better-sqlite3';
+import type { AuthorizationScope } from '../../../domain/authorization/AuthorizationScope';
+import { isValidPermissionId } from '../../../domain/authorization/PermissionSelector';
+import type { ScopedRole, ScopedRoleAssignment } from '../../../domain/authorization/ScopedRbac';
+import { parseCustomerId, parseTenantId } from '../../../domain/identifiers';
+import { createTenantKey } from '../../../domain/organization';
+import type {
+    CreateRoleInput,
+    RoleRepositoryPort,
+    ScopedRoleFacts,
+} from '../../../application/ports/RoleRepositoryPort';
+
+type RoleRow = {
+    readonly role_id: string;
+    readonly scope_kind: 'platform' | 'customer' | 'tenant';
+    readonly customer_id: string | null;
+    readonly tenant_id: string | null;
+};
+
+type RolePermissionRow = {
+    readonly role_id: string;
+    readonly permission_id: string;
+    readonly effect: 'allow' | 'deny';
+};
+
+type AssignmentRow = {
+    readonly principal_id: string;
+    readonly role_id: string;
+};
+
+/** Canonical concrete-scope key stored beside every role and assignment (see migration 020). */
+export const authorizationScopeKey = (scope: AuthorizationScope): string => {
+    switch (scope.kind) {
+        case 'platform':
+            return 'platform';
+        case 'customer':
+            return `customer:${scope.customerId}`;
+        case 'tenant':
+            return `tenant:${scope.tenantKey.customerId}:${scope.tenantKey.tenantId}`;
+    }
+};
+
+/** Explicit SQLite mapping for scoped roles; instances are created per UoW transaction. */
+export class SqliteRoleRepository implements RoleRepositoryPort {
+    constructor(private readonly connection: Database.Database) {}
+
+    findRole(roleId: string): ScopedRole | undefined {
+        const row = this.connection
+            .prepare('SELECT role_id, scope_kind, customer_id, tenant_id FROM roles WHERE role_id = ?')
+            .get(roleId) as RoleRow | undefined;
+
+        return row === undefined ? undefined : this.hydrateRoles([row])[0];
+    }
+
+    createRole(input: CreateRoleInput): void {
+        assertTimestamp(input.createdAtMs);
+
+        if (
+            typeof input.roleId !== 'string' ||
+            input.roleId.length === 0 ||
+            typeof input.name !== 'string' ||
+            input.name.trim() !== input.name ||
+            input.name.length === 0 ||
+            input.name.length > 100
+        ) {
+            throw new TypeError('Role is invalid.');
+        }
+
+        const allowed = validatedPermissionIds(input.permissionIds);
+        const denied = validatedPermissionIds(input.deniedPermissionIds);
+
+        if (allowed.some(permissionId => denied.includes(permissionId))) {
+            throw new TypeError('A role cannot both allow and deny the same permission.');
+        }
+
+        const scope = input.scope;
+        const customerId = scope.kind === 'platform' ? null : scope.kind === 'customer' ? scope.customerId : scope.tenantKey.customerId;
+        const tenantId = scope.kind === 'tenant' ? scope.tenantKey.tenantId : null;
+
+        this.connection
+            .prepare(
+                `INSERT INTO roles (role_id, name, scope_kind, customer_id, tenant_id, scope_key, created_at_ms, updated_at_ms)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+            )
+            .run(
+                input.roleId,
+                input.name,
+                scope.kind,
+                customerId,
+                tenantId,
+                authorizationScopeKey(scope),
+                input.createdAtMs,
+                input.createdAtMs
+            );
+
+        const insertPermission = this.connection.prepare(
+            'INSERT INTO role_permissions (role_id, permission_id, effect) VALUES (?, ?, ?)'
+        );
+
+        for (const permissionId of allowed) {
+            insertPermission.run(input.roleId, permissionId, 'allow');
+        }
+
+        for (const permissionId of denied) {
+            insertPermission.run(input.roleId, permissionId, 'deny');
+        }
+    }
+
+    assignRoleToUser(input: Parameters<RoleRepositoryPort['assignRoleToUser']>[0]): void {
+        assertTimestamp(input.createdAtMs);
+        this.connection
+            .prepare('INSERT INTO user_role_assignments (user_id, role_id, scope_key, created_at_ms) VALUES (?, ?, ?, ?)')
+            .run(input.userId, input.roleId, authorizationScopeKey(input.scope), input.createdAtMs);
+    }
+
+    assignRoleToServicePrincipal(input: Parameters<RoleRepositoryPort['assignRoleToServicePrincipal']>[0]): void {
+        assertTimestamp(input.createdAtMs);
+        this.connection
+            .prepare(
+                `INSERT INTO service_principal_role_assignments
+                     (service_principal_id, customer_id, role_id, scope_key, created_at_ms)
+                 VALUES (?, ?, ?, ?, ?)`
+            )
+            .run(
+                input.servicePrincipalId,
+                input.customerId,
+                input.roleId,
+                authorizationScopeKey(input.scope),
+                input.createdAtMs
+            );
+    }
+
+    loadUserRoleFacts(userId: string, scope: AuthorizationScope): ScopedRoleFacts {
+        const rows = this.connection
+            .prepare(
+                'SELECT user_id AS principal_id, role_id FROM user_role_assignments WHERE user_id = ? AND scope_key = ? ORDER BY role_id'
+            )
+            .all(userId, authorizationScopeKey(scope)) as AssignmentRow[];
+
+        return this.buildFacts(rows, scope);
+    }
+
+    loadServicePrincipalRoleFacts(servicePrincipalId: string, scope: AuthorizationScope): ScopedRoleFacts {
+        const rows = this.connection
+            .prepare(
+                `SELECT service_principal_id AS principal_id, role_id FROM service_principal_role_assignments
+                 WHERE service_principal_id = ? AND scope_key = ? ORDER BY role_id`
+            )
+            .all(servicePrincipalId, authorizationScopeKey(scope)) as AssignmentRow[];
+
+        return this.buildFacts(rows, scope);
+    }
+
+    findRoleReferencedPermissionIds(permissionIds: readonly string[]): readonly string[] {
+        if (!Array.isArray(permissionIds)) {
+            throw new TypeError('Permission reference lookup is invalid.');
+        }
+
+        const findReference = this.connection.prepare('SELECT 1 FROM role_permissions WHERE permission_id = ? LIMIT 1');
+        const referenced: string[] = [];
+
+        for (const permissionId of new Set(permissionIds)) {
+            if (findReference.get(permissionId) !== undefined) {
+                referenced.push(permissionId);
+            }
+        }
+
+        return Object.freeze(referenced.sort());
+    }
+
+    private buildFacts(rows: readonly AssignmentRow[], scope: AuthorizationScope): ScopedRoleFacts {
+        if (rows.length === 0) {
+            return Object.freeze({ roles: Object.freeze([]), assignments: Object.freeze([]) });
+        }
+
+        const roleIds = [...new Set(rows.map(row => row.role_id))];
+        const roleRows = this.connection
+            .prepare(
+                `SELECT role_id, scope_kind, customer_id, tenant_id FROM roles
+                 WHERE role_id IN (${roleIds.map(() => '?').join(', ')}) ORDER BY role_id`
+            )
+            .all(...roleIds) as RoleRow[];
+        const assignments: ScopedRoleAssignment<string>[] = rows.map(row =>
+            Object.freeze({ principalId: row.principal_id, roleId: row.role_id, scope })
+        );
+
+        return Object.freeze({ roles: this.hydrateRoles(roleRows), assignments: Object.freeze(assignments) });
+    }
+
+    private hydrateRoles(rows: readonly RoleRow[]): readonly ScopedRole[] {
+        const permissionStatement = this.connection.prepare(
+            'SELECT role_id, permission_id, effect FROM role_permissions WHERE role_id = ? ORDER BY permission_id'
+        );
+
+        return Object.freeze(
+            rows.map(row => {
+                const permissions = permissionStatement.all(row.role_id) as RolePermissionRow[];
+
+                return Object.freeze({
+                    id: row.role_id,
+                    scope: scopeFromRow(row),
+                    permissionIds: Object.freeze(permissions.filter(p => p.effect === 'allow').map(p => p.permission_id)),
+                    deniedPermissionIds: Object.freeze(
+                        permissions.filter(p => p.effect === 'deny').map(p => p.permission_id)
+                    ),
+                });
+            })
+        );
+    }
+}
+
+const scopeFromRow = (row: RoleRow): AuthorizationScope => {
+    switch (row.scope_kind) {
+        case 'platform':
+            return Object.freeze({ kind: 'platform' });
+        case 'customer':
+            return Object.freeze({ kind: 'customer', customerId: parseCustomerId(row.customer_id ?? '') });
+        case 'tenant':
+            return Object.freeze({
+                kind: 'tenant',
+                tenantKey: createTenantKey(parseCustomerId(row.customer_id ?? ''), parseTenantId(row.tenant_id ?? '')),
+            });
+    }
+};
+
+const validatedPermissionIds = (permissionIds: readonly string[]): readonly string[] => {
+    if (!Array.isArray(permissionIds) || !permissionIds.every(isValidPermissionId)) {
+        throw new TypeError('Role permission identifiers are invalid.');
+    }
+
+    if (new Set(permissionIds).size !== permissionIds.length) {
+        throw new TypeError('Role permission identifiers must be unique.');
+    }
+
+    return permissionIds;
+};
+
+const assertTimestamp = (value: number): void => {
+    if (!Number.isSafeInteger(value) || value < 0) {
+        throw new TypeError('Role timestamp is invalid.');
+    }
+};

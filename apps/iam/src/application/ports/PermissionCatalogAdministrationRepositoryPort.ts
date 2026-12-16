@@ -33,8 +33,8 @@ export type PermissionCatalogAdministrationRepositoryPort = {
     /** Namespace that currently owns an exact resource identifier, if any. */
     findCatalogNamespaceByResourceIdentifier(resourceIdentifier: string): string | undefined;
     /**
-     * Subset of `permissionIds` still referenced by retained IAM state (customer scope approvals today; roles once
-     * persisted). A catalog revision may not remove any of them.
+     * Subset of `permissionIds` still referenced by retained IAM state (customer scope approvals and role
+     * allow/deny entries). A catalog revision may not remove any of them.
      */
     findReferencedPermissionIds(catalogNamespace: string, permissionIds: readonly string[]): readonly string[];
     /** Creates or advances the catalog row and replaces its complete entry set. Callers check references first. */
