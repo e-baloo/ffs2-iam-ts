@@ -23,6 +23,7 @@ import type { ManageRoleAssignmentsService } from './application/authorization/M
 import type { ManageRolePermissionsService } from './application/authorization/ManageRolePermissionsService';
 import type { RevokePermissionCatalogApprovalService } from './application/authorization/RevokePermissionCatalogApprovalService';
 import type { ManageRolesService } from './application/authorization/ManageRolesService';
+import type { AuthorizeMachineOperationService } from './application/machines/AuthorizeMachineOperationService';
 import { AuthorizeCustomerOperationService } from './application/authorization/AuthorizeCustomerOperationService';
 import { LogoutCustomerSessionService } from './application/sessions/LogoutCustomerSessionService';
 import { ReloadCustomerAccessTokenRuntimeConfigurationService } from './application/configuration/ReloadCustomerAccessTokenRuntimeConfigurationService';
@@ -100,6 +101,7 @@ describe('AppModule ordinary human-login composition', () => {
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.CUSTOMER_OPERATION_AUTHORIZER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.ROLE_MANAGEMENT_AUDIT_EVENTS);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.PERMISSION_CATALOG_REVOKER);
+        expect(exportedProviders).not.toContain(IAM_DI_TOKENS.MACHINE_OPERATION_AUTHORIZER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.ROLE_MANAGER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.ROLE_PERMISSION_MANAGER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.ROLE_ASSIGNMENT_MANAGER);
@@ -285,6 +287,9 @@ describe('AppModule ordinary human-login composition', () => {
             );
             const machineTokenIssuance = testingModule.get(IAM_DI_TOKENS.MACHINE_TOKEN_ISSUANCE_FLOW);
             const machineTokenAuthenticator = testingModule.get(IAM_DI_TOKENS.MACHINE_ACCESS_TOKEN_AUTHENTICATOR);
+            const machineOperationAuthorizer = testingModule.get<AuthorizeMachineOperationService | null>(
+                IAM_DI_TOKENS.MACHINE_OPERATION_AUTHORIZER
+            );
             const machineScopePolicy = testingModule.get<MachineTokenScopePolicyPort>(IAM_DI_TOKENS.MACHINE_TOKEN_SCOPE_POLICY);
             const reloadConfiguration = testingModule.get<ReloadCustomerAccessTokenRuntimeConfigurationService | null>(
                 ReloadCustomerAccessTokenRuntimeConfigurationService
@@ -301,6 +306,7 @@ describe('AppModule ordinary human-login composition', () => {
             expect(machineVerifier).not.toBeNull();
             expect(machineTokenIssuance).toBeNull();
             expect(machineTokenAuthenticator).not.toBeNull();
+            expect(machineOperationAuthorizer).not.toBeNull();
             expect(machineScopePolicy).toBeDefined();
             expect(reloadConfiguration).not.toBeNull();
 
@@ -405,6 +411,16 @@ describe('AppModule ordinary human-login composition', () => {
                 bindingId: '018f47a2-7b3c-7def-8abc-1234567890af',
                 resource: machineResource,
             });
+
+            // The token is genuine but no binding exists in this database, so the wired decision must fail closed.
+            await expect(
+                machineOperationAuthorizer!.execute({
+                    accessToken: machineToken,
+                    expectedResource: machineResource,
+                    permissionId: 'orders:order.read',
+                    target: { kind: 'customer' },
+                })
+            ).resolves.toEqual({ status: 'unauthenticated' });
 
             const nextKeyPair = generateKeyPairSync('rsa', { modulusLength: 2_048 });
             const nextKeyFile = join(directory, 'human-login-signing-key-v2.pem');

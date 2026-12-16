@@ -49,6 +49,7 @@ import type { AuthenticateMachineClientCredentialsService } from '../../machines
 import type { MachineAccessTokenSignerPort, MachineAccessTokenVerifierPort } from '../MachineAccessTokenPort';
 import type { MachineTokenScopePolicyPort } from '../MachineTokenScopePolicyPort';
 import type { IssueMachineAccessTokenService } from '../../machines/IssueMachineAccessTokenService';
+import type { AuthorizeMachineOperationService } from '../../machines/AuthorizeMachineOperationService';
 import type { AuthenticateMachineAccessTokenService } from '../../machines/AuthenticateMachineAccessTokenService';
 
 /** Sole owner of shared technical token declarations in this application composition. */
@@ -171,6 +172,10 @@ export const IAM_DI_TOKENS = Object.freeze({
     CUSTOMER_OPERATION_AUTHORIZER: createDiToken<AuthorizeCustomerOperationService | null>({
         bc: 'iam',
         binding: 'customer-operation-authorizer',
+    }),
+    MACHINE_OPERATION_AUTHORIZER: createDiToken<AuthorizeMachineOperationService | null>({
+        bc: 'iam',
+        binding: 'machine-operation-authorizer',
     }),
     CUSTOMER_SESSION_SWITCHER: createDiToken<SwitchCustomerSessionService | null>({
         bc: 'iam',

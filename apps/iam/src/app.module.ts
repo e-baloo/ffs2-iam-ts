@@ -30,6 +30,7 @@ import { ManageRolePermissionsService } from './application/authorization/Manage
 import { ManageRolesService } from './application/authorization/ManageRolesService';
 import { CatalogRoleManagementAuditEventFactoryAdapter } from './adapters/outbound/audit/CatalogRoleManagementAuditEventFactoryAdapter';
 import type { RoleManagementAuditEventFactoryPort } from './application/ports/RoleManagementAuditEventFactoryPort';
+import { AuthorizeMachineOperationService } from './application/machines/AuthorizeMachineOperationService';
 import { AuthorizeCustomerOperationService } from './application/authorization/AuthorizeCustomerOperationService';
 import { RevokePermissionCatalogApprovalService } from './application/authorization/RevokePermissionCatalogApprovalService';
 import { ImportPermissionCatalogService } from './application/authorization/ImportPermissionCatalogService';
@@ -357,6 +358,17 @@ const MACHINE_ACCESS_TOKEN_AUTHENTICATOR_PROVIDER = {
         clock: ClockPort
     ): AuthenticateMachineAccessTokenService | null =>
         accessTokens === null ? null : new AuthenticateMachineAccessTokenService(accessTokens, unitOfWork, clock),
+};
+
+const MACHINE_OPERATION_AUTHORIZER_PROVIDER = {
+    provide: IAM_DI_TOKENS.MACHINE_OPERATION_AUTHORIZER,
+    inject: [IAM_DI_TOKENS.MACHINE_ACCESS_TOKEN_VERIFIER, IAM_DI_TOKENS.SQLITE_RUNTIME, COMMON_DI_TOKENS.CLOCK],
+    useFactory: (
+        accessTokens: MachineAccessTokenVerifierPort | null,
+        unitOfWork: IamUnitOfWorkPort,
+        clock: ClockPort
+    ): AuthorizeMachineOperationService | null =>
+        accessTokens === null ? null : new AuthorizeMachineOperationService(accessTokens, unitOfWork, clock),
 };
 
 const readSqliteDatabasePath = (): string => {
@@ -792,6 +804,7 @@ const readSqliteDatabasePath = (): string => {
         MACHINE_CLIENT_CREDENTIALS_FLOW_PROVIDER,
         MACHINE_TOKEN_ISSUANCE_FLOW_PROVIDER,
         MACHINE_ACCESS_TOKEN_AUTHENTICATOR_PROVIDER,
+        MACHINE_OPERATION_AUTHORIZER_PROVIDER,
         {
             provide: RotateCustomerSessionRefreshCredentialService,
             inject: [

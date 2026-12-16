@@ -12,7 +12,7 @@
 
 import type { MachineAccessTokenClaims, MachineAccessTokenVerifierPort } from '../ports/MachineAccessTokenPort';
 import type { ClockPort } from '../ports/ClockPort';
-import type { IamUnitOfWorkPort } from '../ports/IamTransactionPort';
+import type { IamTransactionPort, IamUnitOfWorkPort } from '../ports/IamTransactionPort';
 import type { CustomerId } from '../../domain/identifiers';
 import { isValidMachineResourceIdentifier } from '../../domain/authorization/MachineTokenAudience';
 
@@ -94,41 +94,53 @@ export class AuthenticateMachineAccessTokenService {
 
         try {
             return this.unitOfWork.runInTransaction(transaction => {
-                const binding = transaction.machinePrincipals.findBinding(claims.bindingId);
+                const principal = resolveAuthenticatedMachinePrincipal(transaction, claims);
 
-                if (
-                    binding === undefined ||
-                    binding.retiredAtMs !== undefined ||
-                    binding.servicePrincipalId !== claims.servicePrincipalId
-                ) {
-                    return UNAUTHENTICATED;
-                }
-
-                const principal = transaction.machinePrincipals.findPrincipal(claims.servicePrincipalId);
-
-                if (
-                    principal === undefined ||
-                    !principal.isActive ||
-                    principal.customerStatus !== 'active' ||
-                    principal.customerId !== binding.customerId
-                ) {
-                    return UNAUTHENTICATED;
-                }
-
-                return Object.freeze({
-                    status: 'authenticated' as const,
-                    principal: Object.freeze({
-                        servicePrincipalId: claims.servicePrincipalId,
-                        bindingId: claims.bindingId,
-                        customerId: principal.customerId,
-                        resource: claims.resource,
-                        permissionIds: claims.permissionIds,
-                        tokenId: claims.tokenId,
-                    }),
-                });
+                return principal === undefined
+                    ? UNAUTHENTICATED
+                    : Object.freeze({ status: 'authenticated' as const, principal });
             });
         } catch {
             return TEMPORARILY_UNAVAILABLE;
         }
     }
 }
+
+/**
+ * Re-reads the current binding, principal and customer state for a signature-verified token. Shared with the
+ * machine decision service so authentication and authorization can never disagree about what is current.
+ */
+export const resolveAuthenticatedMachinePrincipal = (
+    transaction: IamTransactionPort,
+    claims: MachineAccessTokenClaims
+): AuthenticatedMachinePrincipal | undefined => {
+    const binding = transaction.machinePrincipals.findBinding(claims.bindingId);
+
+    if (
+        binding === undefined ||
+        binding.retiredAtMs !== undefined ||
+        binding.servicePrincipalId !== claims.servicePrincipalId
+    ) {
+        return undefined;
+    }
+
+    const principal = transaction.machinePrincipals.findPrincipal(claims.servicePrincipalId);
+
+    if (
+        principal === undefined ||
+        !principal.isActive ||
+        principal.customerStatus !== 'active' ||
+        principal.customerId !== binding.customerId
+    ) {
+        return undefined;
+    }
+
+    return Object.freeze({
+        servicePrincipalId: claims.servicePrincipalId,
+        bindingId: claims.bindingId,
+        customerId: principal.customerId,
+        resource: claims.resource,
+        permissionIds: claims.permissionIds,
+        tokenId: claims.tokenId,
+    });
+};
