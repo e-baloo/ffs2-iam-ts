@@ -196,7 +196,7 @@ describe('SQLite application runtime and core schema', () => {
             `).run();
 
             const migrations = new SqliteMigrationRunner(connection, IAM_SQLITE_MIGRATIONS);
-            expect(migrations.migrate()).toEqual([14, 15, 16]);
+            expect(migrations.migrate()).toEqual([14, 15, 16, 17]);
             expect(
                 connection.prepare('SELECT customer_id, label, source_revision FROM customer_refs').get()
             ).toEqual({ customer_id: '1000000001', label: 'Customer Alpha', source_revision: 3 });
@@ -217,6 +217,11 @@ describe('SQLite application runtime and core schema', () => {
                     column => column.name
                 )
             ).toContain('machine_principal_id');
+            expect(
+                (connection.prepare('PRAGMA table_info(audit_events)').all() as readonly { name: string }[]).map(
+                    column => column.name
+                )
+            ).toContain('catalog_manifest_sha256');
         } finally {
             unitOfWork.close();
             rmSync(directory, { recursive: true, force: true });
@@ -523,6 +528,49 @@ describe('SQLite application runtime and core schema', () => {
         }
     });
 
+    it('persists catalog revision metadata in retained audit rows and outbox payloads', () => {
+        const directory = mkdtempSync(join(tmpdir(), 'ffs2-iam-catalog-audit-'));
+        const filename = join(directory, 'iam.sqlite');
+        const runtime = new SqliteApplicationRuntime(filename);
+        const event = {
+            eventId: 'event-catalog-imported-1',
+            schemaVersion: 1,
+            occurredAtMs: 2_000,
+            action: 'authorization.catalog.imported',
+            reasonCode: 'completed',
+            origin: 'internal',
+            actor: { kind: 'platform-operator' as const, id: 'operator-1' },
+            subject: { type: 'permission-catalog', id: 'orders' },
+            scope: { kind: 'platform' as const },
+            catalogRevision: { catalogVersion: 4, manifestSha256: 'a'.repeat(64) },
+        };
+
+        try {
+            runtime.runInTransaction(transaction => transaction.auditOutbox.append(event));
+
+            const reader = new SqliteUnitOfWorkAdapter(filename, () => undefined);
+
+            try {
+                expect(
+                    reader.connectionForInfrastructure.prepare(`
+                        SELECT catalog_version, catalog_manifest_sha256
+                        FROM audit_events WHERE event_id = ?
+                    `).get(event.eventId)
+                ).toEqual({ catalog_version: 4, catalog_manifest_sha256: 'a'.repeat(64) });
+
+                const payload = reader.connectionForInfrastructure.prepare(`
+                    SELECT payload_json FROM outbox_events WHERE event_id = ?
+                `).get(event.eventId) as { readonly payload_json: string };
+                expect(JSON.parse(payload.payload_json)).toEqual(event);
+            } finally {
+                reader.close();
+            }
+        } finally {
+            runtime.onApplicationShutdown();
+            rmSync(directory, { recursive: true, force: true });
+        }
+    });
+
     it('rejects malformed audit events before writing either record', () => {
         const directory = mkdtempSync(join(tmpdir(), 'ffs2-iam-audit-validation-'));
         const filename = join(directory, 'iam.sqlite');
@@ -538,6 +586,20 @@ describe('SQLite application runtime and core schema', () => {
                         action: 'membership.customer.created',
                         reasonCode: 'user-id-already-exists',
                         origin: 'internal',
+                    })
+                )
+            ).toThrow('Audit event is invalid.');
+
+            expect(() =>
+                runtime.runInTransaction(transaction =>
+                    transaction.auditOutbox.append({
+                        eventId: 'event-revision-on-wrong-action',
+                        schemaVersion: 1,
+                        occurredAtMs: 1,
+                        action: 'membership.customer.created',
+                        reasonCode: 'completed',
+                        origin: 'internal',
+                        catalogRevision: { catalogVersion: 1, manifestSha256: 'a'.repeat(64) },
                     })
                 )
             ).toThrow('Audit event is invalid.');

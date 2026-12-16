@@ -18,6 +18,11 @@ export type AuditScope =
     | Readonly<{ kind: 'platform' }>
     | Readonly<{ customerId: string; tenantId?: string }>;
 
+export type AuditCatalogRevision = Readonly<{
+    catalogVersion: number;
+    manifestSha256: string;
+}>;
+
 /** Fixed-shape audit data; intentionally has no arbitrary metadata or credential field. */
 export type AuditEvent = {
     readonly eventId: string;
@@ -35,6 +40,8 @@ export type AuditEvent = {
     readonly targetCustomerId?: string;
     /** Present on machine-binding events to link the binding to its IAM principal. */
     readonly machinePrincipalId?: string;
+    /** Present only on the approved permission-catalog import/approval event family. */
+    readonly catalogRevision?: AuditCatalogRevision;
     readonly correlationId?: string;
     readonly coordinationId?: UuidV7;
 };

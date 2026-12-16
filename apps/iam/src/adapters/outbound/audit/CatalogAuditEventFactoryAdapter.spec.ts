@@ -27,10 +27,12 @@ import { createCatalogAuditEvent } from './CatalogAuditEventFactorySupport';
 import { CatalogMembershipAuditEventFactoryAdapter } from './CatalogMembershipAuditEventFactoryAdapter';
 import { CatalogUserIdentityAuditEventFactoryAdapter } from './CatalogUserIdentityAuditEventFactoryAdapter';
 import { CatalogMachinePrincipalAuditEventFactoryAdapter } from './CatalogMachinePrincipalAuditEventFactoryAdapter';
+import { CatalogPermissionCatalogAuditEventFactoryAdapter } from './CatalogPermissionCatalogAuditEventFactoryAdapter';
 
 const eventId = parseUuidV7('018f47a2-7b3c-7def-8abc-1234567890ab');
 const coordinationId = parseUuidV7('018f47a2-7b3c-7def-8abc-1234567890ac');
 const contextId = parseUuidV7('018f47a2-7b3c-7def-8abc-1234567890ad');
+const catalogRevision = Object.freeze({ catalogVersion: 4, manifestSha256: 'a'.repeat(64) });
 const uuidV7: UuidV7Port = { generate: vi.fn(() => eventId) };
 const actor = { kind: 'platform-operator' as const, id: 'operator-1' };
 const context = { origin: 'internal' as const, actor, coordinationId };
@@ -478,6 +480,59 @@ describe('approved catalog audit event factories', () => {
         expect(JSON.stringify([principalDenied, bindingDenied, retirementDenied])).not.toMatch(
             /issuer|clientIdentifier|client-secret|bearer-token/i
         );
+    });
+
+    it('records catalog import and customer approval with fixed revision metadata and no manifest contents', () => {
+        const factory = new CatalogPermissionCatalogAuditEventFactoryAdapter(uuidV7);
+        const customerId = parseCustomerId('1000000001');
+
+        expect(factory.catalogImported({
+            catalogNamespace: 'orders',
+            revision: catalogRevision,
+            occurredAtMs: 5_000,
+            context,
+        })).toEqual({
+            eventId,
+            schemaVersion: 1,
+            occurredAtMs: 5_000,
+            action: 'authorization.catalog.imported',
+            reasonCode: 'completed',
+            origin: 'internal',
+            actor,
+            subject: { type: 'permission-catalog', id: 'orders' },
+            scope: { kind: 'platform' },
+            catalogRevision,
+            coordinationId,
+        });
+
+        expect(factory.catalogApproved({
+            catalogNamespace: 'orders',
+            customerId,
+            revision: catalogRevision,
+            occurredAtMs: 5_001,
+            context,
+        })).toMatchObject({
+            action: 'authorization.catalog.approved',
+            reasonCode: 'completed',
+            actor,
+            subject: { type: 'permission-catalog', id: 'orders' },
+            scope: { customerId: '1000000001' },
+            catalogRevision,
+        });
+
+        const denied = factory.catalogImportDenied({
+            occurredAtMs: 5_002,
+            context,
+            reasonCode: 'schema-rejected',
+        });
+        expect(denied).toMatchObject({
+            action: 'authorization.catalog.import_denied',
+            reasonCode: 'schema-rejected',
+            actor,
+        });
+        expect(denied).not.toHaveProperty('subject');
+        expect(denied).not.toHaveProperty('scope');
+        expect(JSON.stringify(denied)).not.toContain('manifest');
     });
 
     it('rejects origins and reason codes outside the approved catalog', () => {

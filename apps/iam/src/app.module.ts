@@ -23,6 +23,7 @@ import { CatalogMembershipAuditEventFactoryAdapter } from './adapters/outbound/a
 import { CatalogCustomerSessionAuditEventFactoryAdapter } from './adapters/outbound/audit/CatalogCustomerSessionAuditEventFactoryAdapter';
 import { CatalogCustomerSelectionAuditEventFactoryAdapter } from './adapters/outbound/audit/CatalogCustomerSelectionAuditEventFactoryAdapter';
 import { CatalogMachinePrincipalAuditEventFactoryAdapter } from './adapters/outbound/audit/CatalogMachinePrincipalAuditEventFactoryAdapter';
+import { CatalogPermissionCatalogAuditEventFactoryAdapter } from './adapters/outbound/audit/CatalogPermissionCatalogAuditEventFactoryAdapter';
 import { ProvisionUserIdentityService } from './application/identities/ProvisionUserIdentityService';
 import { CreateCustomerMembershipService } from './application/memberships/CreateCustomerMembershipService';
 import { CreateTenantMembershipService } from './application/memberships/CreateTenantMembershipService';
@@ -390,6 +391,11 @@ const readSqliteDatabasePath = (): string => {
             provide: IAM_DI_TOKENS.MACHINE_PRINCIPAL_AUDIT_EVENTS,
             inject: [COMMON_DI_TOKENS.UUID_V7],
             useFactory: (uuidV7: UuidV7Port) => new CatalogMachinePrincipalAuditEventFactoryAdapter(uuidV7),
+        },
+        {
+            provide: IAM_DI_TOKENS.PERMISSION_CATALOG_AUDIT_EVENTS,
+            inject: [COMMON_DI_TOKENS.UUID_V7],
+            useFactory: (uuidV7: UuidV7Port) => new CatalogPermissionCatalogAuditEventFactoryAdapter(uuidV7),
         },
         {
             provide: ProvisionUserIdentityService,

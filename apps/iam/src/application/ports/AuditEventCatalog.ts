@@ -11,7 +11,9 @@
  */
 
 import type { AuditEvent, AuditOrigin } from './AuditOutboxPort';
-import { MachineClientBindingIdSchema, ServicePrincipalIdSchema } from '../../domain/identifiers';
+import { CustomerIdSchema, MachineClientBindingIdSchema, ServicePrincipalIdSchema } from '../../domain/identifiers';
+import { RESERVED_IAM_PERMISSION_CATALOG_NAMESPACE } from '../../domain/authorization/PermissionCatalogManifest';
+import { SlugSchema } from '../../types/Slug';
 
 /** Approved event families only. Additional mutation families need separate review before registration. */
 export const AUDIT_EVENT_CATALOG = Object.freeze({
@@ -108,6 +110,20 @@ export const AUDIT_EVENT_CATALOG = Object.freeze({
     ] as const),
     'machine.binding.retired': Object.freeze(['completed'] as const),
     'machine.binding.retirement_denied': Object.freeze(['binding-not-found', 'invalid-command'] as const),
+    'authorization.catalog.imported': Object.freeze(['completed'] as const),
+    'authorization.catalog.import_denied': Object.freeze([
+        'revision-stale',
+        'schema-rejected',
+        'source-untrusted',
+        'invalid-command',
+    ] as const),
+    'authorization.catalog.approved': Object.freeze(['completed'] as const),
+    'authorization.catalog.approval_denied': Object.freeze([
+        'catalog-not-found',
+        'revision-not-imported',
+        'approver-not-authorized',
+        'invalid-command',
+    ] as const),
 } as const);
 
 export type AuditAction = keyof typeof AUDIT_EVENT_CATALOG;
@@ -167,8 +183,80 @@ export const isValidMachinePrincipalAuditMetadata = (
     }
 };
 
+/** Enforces the fixed revision, actor, subject and scope shape for catalog events. */
+export const isValidPermissionCatalogAuditMetadata = (
+    event: Pick<AuditEvent, 'action' | 'actor' | 'catalogRevision' | 'scope' | 'subject'>
+): boolean => {
+    const revisionIsValid = event.catalogRevision === undefined || isValidCatalogRevision(event.catalogRevision);
+
+    if (!revisionIsValid) {
+        return false;
+    }
+
+    switch (event.action) {
+        case 'authorization.catalog.imported':
+            return (
+                isValidCatalogRevision(event.catalogRevision) &&
+                event.actor?.kind === 'platform-operator' &&
+                hasPermissionCatalogSubject(event.subject) &&
+                isPlatformScope(event.scope)
+            );
+        case 'authorization.catalog.approved':
+            return (
+                isValidCatalogRevision(event.catalogRevision) &&
+                event.actor?.kind === 'platform-operator' &&
+                hasPermissionCatalogSubject(event.subject) &&
+                isCustomerScope(event.scope)
+            );
+        case 'authorization.catalog.import_denied':
+            return (
+                isAllowedCatalogDenialActor(event.actor) &&
+                isOptionalPermissionCatalogSubject(event.subject) &&
+                (event.scope === undefined || isPlatformScope(event.scope))
+            );
+        case 'authorization.catalog.approval_denied':
+            return (
+                isAllowedCatalogDenialActor(event.actor) &&
+                isOptionalPermissionCatalogSubject(event.subject) &&
+                (event.scope === undefined || isCustomerScope(event.scope))
+            );
+        default:
+            return event.catalogRevision === undefined;
+    }
+};
+
 const isValidServicePrincipalId = (value: string | undefined): boolean =>
     value !== undefined && ServicePrincipalIdSchema.safeParse(value).success;
 
 const hasCustomerOnlyScope = (scope: AuditEvent['scope']): boolean =>
     scope !== undefined && !('kind' in scope) && scope.customerId.length > 0 && scope.tenantId === undefined;
+
+const isValidCatalogRevision = (value: AuditEvent['catalogRevision']): boolean =>
+    value !== undefined &&
+    Object.keys(value).length === 2 &&
+    Number.isSafeInteger(value.catalogVersion) &&
+    value.catalogVersion >= 1 &&
+    typeof value.manifestSha256 === 'string' &&
+    /^[0-9a-f]{64}(?![\s\S])/.test(value.manifestSha256);
+
+const isValidCatalogNamespace = (value: string): boolean =>
+    SlugSchema.safeParse(value).success && value !== RESERVED_IAM_PERMISSION_CATALOG_NAMESPACE;
+
+const hasPermissionCatalogSubject = (subject: AuditEvent['subject']): boolean =>
+    subject?.type === 'permission-catalog' && isValidCatalogNamespace(subject.id);
+
+const isOptionalPermissionCatalogSubject = (subject: AuditEvent['subject']): boolean =>
+    subject === undefined || hasPermissionCatalogSubject(subject);
+
+const isAllowedCatalogDenialActor = (actor: AuditEvent['actor']): boolean =>
+    actor === undefined || actor.kind === 'user' || actor.kind === 'platform-operator';
+
+const isPlatformScope = (scope: AuditEvent['scope']): boolean =>
+    scope !== undefined && 'kind' in scope && scope.kind === 'platform' && Object.keys(scope).length === 1;
+
+const isCustomerScope = (scope: AuditEvent['scope']): boolean =>
+    scope !== undefined &&
+    !('kind' in scope) &&
+    CustomerIdSchema.safeParse(scope.customerId).success &&
+    scope.tenantId === undefined &&
+    Object.keys(scope).length === 1;
