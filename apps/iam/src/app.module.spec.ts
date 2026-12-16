@@ -29,6 +29,8 @@ import { LogoutCustomerSessionService } from './application/sessions/LogoutCusto
 import { ReloadCustomerAccessTokenRuntimeConfigurationService } from './application/configuration/ReloadCustomerAccessTokenRuntimeConfigurationService';
 import { AppModule } from './app.module';
 import type { KeycloakHumanLoginFlowPort } from './application/authentication/KeycloakHumanLoginFlowPort';
+import { CustomerSelectionController } from './adapters/inbound/http/CustomerSelectionController';
+import { HumanLoginController } from './adapters/inbound/http/HumanLoginController';
 import { KeycloakBootstrapController } from './adapters/inbound/http/KeycloakBootstrapController';
 import { KEYCLOAK_WEBAUTHN_UV_AMR } from './adapters/outbound/oidc/KeycloakAuthenticationEvidenceAdapter';
 import { SqliteUnitOfWorkAdapter } from './adapters/outbound/sqlite/SqliteUnitOfWorkAdapter';
@@ -81,6 +83,9 @@ const CONFIGURATION_KEYS = [
     'IAM_KEYCLOAK_MACHINE_TOKEN_ENDPOINT',
     'IAM_KEYCLOAK_MACHINE_JWKS_URI',
     'IAM_KEYCLOAK_MACHINE_ALLOW_INSECURE_LOCALHOST',
+    'IAM_HUMAN_HTTP_PUBLIC_ORIGIN',
+    'IAM_HUMAN_HTTP_SELECTION_PATH',
+    'IAM_HUMAN_HTTP_SIGNED_IN_PATH',
     'IAM_CUSTOMER_ACCESS_TOKEN_ISSUER',
     'IAM_CUSTOMER_ACCESS_TOKEN_AUDIENCE',
     'IAM_CUSTOMER_ACCESS_TOKEN_KEY_ID',
@@ -89,12 +94,78 @@ const CONFIGURATION_KEYS = [
     'IAM_CUSTOMER_ACCESS_TOKEN_RUNTIME_CONFIGURATION_FILE',
 ] as const;
 
+describe('AppModule human HTTP transport composition', () => {
+    const composeWith = async (environment: Record<string, string>): Promise<TestingModule> => {
+        const directory = mkdtempSync(join(tmpdir(), 'iam-human-http-'));
+        const originalEnvironment = new Map(CONFIGURATION_KEYS.map(key => [key, process.env[key]]));
+
+        try {
+            for (const key of CONFIGURATION_KEYS) {
+                delete process.env[key];
+            }
+
+            Object.assign(process.env, environment);
+
+            return await Test.createTestingModule({ imports: [AppModule] })
+                .overrideProvider(IAM_DI_TOKENS.SQLITE_DATABASE_PATH)
+                .useValue(join(directory, 'iam.sqlite'))
+                .compile();
+        } finally {
+            for (const [key, value] of originalEnvironment) {
+                if (value === undefined) {
+                    delete process.env[key];
+                } else {
+                    process.env[key] = value;
+                }
+            }
+        }
+    };
+
+    it('leaves the HTTP configuration and every selection service unset without configuration', async () => {
+        const testingModule = await composeWith({});
+
+        try {
+            expect(testingModule.get(IAM_DI_TOKENS.HUMAN_HTTP_CONFIGURATION)).toBeNull();
+            expect(testingModule.get(IAM_DI_TOKENS.CUSTOMER_SELECTION_LISTER)).toBeNull();
+            expect(testingModule.get(IAM_DI_TOKENS.CUSTOMER_SELECTION_CONFIRMER)).toBeNull();
+            expect(testingModule.get(IAM_DI_TOKENS.CUSTOMER_SELECTION_CANCELLER)).toBeNull();
+        } finally {
+            await testingModule.close();
+        }
+    });
+
+    it('loads the HTTP configuration on its own without enabling any login service', async () => {
+        const testingModule = await composeWith({
+            IAM_HUMAN_HTTP_PUBLIC_ORIGIN: 'https://iam.example.test',
+            IAM_HUMAN_HTTP_SELECTION_PATH: '/select-customer',
+            IAM_HUMAN_HTTP_SIGNED_IN_PATH: '/',
+        });
+
+        try {
+            expect(testingModule.get(IAM_DI_TOKENS.HUMAN_HTTP_CONFIGURATION)).toEqual({
+                publicOrigin: 'https://iam.example.test',
+                selectionPath: '/select-customer',
+                signedInPath: '/',
+            });
+            expect(testingModule.get(IAM_DI_TOKENS.KEYCLOAK_HUMAN_LOGIN_FLOW)).toBeNull();
+            expect(testingModule.get(IAM_DI_TOKENS.CUSTOMER_SELECTION_CONFIRMER)).toBeNull();
+        } finally {
+            await testingModule.close();
+        }
+    });
+});
+
 describe('AppModule ordinary human-login composition', () => {
-    it('keeps the ordinary login flow internal and registers no human-login HTTP controller', () => {
+    it('keeps the ordinary login flow internal and exposes only the login and customer-selection controllers', () => {
         const controllers = Reflect.getMetadata(MODULE_METADATA.CONTROLLERS, AppModule);
         const exportedProviders = Reflect.getMetadata(MODULE_METADATA.EXPORTS, AppModule) ?? [];
 
-        expect(controllers).toEqual([HealthController, KeycloakBootstrapController]);
+        expect(controllers).toEqual([
+            HealthController,
+            KeycloakBootstrapController,
+            HumanLoginController,
+            CustomerSelectionController,
+        ]);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.KEYCLOAK_HUMAN_LOGIN_FLOW);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_VERIFIER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_AUTHENTICATOR);
@@ -103,6 +174,10 @@ describe('AppModule ordinary human-login composition', () => {
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.PERMISSION_CATALOG_REVOKER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.MACHINE_OPERATION_AUTHORIZER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.ROLE_MANAGER);
+        expect(exportedProviders).not.toContain(IAM_DI_TOKENS.HUMAN_HTTP_CONFIGURATION);
+        expect(exportedProviders).not.toContain(IAM_DI_TOKENS.CUSTOMER_SELECTION_LISTER);
+        expect(exportedProviders).not.toContain(IAM_DI_TOKENS.CUSTOMER_SELECTION_CONFIRMER);
+        expect(exportedProviders).not.toContain(IAM_DI_TOKENS.CUSTOMER_SELECTION_CANCELLER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.ROLE_PERMISSION_MANAGER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.ROLE_ASSIGNMENT_MANAGER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.CUSTOMER_SESSION_SWITCHER);

@@ -35,6 +35,10 @@ import type { ManageRolesService } from '../../authorization/ManageRolesService'
 import type { ManageRolePermissionsService } from '../../authorization/ManageRolePermissionsService';
 import type { ManageRoleAssignmentsService } from '../../authorization/ManageRoleAssignmentsService';
 import type { RevokePermissionCatalogApprovalService } from '../../authorization/RevokePermissionCatalogApprovalService';
+import type { HumanHttpConfiguration } from '../../../adapters/outbound/config/HumanHttpConfiguration';
+import type { ListCustomerSelectionOptionsService } from '../../customer-selection/ListCustomerSelectionOptionsService';
+import type { ConfirmCustomerSelectionService } from '../../customer-selection/ConfirmCustomerSelectionService';
+import type { CancelCustomerSelectionContextService } from '../../customer-selection/CancelCustomerSelectionContextService';
 import type { ImportPermissionCatalogService } from '../../authorization/ImportPermissionCatalogService';
 import type { CustomerSessionAuditEventFactoryPort } from '../CustomerSessionAuditEventFactoryPort';
 import type { KeycloakBootstrapFlowPort } from '../../authentication/KeycloakBootstrapFlowPort';
@@ -176,6 +180,22 @@ export const IAM_DI_TOKENS = Object.freeze({
     MACHINE_OPERATION_AUTHORIZER: createDiToken<AuthorizeMachineOperationService | null>({
         bc: 'iam',
         binding: 'machine-operation-authorizer',
+    }),
+    HUMAN_HTTP_CONFIGURATION: createDiToken<HumanHttpConfiguration | null>({
+        bc: 'iam',
+        binding: 'human-http-configuration',
+    }),
+    CUSTOMER_SELECTION_LISTER: createDiToken<ListCustomerSelectionOptionsService | null>({
+        bc: 'iam',
+        binding: 'customer-selection-lister',
+    }),
+    CUSTOMER_SELECTION_CONFIRMER: createDiToken<ConfirmCustomerSelectionService | null>({
+        bc: 'iam',
+        binding: 'customer-selection-confirmer',
+    }),
+    CUSTOMER_SELECTION_CANCELLER: createDiToken<CancelCustomerSelectionContextService | null>({
+        bc: 'iam',
+        binding: 'customer-selection-canceller',
     }),
     CUSTOMER_SESSION_SWITCHER: createDiToken<SwitchCustomerSessionService | null>({
         bc: 'iam',

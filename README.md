@@ -59,7 +59,7 @@ OTLP URLs must not contain credentials or fragments. The IAM process does not cu
 | Variable / material | Used by | When required | Handling |
 | --- | --- | --- | --- |
 | `IAM_KEYCLOAK_CLIENT_SECRET` | IAM bootstrap callback | Only when enabling the local first-operator bootstrap flow | Secret for the dedicated confidential Keycloak bootstrap client. Supply through an approved runtime secret source; never commit or log it. |
-| `IAM_KEYCLOAK_HUMAN_LOGIN_CLIENT_SECRET` | IAM human-login flow composition | Only when configuring the internal Keycloak human-login flow | Secret for a separate confidential client. Do not reuse the bootstrap client secret. The ordinary login HTTP routes are not yet exposed. |
+| `IAM_KEYCLOAK_HUMAN_LOGIN_CLIENT_SECRET` | IAM human-login flow composition | Only when configuring the internal Keycloak human-login flow | Secret for a separate confidential client. Do not reuse the bootstrap client secret. |
 | Private PEM file contents referenced by `IAM_CUSTOMER_ACCESS_TOKEN_PRIVATE_KEY_FILE` | IAM access-token signer | Only when configuring customer access-token signing | RSA private key, at least 2048 bits. Mount it as a file readable by IAM only; set restrictive permissions (for example `0600`). The environment variable itself is only a path. |
 | JWKS contents referenced by the active token configuration | IAM internal access-token verifier | Only when configuring customer access-token verification | Public, but trusted key material. Mount local regular files through the trusted deployment path; files are never fetched from a URL. |
 | Runtime manifest referenced by `IAM_CUSTOMER_ACCESS_TOKEN_RUNTIME_CONFIGURATION_FILE` | IAM internal key reload | Only when enabling controlled runtime rotation | Not secret, but integrity-critical: mount as trusted read-only configuration. It contains paths and public metadata only, never private-key bytes. |
@@ -104,11 +104,23 @@ Required non-secret settings:
 | `IAM_KEYCLOAK_HUMAN_LOGIN_AUTHORIZATION_ENDPOINT` | Keycloak authorization endpoint. |
 | `IAM_KEYCLOAK_HUMAN_LOGIN_TOKEN_ENDPOINT` | Keycloak token endpoint. |
 | `IAM_KEYCLOAK_HUMAN_LOGIN_JWKS_URI` | Trusted issuer JWKS endpoint. |
-| `IAM_KEYCLOAK_HUMAN_LOGIN_REDIRECT_URI` | Callback URI for the future ordinary login integration; must differ from the bootstrap callback. |
+| `IAM_KEYCLOAK_HUMAN_LOGIN_REDIRECT_URI` | Callback URI of the ordinary login. When the HTTP transport below is configured, its path must be exactly `/auth/login/callback` and its origin must equal `IAM_HUMAN_HTTP_PUBLIC_ORIGIN`; it must differ from the bootstrap callback. |
 | `IAM_KEYCLOAK_HUMAN_LOGIN_CLOCK_UNCERTAINTY_MS` | Integer `0`–`60000` milliseconds used for proof freshness checks. |
 | `IAM_KEYCLOAK_HUMAN_LOGIN_ALLOW_INSECURE_LOCALHOST` | Optional `true`/`false`; `true` is accepted only outside production and only for loopback HTTP endpoints. |
 
-`IAM_KEYCLOAK_HUMAN_LOGIN_CLIENT_SECRET` and the complete signer configuration are also required. This currently composes an internal flow; it does **not** expose ordinary login HTTP routes or make IAM a production-ready login service.
+`IAM_KEYCLOAK_HUMAN_LOGIN_CLIENT_SECRET` and the complete signer configuration are also required. This composes the internal flow; IAM is not a production-ready login service (no refresh, logout, switch, Bearer guard or live qualification yet).
+
+#### Human HTTP transport (login and customer selection)
+
+All three variables are required together; omit all to leave the routes answering `503`.
+
+| Variable | Description |
+| --- | --- |
+| `IAM_HUMAN_HTTP_PUBLIC_ORIGIN` | Single HTTPS origin shared by the SPA and IAM (loopback `http` only outside production); no path, trailing slash or credentials. It is also the only `Origin` accepted on mutations. |
+| `IAM_HUMAN_HTTP_SELECTION_PATH` | SPA path the callback redirects to when a customer must be chosen. |
+| `IAM_HUMAN_HTTP_SIGNED_IN_PATH` | SPA path the callback redirects to after an automatic confirmation; must differ from the selection path. |
+
+Routes: `GET /auth/login/start`, `GET /auth/login/callback`, `GET /auth/customer-selection`, `POST /auth/customer-selection/confirm`, `POST /auth/customer-selection/cancel`. Credentials travel only in `__Host-` Secure/HttpOnly cookies; the access token is returned only in the JSON body of a successful confirmation.
 
 ### Separate local tooling variables
 

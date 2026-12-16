@@ -77,6 +77,15 @@ import { InMemoryOidcLoginTransactionAdapter } from './adapters/outbound/oidc/In
 import { KeycloakAuthenticationEvidenceAdapter } from './adapters/outbound/oidc/KeycloakAuthenticationEvidenceAdapter';
 import { KeycloakAuthorizationCodeExchangeAdapter } from './adapters/outbound/oidc/KeycloakAuthorizationCodeExchangeAdapter';
 import { readKeycloakBootstrapConfiguration } from './adapters/outbound/config/KeycloakBootstrapConfiguration';
+import {
+    assertHumanLoginRedirectMatchesHttpConfiguration,
+    readHumanHttpConfiguration,
+    type HumanHttpConfiguration,
+} from './adapters/outbound/config/HumanHttpConfiguration';
+import { ListCustomerSelectionOptionsService } from './application/customer-selection/ListCustomerSelectionOptionsService';
+import { CancelCustomerSelectionContextService } from './application/customer-selection/CancelCustomerSelectionContextService';
+import { HumanLoginController } from './adapters/inbound/http/HumanLoginController';
+import { CustomerSelectionController } from './adapters/inbound/http/CustomerSelectionController';
 import { readKeycloakHumanLoginConfiguration } from './adapters/outbound/config/KeycloakHumanLoginConfiguration';
 import { readKeycloakMachineClientCredentialsConfiguration } from './adapters/outbound/config/KeycloakMachineClientCredentialsConfiguration';
 import { KeycloakMachineClientCredentialsAuthenticatorAdapter } from './adapters/outbound/oidc/KeycloakMachineClientCredentialsAuthenticatorAdapter';
@@ -204,30 +213,18 @@ const KEYCLOAK_HUMAN_LOGIN_FLOW_PROVIDER = {
         IAM_DI_TOKENS.SQLITE_RUNTIME,
         COMMON_DI_TOKENS.CLOCK,
         COMMON_DI_TOKENS.UUID_V7,
-        COMMON_DI_TOKENS.DURATION_PARSER,
-        IAM_DI_TOKENS.CUSTOMER_CONFIG,
-        COMMON_DI_TOKENS.REFRESH_CREDENTIALS,
-        IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_SIGNER,
-        IAM_DI_TOKENS.CUSTOMER_SESSION_AUDIT_EVENTS,
+        IAM_DI_TOKENS.CUSTOMER_SELECTION_CONFIRMER,
     ],
     useFactory: (
         unitOfWork: IamUnitOfWorkPort,
         clock: ClockPort,
         uuidV7: UuidV7Port,
-        durationParser: DurationParserPort,
-        customerConfig: CustomerConfigPort,
-        refreshCredentials: RefreshCredentialPort,
-        accessTokens: CustomerAccessTokenPort | null,
-        sessionAuditEvents: CustomerSessionAuditEventFactoryPort
+        confirmation: ConfirmCustomerSelectionService | null
     ): KeycloakHumanLoginFlowPort | null => {
         const configuration = readKeycloakHumanLoginConfiguration();
 
-        if (configuration === undefined) {
+        if (configuration === undefined || confirmation === null) {
             return null;
-        }
-
-        if (accessTokens === null) {
-            throw new Error('Configured Keycloak human login requires the IAM access-token signer.');
         }
 
         const selectionCredentials = new NodeSelectionCredentialAdapter();
@@ -283,25 +280,120 @@ const KEYCLOAK_HUMAN_LOGIN_FLOW_PROVIDER = {
             CUSTOMER_SELECTION_CONTEXT_MAX_TTL_MS,
             configuration.clockUncertaintyMs
         );
-        const confirmation = new ConfirmCustomerSelectionService(
-            unitOfWork,
-            selectionCredentials,
-            refreshCredentials,
-            customerConfig,
-            durationParser,
-            accessTokens,
-            clock,
-            uuidV7,
-            selectionAuditEvents,
-            sessionAuditEvents,
-            configuration.clockUncertaintyMs
-        );
         const flow = new CompleteKeycloakHumanLoginFlowService(callback, selectionContext, confirmation);
 
         return Object.freeze({
             startAuthorization: () => authorization.execute(),
             completeLogin: (command: CompleteKeycloakHumanLoginFlowCommand) => flow.execute(command),
         });
+    },
+};
+
+const CUSTOMER_SELECTION_CONFIRMER_PROVIDER = {
+    provide: IAM_DI_TOKENS.CUSTOMER_SELECTION_CONFIRMER,
+    inject: [
+        IAM_DI_TOKENS.SQLITE_RUNTIME,
+        COMMON_DI_TOKENS.CLOCK,
+        COMMON_DI_TOKENS.UUID_V7,
+        COMMON_DI_TOKENS.DURATION_PARSER,
+        IAM_DI_TOKENS.CUSTOMER_CONFIG,
+        COMMON_DI_TOKENS.REFRESH_CREDENTIALS,
+        IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_SIGNER,
+        IAM_DI_TOKENS.CUSTOMER_SESSION_AUDIT_EVENTS,
+    ],
+    useFactory: (
+        unitOfWork: IamUnitOfWorkPort,
+        clock: ClockPort,
+        uuidV7: UuidV7Port,
+        durationParser: DurationParserPort,
+        customerConfig: CustomerConfigPort,
+        refreshCredentials: RefreshCredentialPort,
+        accessTokens: CustomerAccessTokenPort | null,
+        sessionAuditEvents: CustomerSessionAuditEventFactoryPort
+    ): ConfirmCustomerSelectionService | null => {
+        const configuration = readKeycloakHumanLoginConfiguration();
+
+        if (configuration === undefined) {
+            return null;
+        }
+
+        if (accessTokens === null) {
+            throw new Error('Configured Keycloak human login requires the IAM access-token signer.');
+        }
+
+        return new ConfirmCustomerSelectionService(
+            unitOfWork,
+            new NodeSelectionCredentialAdapter(),
+            refreshCredentials,
+            customerConfig,
+            durationParser,
+            accessTokens,
+            clock,
+            uuidV7,
+            new CatalogCustomerSelectionAuditEventFactoryAdapter(uuidV7),
+            sessionAuditEvents,
+            configuration.clockUncertaintyMs
+        );
+    },
+};
+
+const CUSTOMER_SELECTION_LISTER_PROVIDER = {
+    provide: IAM_DI_TOKENS.CUSTOMER_SELECTION_LISTER,
+    inject: [IAM_DI_TOKENS.SQLITE_RUNTIME, COMMON_DI_TOKENS.CLOCK, COMMON_DI_TOKENS.UUID_V7],
+    useFactory: (
+        unitOfWork: IamUnitOfWorkPort,
+        clock: ClockPort,
+        uuidV7: UuidV7Port
+    ): ListCustomerSelectionOptionsService | null => {
+        const configuration = readKeycloakHumanLoginConfiguration();
+
+        return configuration === undefined
+            ? null
+            : new ListCustomerSelectionOptionsService(
+                  unitOfWork,
+                  new NodeSelectionCredentialAdapter(),
+                  clock,
+                  new CatalogCustomerSelectionAuditEventFactoryAdapter(uuidV7),
+                  configuration.clockUncertaintyMs
+              );
+    },
+};
+
+const CUSTOMER_SELECTION_CANCELLER_PROVIDER = {
+    provide: IAM_DI_TOKENS.CUSTOMER_SELECTION_CANCELLER,
+    inject: [IAM_DI_TOKENS.SQLITE_RUNTIME, COMMON_DI_TOKENS.CLOCK, COMMON_DI_TOKENS.UUID_V7],
+    useFactory: (
+        unitOfWork: IamUnitOfWorkPort,
+        clock: ClockPort,
+        uuidV7: UuidV7Port
+    ): CancelCustomerSelectionContextService | null =>
+        readKeycloakHumanLoginConfiguration() === undefined
+            ? null
+            : new CancelCustomerSelectionContextService(
+                  unitOfWork,
+                  new NodeSelectionCredentialAdapter(),
+                  clock,
+                  new CatalogCustomerSelectionAuditEventFactoryAdapter(uuidV7)
+              ),
+};
+
+const HUMAN_HTTP_CONFIGURATION_PROVIDER = {
+    provide: IAM_DI_TOKENS.HUMAN_HTTP_CONFIGURATION,
+    useFactory: (): HumanHttpConfiguration | null => {
+        const configuration = readHumanHttpConfiguration();
+
+        if (configuration === undefined) {
+            return null;
+        }
+
+        const humanLogin = readKeycloakHumanLoginConfiguration();
+
+        // Fail at startup rather than let every login redirect to a callback this origin does not serve.
+        if (humanLogin !== undefined) {
+            assertHumanLoginRedirectMatchesHttpConfiguration(configuration, humanLogin.redirectUri);
+        }
+
+        return configuration;
     },
 };
 
@@ -386,7 +478,7 @@ const readSqliteDatabasePath = (): string => {
 };
 
 @Module({
-    controllers: [HealthController, KeycloakBootstrapController],
+    controllers: [HealthController, KeycloakBootstrapController, HumanLoginController, CustomerSelectionController],
     providers: [
         { provide: COMMON_DI_TOKENS.CLOCK, useClass: SystemClockAdapter },
         { provide: COMMON_DI_TOKENS.DURATION_PARSER, useClass: Iso8601DurationParserAdapter },
@@ -799,6 +891,10 @@ const readSqliteDatabasePath = (): string => {
                 );
             },
         },
+        CUSTOMER_SELECTION_CONFIRMER_PROVIDER,
+        CUSTOMER_SELECTION_LISTER_PROVIDER,
+        CUSTOMER_SELECTION_CANCELLER_PROVIDER,
+        HUMAN_HTTP_CONFIGURATION_PROVIDER,
         KEYCLOAK_HUMAN_LOGIN_FLOW_PROVIDER,
         KEYCLOAK_MACHINE_CREDENTIALS_AUTHENTICATOR_PROVIDER,
         MACHINE_CLIENT_CREDENTIALS_FLOW_PROVIDER,
