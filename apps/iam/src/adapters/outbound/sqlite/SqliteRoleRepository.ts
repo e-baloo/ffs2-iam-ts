@@ -142,6 +142,98 @@ export class SqliteRoleRepository implements RoleRepositoryPort {
             );
     }
 
+    findRoleIdByScopeAndName(scope: AuthorizationScope, name: string): string | undefined {
+        const row = this.connection
+            .prepare('SELECT role_id FROM roles WHERE scope_key = ? AND name = ?')
+            .get(authorizationScopeKey(scope), name) as { role_id: string } | undefined;
+
+        return row?.role_id;
+    }
+
+    isRoleEmpty(roleId: string): boolean {
+        const referenced = this.connection
+            .prepare(
+                `SELECT 1 AS referenced WHERE EXISTS (SELECT 1 FROM role_permissions WHERE role_id = @roleId)
+                    OR EXISTS (SELECT 1 FROM user_role_assignments WHERE role_id = @roleId)
+                    OR EXISTS (SELECT 1 FROM service_principal_role_assignments WHERE role_id = @roleId)`
+            )
+            .get({ roleId });
+
+        return referenced === undefined;
+    }
+
+    deleteRole(input: Readonly<{ roleId: string }>): boolean {
+        return this.connection.prepare('DELETE FROM roles WHERE role_id = ?').run(input.roleId).changes === 1;
+    }
+
+    findRolePermissionEffect(roleId: string, permissionId: string): 'allow' | 'deny' | undefined {
+        const row = this.connection
+            .prepare('SELECT effect FROM role_permissions WHERE role_id = ? AND permission_id = ?')
+            .get(roleId, permissionId) as { effect: 'allow' | 'deny' } | undefined;
+
+        return row?.effect;
+    }
+
+    addRolePermission(input: Parameters<RoleRepositoryPort['addRolePermission']>[0]): void {
+        assertTimestamp(input.updatedAtMs);
+
+        if (!isValidPermissionId(input.permissionId) || (input.effect !== 'allow' && input.effect !== 'deny')) {
+            throw new TypeError('Role permission is invalid.');
+        }
+
+        this.connection
+            .prepare('INSERT INTO role_permissions (role_id, permission_id, effect) VALUES (?, ?, ?)')
+            .run(input.roleId, input.permissionId, input.effect);
+        this.touchRole(input.roleId, input.updatedAtMs);
+    }
+
+    removeRolePermission(input: Parameters<RoleRepositoryPort['removeRolePermission']>[0]): boolean {
+        assertTimestamp(input.updatedAtMs);
+
+        const removed =
+            this.connection
+                .prepare('DELETE FROM role_permissions WHERE role_id = ? AND permission_id = ? AND effect = ?')
+                .run(input.roleId, input.permissionId, input.effect).changes === 1;
+
+        if (removed) {
+            this.touchRole(input.roleId, input.updatedAtMs);
+        }
+
+        return removed;
+    }
+
+    hasUserRoleAssignment(userId: string, roleId: string): boolean {
+        return (
+            this.connection
+                .prepare('SELECT 1 FROM user_role_assignments WHERE user_id = ? AND role_id = ?')
+                .get(userId, roleId) !== undefined
+        );
+    }
+
+    hasServicePrincipalRoleAssignment(servicePrincipalId: string, roleId: string): boolean {
+        return (
+            this.connection
+                .prepare('SELECT 1 FROM service_principal_role_assignments WHERE service_principal_id = ? AND role_id = ?')
+                .get(servicePrincipalId, roleId) !== undefined
+        );
+    }
+
+    removeUserRoleAssignment(userId: string, roleId: string): boolean {
+        return (
+            this.connection
+                .prepare('DELETE FROM user_role_assignments WHERE user_id = ? AND role_id = ?')
+                .run(userId, roleId).changes === 1
+        );
+    }
+
+    removeServicePrincipalRoleAssignment(servicePrincipalId: string, roleId: string): boolean {
+        return (
+            this.connection
+                .prepare('DELETE FROM service_principal_role_assignments WHERE service_principal_id = ? AND role_id = ?')
+                .run(servicePrincipalId, roleId).changes === 1
+        );
+    }
+
     loadUserRoleFacts(userId: string, scope: AuthorizationScope): ScopedRoleFacts {
         const rows = this.connection
             .prepare(
@@ -178,6 +270,13 @@ export class SqliteRoleRepository implements RoleRepositoryPort {
         }
 
         return Object.freeze(referenced.sort());
+    }
+
+    private touchRole(roleId: string, updatedAtMs: number): void {
+        // updated_at_ms must never precede created_at_ms (table CHECK), so a skewed clock cannot move it backwards.
+        this.connection
+            .prepare('UPDATE roles SET updated_at_ms = max(updated_at_ms, ?) WHERE role_id = ?')
+            .run(updatedAtMs, roleId);
     }
 
     private buildFacts(rows: readonly AssignmentRow[], scope: AuthorizationScope): ScopedRoleFacts {

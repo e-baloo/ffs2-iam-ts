@@ -14,6 +14,7 @@ import type { UuidV7 } from '../../types/UuidV7';
 
 export type AuditActorKind = 'user' | 'platform-operator' | 'machine-principal' | 'system';
 export type AuditOrigin = 'http' | 'grpc' | 'local-bootstrap' | 'organization-consumer' | 'internal';
+export type AuditRolePrincipalKind = 'user' | 'machine-principal';
 export type AuditScope =
     | Readonly<{ kind: 'platform' }>
     | Readonly<{ customerId: string; tenantId?: string }>;
@@ -42,6 +43,12 @@ export type AuditEvent = {
     readonly machinePrincipalId?: string;
     /** Present only on the approved permission-catalog import/approval event family. */
     readonly catalogRevision?: AuditCatalogRevision;
+    /** Present only on the approved role-management events that name one exact PermissionId. */
+    readonly permissionId?: string;
+    /** Present only on role assignment events; paired with `principalId`. */
+    readonly principalKind?: AuditRolePrincipalKind;
+    /** Present only on role assignment events; never a credential. */
+    readonly principalId?: string;
     readonly correlationId?: string;
     readonly coordinationId?: UuidV7;
 };

@@ -51,6 +51,28 @@ export type RoleRepositoryPort = {
             createdAtMs: number;
         }>
     ): void;
+    /** Role at one exact concrete scope with this exact name, if any (names are unique per owner scope). */
+    findRoleIdByScopeAndName(scope: AuthorizationScope, name: string): string | undefined;
+    /** True when the role holds no allow/deny entry and no user or service-principal assignment. */
+    isRoleEmpty(roleId: string): boolean;
+    /** Removes an empty role; returns false when it does not exist. Throws if anything still references it. */
+    deleteRole(input: Readonly<{ roleId: string }>): boolean;
+    /** Exact effect of one PermissionId on a role, if any. */
+    findRolePermissionEffect(roleId: string, permissionId: string): 'allow' | 'deny' | undefined;
+    /** Adds one exact entry; throws when the role already has any effect for that PermissionId. */
+    addRolePermission(
+        input: Readonly<{ roleId: string; permissionId: string; effect: 'allow' | 'deny'; updatedAtMs: number }>
+    ): void;
+    /** Removes one entry only when it has exactly `effect`; returns whether a row was removed. */
+    removeRolePermission(
+        input: Readonly<{ roleId: string; permissionId: string; effect: 'allow' | 'deny'; updatedAtMs: number }>
+    ): boolean;
+    hasUserRoleAssignment(userId: string, roleId: string): boolean;
+    hasServicePrincipalRoleAssignment(servicePrincipalId: string, roleId: string): boolean;
+    /** Returns whether an assignment row was removed. */
+    removeUserRoleAssignment(userId: string, roleId: string): boolean;
+    /** Returns whether an assignment row was removed. */
+    removeServicePrincipalRoleAssignment(servicePrincipalId: string, roleId: string): boolean;
     loadUserRoleFacts(userId: string, scope: AuthorizationScope): ScopedRoleFacts;
     loadServicePrincipalRoleFacts(servicePrincipalId: string, scope: AuthorizationScope): ScopedRoleFacts;
     /** Subset of `permissionIds` that any role still allows or denies; used to fence catalog imports. */

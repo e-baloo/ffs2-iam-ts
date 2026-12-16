@@ -12,6 +12,7 @@
 
 import type { AuditEvent, AuditOrigin } from './AuditOutboxPort';
 import { CustomerIdSchema, MachineClientBindingIdSchema, ServicePrincipalIdSchema } from '../../domain/identifiers';
+import { isValidPermissionId } from '../../domain/authorization/PermissionSelector';
 import { RESERVED_IAM_PERMISSION_CATALOG_NAMESPACE } from '../../domain/authorization/PermissionCatalogManifest';
 import { SlugSchema } from '../../types/Slug';
 
@@ -124,6 +125,60 @@ export const AUDIT_EVENT_CATALOG = Object.freeze({
         'approver-not-authorized',
         'invalid-command',
     ] as const),
+    'authorization.role.created': Object.freeze(['completed'] as const),
+    'authorization.role.creation_denied': Object.freeze([
+        'role-already-exists',
+        'owner-scope-unavailable',
+        'actor-not-authorized',
+        'invalid-command',
+    ] as const),
+    'authorization.role.deleted': Object.freeze(['completed'] as const),
+    'authorization.role.deletion_denied': Object.freeze([
+        'role-not-found',
+        'actor-not-authorized',
+        'invalid-command',
+    ] as const),
+    'authorization.role.permission_added': Object.freeze(['completed'] as const),
+    'authorization.role.permission_removed': Object.freeze(['completed'] as const),
+    'authorization.role.permission_change_denied': Object.freeze([
+        'role-not-found',
+        'permission-not-found',
+        'permission-already-assigned',
+        'permission-not-assigned',
+        'actor-not-authorized',
+        'invalid-command',
+    ] as const),
+    'authorization.role.assignment_created': Object.freeze(['completed'] as const),
+    'authorization.role.assignment_creation_denied': Object.freeze([
+        'role-not-found',
+        'principal-unavailable',
+        'scope-unavailable',
+        'assignment-already-exists',
+        'actor-not-authorized',
+        'invalid-command',
+    ] as const),
+    'authorization.role.assignment_deleted': Object.freeze(['completed'] as const),
+    'authorization.role.assignment_deletion_denied': Object.freeze([
+        'role-not-found',
+        'assignment-not-found',
+        'actor-not-authorized',
+        'invalid-command',
+    ] as const),
+    'authorization.role.deny_created': Object.freeze(['completed'] as const),
+    'authorization.role.deny_creation_denied': Object.freeze([
+        'role-not-found',
+        'permission-not-found',
+        'deny-already-exists',
+        'actor-not-authorized',
+        'invalid-command',
+    ] as const),
+    'authorization.role.deny_deleted': Object.freeze(['completed'] as const),
+    'authorization.role.deny_deletion_denied': Object.freeze([
+        'role-not-found',
+        'deny-not-found',
+        'actor-not-authorized',
+        'invalid-command',
+    ] as const),
 } as const);
 
 export type AuditAction = keyof typeof AUDIT_EVENT_CATALOG;
@@ -224,6 +279,111 @@ export const isValidPermissionCatalogAuditMetadata = (
             return event.catalogRevision === undefined;
     }
 };
+
+/**
+ * Role-management events: subject is the concrete role (its ID), the scope is the role owner's concrete scope,
+ * and only the explicit fields reviewed for that action may be present. Denials may omit unresolved targets.
+ */
+const ROLE_EVENT_SUBJECT_TYPES: Readonly<Record<string, string>> = Object.freeze({
+    'authorization.role.created': 'role',
+    'authorization.role.creation_denied': 'role',
+    'authorization.role.deleted': 'role',
+    'authorization.role.deletion_denied': 'role',
+    'authorization.role.permission_added': 'role-permission',
+    'authorization.role.permission_removed': 'role-permission',
+    'authorization.role.permission_change_denied': 'role-permission',
+    'authorization.role.assignment_created': 'role-assignment',
+    'authorization.role.assignment_creation_denied': 'role-assignment',
+    'authorization.role.assignment_deleted': 'role-assignment',
+    'authorization.role.assignment_deletion_denied': 'role-assignment',
+    'authorization.role.deny_created': 'role-deny-rule',
+    'authorization.role.deny_creation_denied': 'role-deny-rule',
+    'authorization.role.deny_deleted': 'role-deny-rule',
+    'authorization.role.deny_deletion_denied': 'role-deny-rule',
+});
+
+const ROLE_SUCCESS_ACTIONS: ReadonlySet<string> = new Set([
+    'authorization.role.created',
+    'authorization.role.deleted',
+    'authorization.role.permission_added',
+    'authorization.role.permission_removed',
+    'authorization.role.assignment_created',
+    'authorization.role.assignment_deleted',
+    'authorization.role.deny_created',
+    'authorization.role.deny_deleted',
+]);
+
+const ROLE_PERMISSION_ACTIONS: ReadonlySet<string> = new Set([
+    'authorization.role.permission_added',
+    'authorization.role.permission_removed',
+    'authorization.role.permission_change_denied',
+    'authorization.role.deny_created',
+    'authorization.role.deny_creation_denied',
+    'authorization.role.deny_deleted',
+    'authorization.role.deny_deletion_denied',
+]);
+
+const ROLE_ASSIGNMENT_ACTIONS: ReadonlySet<string> = new Set([
+    'authorization.role.assignment_created',
+    'authorization.role.assignment_creation_denied',
+    'authorization.role.assignment_deleted',
+    'authorization.role.assignment_deletion_denied',
+]);
+
+export const isValidRoleManagementAuditMetadata = (
+    event: Pick<AuditEvent, 'action' | 'actor' | 'scope' | 'subject' | 'permissionId' | 'principalKind' | 'principalId'>
+): boolean => {
+    const subjectType = Object.hasOwn(ROLE_EVENT_SUBJECT_TYPES, event.action)
+        ? ROLE_EVENT_SUBJECT_TYPES[event.action]
+        : undefined;
+
+    if (subjectType === undefined) {
+        return event.permissionId === undefined && event.principalKind === undefined && event.principalId === undefined;
+    }
+
+    const isSuccess = ROLE_SUCCESS_ACTIONS.has(event.action);
+    const usesPermission = ROLE_PERMISSION_ACTIONS.has(event.action);
+    const usesPrincipal = ROLE_ASSIGNMENT_ACTIONS.has(event.action);
+
+    if (
+        (event.permissionId !== undefined && (!usesPermission || !isValidPermissionId(event.permissionId))) ||
+        (event.principalKind !== undefined && !usesPrincipal) ||
+        (event.principalId !== undefined && !usesPrincipal) ||
+        (event.principalKind === undefined) !== (event.principalId === undefined) ||
+        (event.principalKind !== undefined && event.principalKind !== 'user' && event.principalKind !== 'machine-principal') ||
+        (event.principalId !== undefined && event.principalId.length === 0)
+    ) {
+        return false;
+    }
+
+    // Denials may omit the target only when the role was not resolved; a resolved role always carries its scope.
+    const subjectIsValid =
+        event.subject === undefined
+            ? !isSuccess
+            : event.subject.type === subjectType && event.subject.id.length > 0 && event.subject.id.length <= 128;
+    const scopeIsValid = event.subject === undefined ? event.scope === undefined : isConcreteRoleOwnerScope(event.scope);
+
+    if (!subjectIsValid || !scopeIsValid) {
+        return false;
+    }
+
+    if (isSuccess) {
+        return (
+            event.actor?.kind === 'platform-operator' &&
+            (!usesPermission || event.permissionId !== undefined) &&
+            (!usesPrincipal || event.principalKind !== undefined)
+        );
+    }
+
+    return isAllowedCatalogDenialActor(event.actor);
+};
+
+const isConcreteRoleOwnerScope = (scope: AuditEvent['scope']): boolean =>
+    scope !== undefined &&
+    (isPlatformScope(scope) ||
+        (!('kind' in scope) &&
+            CustomerIdSchema.safeParse(scope.customerId).success &&
+            (scope.tenantId === undefined || scope.tenantId.length > 0)));
 
 const isValidServicePrincipalId = (value: string | undefined): boolean =>
     value !== undefined && ServicePrincipalIdSchema.safeParse(value).success;

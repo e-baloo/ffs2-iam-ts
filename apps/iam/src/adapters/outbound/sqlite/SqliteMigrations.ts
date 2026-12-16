@@ -30,6 +30,7 @@ import auditPermissionCatalogRevisionSql from './migrations/017_audit_permission
 import removeSqliteBusinessTriggersSql from './migrations/018_remove_sqlite_business_triggers.sql?raw';
 import permissionCatalogOperatorProvenanceSql from './migrations/019_permission_catalog_operator_provenance.sql?raw';
 import scopedRolesAndAssignmentsSql from './migrations/020_scoped_roles_and_assignments.sql?raw';
+import auditRoleManagementMetadataSql from './migrations/021_audit_role_management_metadata.sql?raw';
 import type { SqliteMigrationDefinition } from './SqliteMigrationRunner';
 
 /** Persisted IAM slices; complete machine token flows remain outstanding. */
@@ -133,5 +134,10 @@ export const IAM_SQLITE_MIGRATIONS: readonly SqliteMigrationDefinition[] = Objec
         version: 20,
         name: 'scoped-roles-and-assignments',
         sql: scopedRolesAndAssignmentsSql,
+    }),
+    Object.freeze({
+        version: 21,
+        name: 'audit-role-management-metadata',
+        sql: auditRoleManagementMetadataSql,
     }),
 ]);

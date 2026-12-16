@@ -203,6 +203,68 @@ describe('SQLite role repository', () => {
         });
     });
 
+    it('mutates role permissions, assignments and empty-role deletion with exact-effect semantics', () => {
+        withSeededDatabase(runtime => {
+            runtime.runInTransaction(tx => {
+                tx.roles.createRole(role('r-alpha', 'admin', alphaScope, [], []));
+            });
+
+            runtime.runInTransaction(tx => {
+                expect(tx.roles.findRoleIdByScopeAndName(alphaScope, 'admin')).toBe('r-alpha');
+                expect(tx.roles.findRoleIdByScopeAndName(betaScope, 'admin')).toBeUndefined();
+                expect(tx.roles.isRoleEmpty('r-alpha')).toBe(true);
+
+                tx.roles.addRolePermission({ roleId: 'r-alpha', permissionId: 'crm:orders.read', effect: 'allow', updatedAtMs: 5 });
+                tx.roles.addRolePermission({ roleId: 'r-alpha', permissionId: 'crm:orders.delete', effect: 'deny', updatedAtMs: 5 });
+                expect(tx.roles.findRolePermissionEffect('r-alpha', 'crm:orders.read')).toBe('allow');
+                expect(tx.roles.findRolePermissionEffect('r-alpha', 'crm:orders.delete')).toBe('deny');
+                expect(tx.roles.findRolePermissionEffect('r-alpha', 'crm:orders.write')).toBeUndefined();
+                expect(tx.roles.isRoleEmpty('r-alpha')).toBe(false);
+                // One effect per exact PermissionId, even with the opposite effect.
+                expect(() =>
+                    tx.roles.addRolePermission({ roleId: 'r-alpha', permissionId: 'crm:orders.read', effect: 'deny', updatedAtMs: 6 })
+                ).toThrow();
+            });
+
+            runtime.runInTransaction(tx => {
+                expect(
+                    tx.roles.removeRolePermission({ roleId: 'r-alpha', permissionId: 'crm:orders.read', effect: 'deny', updatedAtMs: 7 })
+                ).toBe(false); // wrong effect removes nothing
+                expect(
+                    tx.roles.removeRolePermission({ roleId: 'r-alpha', permissionId: 'crm:orders.read', effect: 'allow', updatedAtMs: 7 })
+                ).toBe(true);
+                expect(
+                    tx.roles.removeRolePermission({ roleId: 'r-alpha', permissionId: 'crm:orders.delete', effect: 'deny', updatedAtMs: 0 })
+                ).toBe(true); // a skewed clock never moves updated_at before created_at
+                expect(tx.roles.isRoleEmpty('r-alpha')).toBe(true);
+
+                tx.roles.assignRoleToUser({ userId: 'user-1', roleId: 'r-alpha', scope: alphaScope, createdAtMs: 8 });
+                tx.roles.assignRoleToServicePrincipal({
+                    servicePrincipalId: principalId,
+                    customerId: alpha,
+                    roleId: 'r-alpha',
+                    scope: alphaScope,
+                    createdAtMs: 8,
+                });
+                expect(tx.roles.hasUserRoleAssignment('user-1', 'r-alpha')).toBe(true);
+                expect(tx.roles.hasServicePrincipalRoleAssignment(principalId, 'r-alpha')).toBe(true);
+                expect(tx.roles.isRoleEmpty('r-alpha')).toBe(false);
+                expect(() => tx.roles.deleteRole({ roleId: 'r-alpha' })).toThrow(); // still referenced
+            });
+
+            runtime.runInTransaction(tx => {
+                expect(tx.roles.removeUserRoleAssignment('user-1', 'r-alpha')).toBe(true);
+                expect(tx.roles.removeUserRoleAssignment('user-1', 'r-alpha')).toBe(false);
+                expect(tx.roles.removeServicePrincipalRoleAssignment(principalId, 'r-alpha')).toBe(true);
+                expect(tx.roles.hasUserRoleAssignment('user-1', 'r-alpha')).toBe(false);
+                expect(tx.roles.isRoleEmpty('r-alpha')).toBe(true);
+                expect(tx.roles.deleteRole({ roleId: 'r-alpha' })).toBe(true);
+                expect(tx.roles.deleteRole({ roleId: 'r-alpha' })).toBe(false);
+                expect(tx.roles.findRole('r-alpha')).toBeUndefined();
+            });
+        });
+    });
+
     it('rolls role creation back with its transaction', () => {
         withSeededDatabase(runtime => {
             expect(() =>
