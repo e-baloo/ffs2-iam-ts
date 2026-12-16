@@ -23,6 +23,7 @@ import { SqlitePlatformOperatorRepository } from './SqlitePlatformOperatorReposi
 import { SqliteCustomerSelectionRepository } from './SqliteCustomerSelectionRepository';
 import { SqliteMachinePrincipalRepository } from './SqliteMachinePrincipalRepository';
 import { SqliteMachineTokenScopePolicyRepository } from './SqliteMachineTokenScopePolicyRepository';
+import { SqlitePermissionCatalogAdministrationRepository } from './SqlitePermissionCatalogAdministrationRepository';
 import { SqliteOutboxDeliveryAdapter } from './SqliteOutboxDeliveryAdapter';
 import type {
     OutboxClaimRequest,
@@ -73,6 +74,7 @@ export class SqliteApplicationRuntime
                 customerSelection: new SqliteCustomerSelectionRepository(connection),
                 machinePrincipals: new SqliteMachinePrincipalRepository(connection),
                 machineTokenScopePolicy: new SqliteMachineTokenScopePolicyRepository(connection),
+                permissionCatalogs: new SqlitePermissionCatalogAdministrationRepository(connection),
             })
         );
 

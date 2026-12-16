@@ -24,6 +24,7 @@ import { CatalogCustomerSessionAuditEventFactoryAdapter } from './adapters/outbo
 import { CatalogCustomerSelectionAuditEventFactoryAdapter } from './adapters/outbound/audit/CatalogCustomerSelectionAuditEventFactoryAdapter';
 import { CatalogMachinePrincipalAuditEventFactoryAdapter } from './adapters/outbound/audit/CatalogMachinePrincipalAuditEventFactoryAdapter';
 import { CatalogPermissionCatalogAuditEventFactoryAdapter } from './adapters/outbound/audit/CatalogPermissionCatalogAuditEventFactoryAdapter';
+import { ApprovePermissionCatalogService } from './application/authorization/ApprovePermissionCatalogService';
 import { ProvisionUserIdentityService } from './application/identities/ProvisionUserIdentityService';
 import { CreateCustomerMembershipService } from './application/memberships/CreateCustomerMembershipService';
 import { CreateTenantMembershipService } from './application/memberships/CreateTenantMembershipService';
@@ -105,6 +106,7 @@ import type { AuditFailureLoggerPort } from './application/ports/AuditFailureLog
 import type { MachineClientCredentialsAuthenticatorPort } from './application/ports/MachineClientCredentialsAuthenticatorPort';
 import type { MachineAccessTokenSignerPort, MachineAccessTokenVerifierPort } from './application/ports/MachineAccessTokenPort';
 import type { MachineTokenScopePolicyPort } from './application/ports/MachineTokenScopePolicyPort';
+import type { PermissionCatalogAuditEventFactoryPort } from './application/ports/PermissionCatalogAuditEventFactoryPort';
 
 const DEFAULT_SQLITE_DATABASE_PATH = '/var/lib/iam/iam.sqlite';
 const LOCAL_OUTBOX_PUBLISHER_PROVIDERS =
@@ -396,6 +398,26 @@ const readSqliteDatabasePath = (): string => {
             provide: IAM_DI_TOKENS.PERMISSION_CATALOG_AUDIT_EVENTS,
             inject: [COMMON_DI_TOKENS.UUID_V7],
             useFactory: (uuidV7: UuidV7Port) => new CatalogPermissionCatalogAuditEventFactoryAdapter(uuidV7),
+        },
+        {
+            provide: IAM_DI_TOKENS.PERMISSION_CATALOG_APPROVER,
+            inject: [IAM_DI_TOKENS.SQLITE_RUNTIME, COMMON_DI_TOKENS.CLOCK, IAM_DI_TOKENS.PERMISSION_CATALOG_AUDIT_EVENTS],
+            useFactory: (
+                unitOfWork: IamUnitOfWorkPort,
+                clock: ClockPort,
+                auditEvents: PermissionCatalogAuditEventFactoryPort
+            ) => {
+                const humanLoginConfiguration = readKeycloakHumanLoginConfiguration();
+
+                return humanLoginConfiguration === undefined
+                    ? null
+                    : new ApprovePermissionCatalogService(
+                          unitOfWork,
+                          clock,
+                          auditEvents,
+                          humanLoginConfiguration.clockUncertaintyMs
+                      );
+            },
         },
         {
             provide: ProvisionUserIdentityService,

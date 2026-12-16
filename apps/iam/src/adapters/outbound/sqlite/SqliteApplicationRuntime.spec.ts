@@ -136,7 +136,7 @@ describe('SQLite application runtime and core schema', () => {
             `).run();
 
             const migrations = new SqliteMigrationRunner(connection, IAM_SQLITE_MIGRATIONS);
-            expect(migrations.migrate()).toEqual([14, 15, 16, 17, 18]);
+            expect(migrations.migrate()).toEqual([14, 15, 16, 17, 18, 19]);
             expect(
                 connection.prepare('SELECT customer_id, label, source_revision FROM customer_refs').get()
             ).toEqual({ customer_id: '1000000001', label: 'Customer Alpha', source_revision: 3 });
@@ -165,6 +165,64 @@ describe('SQLite application runtime and core schema', () => {
             expect(
                 connection.prepare("SELECT name FROM sqlite_schema WHERE type = 'trigger' AND name NOT LIKE 'sqlite_%'")
                     .all()
+            ).toEqual([]);
+        } finally {
+            unitOfWork.close();
+            rmSync(directory, { recursive: true, force: true });
+        }
+    });
+
+    it('adds operator provenance to populated catalog policy on a version-17 database', () => {
+        const directory = mkdtempSync(join(tmpdir(), 'ffs2-iam-catalog-provenance-upgrade-'));
+        const filename = join(directory, 'iam.sqlite');
+        const unitOfWork = new SqliteUnitOfWorkAdapter(filename, () => undefined);
+
+        try {
+            const connection = unitOfWork.connectionForInfrastructure;
+            const previousMigrations = IAM_SQLITE_MIGRATIONS.filter(migration => migration.version <= 17);
+            new SqliteMigrationRunner(connection, previousMigrations).migrate();
+            connection.exec(`
+                INSERT INTO customer_refs (customer_id, label, status, source_revision, updated_at_ms)
+                VALUES ('1000000001', 'Customer Alpha', 'active', 3, 10);
+                INSERT INTO permission_catalogs (
+                    catalog_namespace, resource_identifier, catalog_version, manifest_sha256, imported_at_ms
+                ) VALUES (
+                    'orders', 'https://api.example.test/orders', 4,
+                    'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 20
+                );
+                INSERT INTO permission_catalog_entries (catalog_namespace, permission_id)
+                VALUES ('orders', 'orders:order.read');
+                INSERT INTO customer_permission_catalog_approvals (
+                    customer_id, catalog_namespace, approved_at_ms
+                ) VALUES ('1000000001', 'orders', 30);
+                INSERT INTO customer_permission_scope_approvals (
+                    customer_id, catalog_namespace, permission_id, approved_at_ms
+                ) VALUES ('1000000001', 'orders', 'orders:order.read', 30);
+            `);
+
+            expect(new SqliteMigrationRunner(connection, IAM_SQLITE_MIGRATIONS).migrate()).toEqual([18, 19]);
+            expect(
+                connection.prepare(`
+                    SELECT catalog_version, manifest_sha256, imported_by_operator_user_id
+                    FROM permission_catalogs WHERE catalog_namespace = 'orders'
+                `).get()
+            ).toEqual({
+                catalog_version: 4,
+                manifest_sha256: 'a'.repeat(64),
+                imported_by_operator_user_id: null,
+            });
+            expect(
+                connection.prepare(`
+                    SELECT approved_at_ms, approved_by_operator_user_id
+                    FROM customer_permission_catalog_approvals
+                    WHERE customer_id = '1000000001' AND catalog_namespace = 'orders'
+                `).get()
+            ).toEqual({ approved_at_ms: 30, approved_by_operator_user_id: null });
+            expect(
+                connection.prepare('SELECT permission_id FROM customer_permission_scope_approvals').get()
+            ).toEqual({ permission_id: 'orders:order.read' });
+            expect(
+                connection.prepare("SELECT name FROM sqlite_schema WHERE type = 'trigger' AND name NOT LIKE 'sqlite_%'").all()
             ).toEqual([]);
         } finally {
             unitOfWork.close();

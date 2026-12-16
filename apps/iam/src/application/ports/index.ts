@@ -32,6 +32,7 @@ export * from './MachineTokenScopePolicyPort';
 export * from './MachineTokenScopePolicyRepositoryPort';
 export * from './PermissionCatalogManifestDigestPort';
 export * from './PermissionCatalogAuditEventFactoryPort';
+export * from './PermissionCatalogAdministrationRepositoryPort';
 export * from './PlatformOperatorBootstrapAuditEventFactoryPort';
 export * from './PlatformOperatorRepositoryPort';
 export * from './OutboxDeliveryPort';
