@@ -48,6 +48,13 @@ export type MembershipRepositoryPort = {
         userId: string,
         customerId: CustomerId
     ): CustomerMembership<string> | undefined;
+    /**
+     * Sets or clears (`undefined`) the customer's display label of a member. `unchanged` writes nothing; `missing`
+     * means this customer has no such membership. `displayLabel` must already be a parsed label.
+     */
+    setCustomerMembershipDisplayLabel(
+        query: Readonly<{ userId: string; customerId: CustomerId; displayLabel: string | undefined; updatedAtMs: number }>
+    ): 'changed' | 'unchanged' | 'missing';
     findTenantMembership(userId: string, key: TenantKey): TenantMembership<string> | undefined;
     /** `displayLabel` must already be a parsed membership display label. */
     createCustomerMembership(membership: CustomerMembership<string>, createdAtMs: number, displayLabel?: string): void;

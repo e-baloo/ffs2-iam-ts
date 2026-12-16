@@ -25,6 +25,7 @@ describe('IAM administrative permissions', () => {
             roleRead: 'bc-iam:role.read',
             membershipRead: 'bc-iam:membership.read',
             assignmentRead: 'bc-iam:assignment.read',
+            membershipWrite: 'bc-iam:membership.write',
         });
 
         for (const permissionId of Object.values(IAM_ADMINISTRATIVE_PERMISSIONS)) {
@@ -39,7 +40,7 @@ describe('IAM administrative permissions', () => {
         }
     });
 
-    it('gives the Customer IAM Admin role exactly the frozen read set under one reserved name', () => {
+    it('gives the Customer IAM Admin role exactly the frozen permission set under one reserved name', () => {
         expect(CUSTOMER_IAM_ADMIN_ROLE_NAME).toBe('customer-iam-admin');
         expect([...CUSTOMER_IAM_ADMIN_PERMISSION_IDS].sort()).toEqual(Object.values(IAM_ADMINISTRATIVE_PERMISSIONS).sort());
         expect(Object.isFrozen(CUSTOMER_IAM_ADMIN_PERMISSION_IDS)).toBe(true);

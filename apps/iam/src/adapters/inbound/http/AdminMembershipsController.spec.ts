@@ -144,6 +144,132 @@ describe('AdminMembershipsController', () => {
     });
 });
 
+describe('AdminMembershipsController label write', () => {
+    const put = (app: Awaited<ReturnType<typeof createApp>>, url: string, body: unknown, headers: Record<string, string> = BEARER) =>
+        app.inject({
+            method: 'PUT',
+            url,
+            headers: { 'content-type': 'application/json', ...headers },
+            payload: typeof body === 'string' ? body : JSON.stringify(body),
+        });
+
+    it('requires bc-iam:membership.write at customer scope and writes only in the principal\'s customer, as the principal', async () => {
+        const authorizer = createAuthorizer();
+        const labels = createLabelSetter();
+        const app = await createApp(authorizer, createLister(), labels);
+
+        try {
+            expect((await put(app, '/admin/memberships/user-a/label', { label: 'Alice Martin' })).statusCode).toBe(204);
+            expect((await put(app, '/admin/memberships/user-a/label', { label: null })).statusCode).toBe(204);
+            expect(authorizer.execute).toHaveBeenCalledWith({
+                accessToken: 'header.payload.signature',
+                permissionId: 'bc-iam:membership.write',
+                target: { kind: 'customer' },
+                requireRecentProof: false,
+            });
+            expect(labels.execute).toHaveBeenNthCalledWith(1, {
+                customerId: '1000000001',
+                userId: 'user-a',
+                label: 'Alice Martin',
+                auditContext: { origin: 'http', actor: { kind: 'user', id: 'user-1' } },
+            });
+            expect(labels.execute).toHaveBeenNthCalledWith(2, expect.objectContaining({ label: null }));
+        } finally {
+            await app.close();
+        }
+    });
+
+    it('answers one 404 for a non-member and a malformed User id, 204 for an unchanged label', async () => {
+        const labels = createLabelSetter();
+        labels.execute.mockReturnValueOnce({ status: 'denied', reasonCode: 'membership-not-found', auditPersisted: true });
+        labels.execute.mockReturnValueOnce({ status: 'completed', value: 'unchanged' });
+        const app = await createApp(createAuthorizer(), createLister(), labels);
+
+        try {
+            const missing = await put(app, '/admin/memberships/not-in-customer/label', { label: 'x' });
+            expect(missing.statusCode).toBe(404);
+            expect(missing.json()).toEqual({ error: 'not-found' });
+            expect((await put(app, '/admin/memberships/user-a/label', { label: 'Same' })).statusCode).toBe(204);
+
+            for (const id of ['%20', 'a%2Fb', '-leading', 'semi%3Bcolon']) {
+                const malformed = await put(app, `/admin/memberships/${id}/label`, { label: 'x' });
+
+                expect(malformed.statusCode, id).toBe(404);
+                expect(malformed.json()).toEqual({ error: 'not-found' });
+            }
+
+            expect(labels.execute).toHaveBeenCalledTimes(2);
+        } finally {
+            await app.close();
+        }
+    });
+
+    it('rejects any body other than exactly a valid {label} and any non-JSON media type before writing', async () => {
+        const labels = createLabelSetter();
+        const app = await createApp(createAuthorizer(), createLister(), labels);
+
+        try {
+            for (const body of [
+                {},
+                { label: 5 },
+                { label: undefined },
+                { label: '' },
+                { label: ' padded' },
+                { label: 'bad\u0000' },
+                { label: 'x'.repeat(101) },
+                { label: 'ok', customerId: '1000000002' },
+                { label: 'ok', extra: true },
+                ['ok'],
+                'null',
+                '{"label": ',
+            ]) {
+                const response = await put(app, '/admin/memberships/user-a/label', body);
+
+                expect(response.statusCode, JSON.stringify(body)).toBe(400);
+            }
+
+            const text = await app.inject({
+                method: 'PUT',
+                url: '/admin/memberships/user-a/label',
+                headers: { ...BEARER, 'content-type': 'text/plain' },
+                payload: '{"label":"x"}',
+            });
+
+            expect(text.statusCode).toBe(415);
+            expect(labels.execute).not.toHaveBeenCalled();
+        } finally {
+            await app.close();
+        }
+    });
+
+    it('is refused by the guard before any write, and fails closed when the write fails', async () => {
+        const authorizer = createAuthorizer();
+        const labels = createLabelSetter();
+        const app = await createApp(authorizer, createLister(), labels);
+
+        try {
+            expect((await put(app, '/admin/memberships/user-a/label', { label: 'x' }, {})).statusCode).toBe(401);
+            authorizer.execute.mockResolvedValueOnce({ status: 'denied', reason: 'permission-not-in-role' });
+            expect((await put(app, '/admin/memberships/user-a/label', { label: 'x' })).statusCode).toBe(403);
+            expect(labels.execute).not.toHaveBeenCalled();
+
+            labels.execute.mockImplementationOnce(() => {
+                throw new Error('database detail');
+            });
+            const outage = await put(app, '/admin/memberships/user-a/label', { label: 'x' });
+
+            expect(outage.statusCode).toBe(503);
+            expect(outage.body).not.toContain('database');
+        } finally {
+            await app.close();
+        }
+    });
+});
+
+const createLabelSetter = () => ({
+    execute: vi.fn((_command: unknown): unknown => ({ status: 'completed', value: 'changed' })),
+});
+
 const get = (app: Awaited<ReturnType<typeof createApp>>, url: string, headers: Record<string, string>) =>
     app.inject({ method: 'GET', url, headers });
 
@@ -156,12 +282,13 @@ const createLister = () => ({
     listTenantMemberships: vi.fn((_command: unknown): unknown => TENANT_PAGE),
 });
 
-const createApp = async (authorizer: unknown, memberships: unknown) => {
+const createApp = async (authorizer: unknown, memberships: unknown, labels: unknown = createLabelSetter()) => {
     const testingModule = await Test.createTestingModule({
         controllers: [AdminMembershipsController],
         providers: [
             { provide: IAM_DI_TOKENS.CUSTOMER_OPERATION_AUTHORIZER, useValue: authorizer },
             { provide: IAM_DI_TOKENS.CUSTOMER_MEMBERSHIP_LISTER, useValue: memberships },
+            { provide: IAM_DI_TOKENS.MEMBERSHIP_LABEL_SETTER, useValue: labels },
         ],
     }).compile();
     const app = testingModule.createNestApplication(new FastifyAdapter());

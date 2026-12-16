@@ -193,6 +193,7 @@ describe('AppModule ordinary human-login composition', () => {
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.CUSTOMER_MEMBERSHIP_LISTER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.ROLE_ASSIGNMENT_LISTER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.CUSTOMER_ROLE_READER);
+        expect(exportedProviders).not.toContain(IAM_DI_TOKENS.MEMBERSHIP_LABEL_SETTER);
         expect(exportedProviders).not.toContain(LogoutCustomerSessionService);
         expect(exportedProviders).not.toContain(ReloadCustomerAccessTokenRuntimeConfigurationService);
         expect(exportedProviders).not.toContain(ResolveMachinePrincipalService);

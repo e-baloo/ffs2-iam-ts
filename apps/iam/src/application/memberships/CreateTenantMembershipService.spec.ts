@@ -185,6 +185,12 @@ const createService = (runtime: SqliteApplicationRuntime): CreateTenantMembershi
         membershipDenied: () => {
             throw new Error('Customer membership audit factory is not used by this test.');
         },
+        membershipLabelChanged: () => {
+            throw new Error('Label audit factory is not used by this test.');
+        },
+        membershipLabelChangeDenied: () => {
+            throw new Error('Label audit factory is not used by this test.');
+        },
         tenantMembershipCreated: input =>
             buildTenantEvent(
                 `tenant-membership-event-${++eventNumber}`,

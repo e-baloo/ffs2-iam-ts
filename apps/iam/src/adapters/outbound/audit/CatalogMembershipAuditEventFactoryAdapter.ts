@@ -46,6 +46,32 @@ export class CatalogMembershipAuditEventFactoryAdapter implements MembershipAudi
         });
     }
 
+    membershipLabelChanged(input: Parameters<MembershipAuditEventFactoryPort['membershipLabelChanged']>[0]) {
+        return this.labelEvent(input, 'membership.customer.label_changed', 'completed');
+    }
+
+    membershipLabelChangeDenied(input: Parameters<MembershipAuditEventFactoryPort['membershipLabelChangeDenied']>[0]) {
+        return this.labelEvent(input, 'membership.customer.label_change_denied', input.reasonCode);
+    }
+
+    private labelEvent(
+        input: Parameters<MembershipAuditEventFactoryPort['membershipLabelChanged']>[0],
+        action: string,
+        reasonCode: string
+    ) {
+        return createCatalogAuditEvent(this.uuidV7, {
+            occurredAtMs: input.occurredAtMs,
+            action,
+            reasonCode,
+            origin: input.context.origin,
+            ...(input.context.actor === undefined ? {} : { actor: input.context.actor }),
+            subject: { type: 'customer-membership', id: `${input.userId}:${input.customerId}` },
+            scope: { customerId: input.customerId },
+            ...(input.context.correlationId === undefined ? {} : { correlationId: input.context.correlationId }),
+            ...(input.context.coordinationId === undefined ? {} : { coordinationId: input.context.coordinationId }),
+        });
+    }
+
     tenantMembershipCreated(input: Parameters<MembershipAuditEventFactoryPort['tenantMembershipCreated']>[0]) {
         return createCatalogAuditEvent(this.uuidV7, {
             occurredAtMs: input.occurredAtMs,

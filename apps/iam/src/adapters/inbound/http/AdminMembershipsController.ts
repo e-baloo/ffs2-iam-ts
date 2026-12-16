@@ -10,8 +10,10 @@
  * See LICENSE.md for the full license terms.
  */
 
-import { Controller, Get, Inject, Param, Req, Res, UseGuards } from '@nestjs/common';
+import { Controller, Get, Inject, Param, Put, Req, Res, UseGuards } from '@nestjs/common';
 import type { ListMembershipsService } from '../../../application/authorization/ListMembershipsService';
+import type { SetMembershipDisplayLabelService } from '../../../application/memberships/SetMembershipDisplayLabelService';
+import { parseMembershipDisplayLabel } from '../../../domain/memberships';
 import { IAM_DI_TOKENS } from '../../../application/ports/di/tokens';
 import { IAM_ADMINISTRATIVE_PERMISSIONS } from '../../../domain/authorization/IamAdministrativePermissions';
 import {
@@ -23,6 +25,8 @@ import {
 import {
     NOT_FOUND_BODY,
     UNAVAILABLE_BODY,
+    hasJsonContentType,
+    isPlainObject,
     readNumberedPageQuery,
     sendJson,
     type HttpReply,
@@ -38,7 +42,10 @@ import {
 @Controller('admin')
 @UseGuards(CustomerOperationGuard)
 export class AdminMembershipsController {
-    constructor(@Inject(IAM_DI_TOKENS.CUSTOMER_MEMBERSHIP_LISTER) private readonly memberships: ListMembershipsService) {}
+    constructor(
+        @Inject(IAM_DI_TOKENS.CUSTOMER_MEMBERSHIP_LISTER) private readonly memberships: ListMembershipsService,
+        @Inject(IAM_DI_TOKENS.MEMBERSHIP_LABEL_SETTER) private readonly labels: SetMembershipDisplayLabelService
+    ) {}
 
     @Get('memberships')
     @RequireCustomerOperation({ permissionId: IAM_ADMINISTRATIVE_PERMISSIONS.membershipRead, target: { kind: 'customer' } })
@@ -90,4 +97,69 @@ export class AdminMembershipsController {
             return sendJson(reply, 503, UNAVAILABLE_BODY);
         }
     }
+
+    /**
+     * Replaces, or with `null` clears, the display label this customer gives one of its members. Ordinary
+     * management mutation (strong session and RBAC, no extra recent-proof rule). The body is exactly
+     * `{"label": string | null}`. A User who is not a member of the token's customer is the same `404` as an
+     * unknown one; an unchanged label is still `204`.
+     */
+    @Put('memberships/:userId/label')
+    @RequireCustomerOperation({ permissionId: IAM_ADMINISTRATIVE_PERMISSIONS.membershipWrite, target: { kind: 'customer' } })
+    setMembershipLabel(
+        @Param('userId') userId: string,
+        @Req() request: HttpRequest,
+        @AuthorizedCustomer() principal: AuthorizedCustomerPrincipal | undefined,
+        @Res() reply: HttpReply
+    ): HttpReply {
+        if (!hasJsonContentType(request)) {
+            return sendJson(reply, 415, { error: 'unsupported-media-type' });
+        }
+
+        const label = readLabelBody(request.body);
+
+        if (label === undefined) {
+            return sendJson(reply, 400, { error: 'invalid-request' });
+        }
+
+        if (principal === undefined) {
+            return sendJson(reply, 403, { error: 'forbidden' });
+        }
+
+        if (!USER_ID_PATTERN.test(userId)) {
+            return sendJson(reply, 404, NOT_FOUND_BODY);
+        }
+
+        try {
+            const result = this.labels.execute({
+                customerId: principal.customerId,
+                userId,
+                label,
+                auditContext: { origin: 'http', actor: { kind: 'user', id: principal.userId } },
+            });
+
+            return result.status === 'completed' ? reply.code(204).send() : sendJson(reply, 404, NOT_FOUND_BODY);
+        } catch {
+            return sendJson(reply, 503, UNAVAILABLE_BODY);
+        }
+    }
 }
+
+const USER_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
+
+/** `string | null` for exactly `{label}` with a valid label; `undefined` for any other body (reject, never coerce). */
+const readLabelBody = (body: unknown): string | null | undefined => {
+    if (!isPlainObject(body) || Object.keys(body).length !== 1 || !('label' in body)) {
+        return undefined;
+    }
+
+    if (body.label === null) {
+        return null;
+    }
+
+    try {
+        return parseMembershipDisplayLabel(body.label);
+    } catch {
+        return undefined;
+    }
+};

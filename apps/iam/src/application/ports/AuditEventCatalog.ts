@@ -60,6 +60,8 @@ export const AUDIT_EVENT_CATALOG = Object.freeze({
         'tenant-membership-already-exists',
         'invalid-command',
     ] as const),
+    'membership.customer.label_changed': Object.freeze(['completed'] as const),
+    'membership.customer.label_change_denied': Object.freeze(['membership-not-found'] as const),
     'session.customer.created': Object.freeze(['completed'] as const),
     'session.customer.creation_denied': Object.freeze([
         'resolved-session-deadline-expired',

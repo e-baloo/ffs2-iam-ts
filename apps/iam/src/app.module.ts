@@ -37,6 +37,7 @@ import { ImportPermissionCatalogService } from './application/authorization/Impo
 import { PreparePermissionCatalogImportService } from './application/permissions/PreparePermissionCatalogImportService';
 import { NodePermissionCatalogManifestDigestAdapter } from './adapters/outbound/crypto/NodePermissionCatalogManifestDigestAdapter';
 import { ProvisionUserIdentityService } from './application/identities/ProvisionUserIdentityService';
+import { SetMembershipDisplayLabelService } from './application/memberships/SetMembershipDisplayLabelService';
 import { CreateCustomerMembershipService } from './application/memberships/CreateCustomerMembershipService';
 import { CreateTenantMembershipService } from './application/memberships/CreateTenantMembershipService';
 import { CreateMachinePrincipalService } from './application/machines/CreateMachinePrincipalService';
@@ -730,6 +731,15 @@ const readSqliteDatabasePath = (): string => {
                 clock: ClockPort,
                 auditEvents: MembershipAuditEventFactoryPort
             ) => new CreateCustomerMembershipService(unitOfWork, clock, auditEvents),
+        },
+        {
+            provide: IAM_DI_TOKENS.MEMBERSHIP_LABEL_SETTER,
+            inject: [IAM_DI_TOKENS.SQLITE_RUNTIME, COMMON_DI_TOKENS.CLOCK, IAM_DI_TOKENS.MEMBERSHIP_AUDIT_EVENTS],
+            useFactory: (
+                unitOfWork: IamUnitOfWorkPort,
+                clock: ClockPort,
+                auditEvents: MembershipAuditEventFactoryPort
+            ): SetMembershipDisplayLabelService => new SetMembershipDisplayLabelService(unitOfWork, clock, auditEvents),
         },
         {
             provide: CreateTenantMembershipService,

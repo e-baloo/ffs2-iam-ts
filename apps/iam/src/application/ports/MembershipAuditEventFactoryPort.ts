@@ -28,6 +28,8 @@ export type TenantMembershipDenialReason =
     | 'tenant-membership-already-exists'
     | 'invalid-command';
 
+export type MembershipLabelDenialReason = 'membership-not-found';
+
 export type MembershipAuditContext = {
     readonly origin: AuditOrigin;
     readonly actor?: AuditEvent['actor'];
@@ -50,6 +52,11 @@ export type TenantMembershipAuditInput = CustomerMembershipAuditInput & {
 export type MembershipAuditEventFactoryPort = {
     membershipCreated(input: CustomerMembershipAuditInput & { readonly membership: CustomerMembership<string> }): AuditEvent;
     membershipDenied(input: CustomerMembershipAuditInput & { readonly reasonCode: CustomerMembershipDenialReason }): AuditEvent;
+    /** The label value, before or after, is never part of the event: only that this membership's label changed. */
+    membershipLabelChanged(input: CustomerMembershipAuditInput): AuditEvent;
+    membershipLabelChangeDenied(
+        input: CustomerMembershipAuditInput & { readonly reasonCode: MembershipLabelDenialReason }
+    ): AuditEvent;
     tenantMembershipCreated(
         input: TenantMembershipAuditInput & { readonly membership: TenantMembership<string> }
     ): AuditEvent;

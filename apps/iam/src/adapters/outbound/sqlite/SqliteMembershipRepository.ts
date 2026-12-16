@@ -149,6 +149,33 @@ export class SqliteMembershipRepository implements MembershipRepositoryPort {
               );
     }
 
+    setCustomerMembershipDisplayLabel(
+        query: Readonly<{ userId: string; customerId: CustomerId; displayLabel: string | undefined; updatedAtMs: number }>
+    ): 'changed' | 'unchanged' | 'missing' {
+        validateTimestamp(query.updatedAtMs);
+        const label = query.displayLabel === undefined ? null : parseMembershipDisplayLabel(query.displayLabel);
+        const row = this.connection
+            .prepare('SELECT display_label FROM customer_memberships WHERE user_id = ? AND customer_id = ?')
+            .get(query.userId, query.customerId) as { readonly display_label: string | null } | undefined;
+
+        if (row === undefined) {
+            return 'missing';
+        }
+
+        if (row.display_label === label) {
+            return 'unchanged';
+        }
+
+        this.connection
+            .prepare(
+                `UPDATE customer_memberships SET display_label = ?, updated_at_ms = max(updated_at_ms, ?)
+                  WHERE user_id = ? AND customer_id = ?`
+            )
+            .run(label, query.updatedAtMs, query.userId, query.customerId);
+
+        return 'changed';
+    }
+
     createCustomerMembership(
         membership: CustomerMembership<string>,
         createdAtMs: number,
