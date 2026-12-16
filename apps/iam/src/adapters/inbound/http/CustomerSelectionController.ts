@@ -25,8 +25,10 @@ import {
     buildCookie,
     buildExpiredSelectionCookies,
     cookieLifetimeSeconds,
-    hasAllowedOrigin,
-    hasJsonContentType,
+    UNAVAILABLE_BODY,
+    isEmptyObject,
+    isPlainObject,
+    rejectUnsafeMutation,
     readQuery,
     readSingleOpaqueCookie,
     sendJson,
@@ -39,7 +41,7 @@ const MAX_PAGE_NUMBER = 1_000_000;
 const MAX_PAGE_SIZE = 100;
 const REFRESH_COOKIE_MAX_AGE_CAP_SECONDS = 400 * 24 * 60 * 60;
 
-const UNAVAILABLE = Object.freeze({ error: 'unavailable' });
+const UNAVAILABLE = UNAVAILABLE_BODY;
 const SELECTION_UNAVAILABLE = Object.freeze({ error: 'selection-unavailable' });
 
 /**
@@ -95,7 +97,7 @@ export class CustomerSelectionController {
     confirm(@Req() request: HttpRequest, @Body() body: unknown, @Res() reply: HttpReply): HttpReply | Promise<HttpReply> {
         setNoStoreHeaders(reply);
 
-        const rejection = this.rejectUnsafeMutation(request, reply);
+        const rejection = rejectUnsafeMutation(request, reply, this.configuration);
 
         if (rejection !== undefined) {
             return rejection;
@@ -124,7 +126,7 @@ export class CustomerSelectionController {
     cancel(@Req() request: HttpRequest, @Body() body: unknown, @Res() reply: HttpReply): HttpReply {
         setNoStoreHeaders(reply);
 
-        const rejection = this.rejectUnsafeMutation(request, reply);
+        const rejection = rejectUnsafeMutation(request, reply, this.configuration);
 
         if (rejection !== undefined) {
             return rejection;
@@ -207,19 +209,6 @@ export class CustomerSelectionController {
         }
     }
 
-    /** Origin first, then media type, before any credential is read or any service is called. */
-    private rejectUnsafeMutation(request: HttpRequest, reply: HttpReply): HttpReply | undefined {
-        if (this.configuration === null) {
-            return sendJson(reply, 503, UNAVAILABLE);
-        }
-
-        if (!hasAllowedOrigin(request, this.configuration)) {
-            return sendJson(reply, 403, { error: 'origin-not-allowed' });
-        }
-
-        return hasJsonContentType(request) ? undefined : sendJson(reply, 415, { error: 'unsupported-media-type' });
-    }
-
     private readCredentials(
         request: HttpRequest
     ): Readonly<{ ticket: string; browserBindingToken: string }> | undefined {
@@ -246,11 +235,6 @@ const readConfirmationBody = (body: unknown): string | undefined | null => {
         ? body.customerId
         : null;
 };
-
-const isPlainObject = (value: unknown): value is Record<string, unknown> =>
-    value !== null && typeof value === 'object' && !Array.isArray(value);
-
-const isEmptyObject = (value: unknown): boolean => isPlainObject(value) && Object.keys(value).length === 0;
 
 /** `undefined` for an invalid page request; otherwise only the integer parameters that were supplied. */
 const readPageRequest = (query: unknown): Readonly<{ page?: number; page_size?: number }> | undefined => {

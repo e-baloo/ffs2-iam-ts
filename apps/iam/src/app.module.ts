@@ -50,6 +50,7 @@ import { RevokeCustomerSessionService } from './application/sessions/RevokeCusto
 import { LogoutCustomerSessionService } from './application/sessions/LogoutCustomerSessionService';
 import { RotateCustomerSessionRefreshCredentialService } from './application/sessions/RotateCustomerSessionRefreshCredentialService';
 import { AuthenticateCustomerAccessTokenService } from './application/authentication/AuthenticateCustomerAccessTokenService';
+import { RefreshCustomerSessionService } from './application/sessions/RefreshCustomerSessionService';
 import { SwitchCustomerSessionService } from './application/sessions/SwitchCustomerSessionService';
 import { SystemClockAdapter } from './adapters/outbound/clock/SystemClockAdapter';
 import { DefaultConfigAdapter } from './adapters/outbound/config/DefaultConfigAdapter';
@@ -86,6 +87,7 @@ import { ListCustomerSelectionOptionsService } from './application/customer-sele
 import { CancelCustomerSelectionContextService } from './application/customer-selection/CancelCustomerSelectionContextService';
 import { HumanLoginController } from './adapters/inbound/http/HumanLoginController';
 import { CustomerSelectionController } from './adapters/inbound/http/CustomerSelectionController';
+import { CustomerSessionController } from './adapters/inbound/http/CustomerSessionController';
 import { readKeycloakHumanLoginConfiguration } from './adapters/outbound/config/KeycloakHumanLoginConfiguration';
 import { readKeycloakMachineClientCredentialsConfiguration } from './adapters/outbound/config/KeycloakMachineClientCredentialsConfiguration';
 import { KeycloakMachineClientCredentialsAuthenticatorAdapter } from './adapters/outbound/oidc/KeycloakMachineClientCredentialsAuthenticatorAdapter';
@@ -478,7 +480,13 @@ const readSqliteDatabasePath = (): string => {
 };
 
 @Module({
-    controllers: [HealthController, KeycloakBootstrapController, HumanLoginController, CustomerSelectionController],
+    controllers: [
+        HealthController,
+        KeycloakBootstrapController,
+        HumanLoginController,
+        CustomerSelectionController,
+        CustomerSessionController,
+    ],
     providers: [
         { provide: COMMON_DI_TOKENS.CLOCK, useClass: SystemClockAdapter },
         { provide: COMMON_DI_TOKENS.DURATION_PARSER, useClass: Iso8601DurationParserAdapter },
@@ -927,6 +935,38 @@ const readSqliteDatabasePath = (): string => {
                     failureLogger,
                     accessTokens
                 ),
+        },
+        {
+            provide: IAM_DI_TOKENS.CUSTOMER_SESSION_REFRESHER,
+            inject: [
+                IAM_DI_TOKENS.SQLITE_RUNTIME,
+                RotateCustomerSessionRefreshCredentialService,
+                COMMON_DI_TOKENS.REFRESH_CREDENTIALS,
+                IAM_DI_TOKENS.CUSTOMER_CONFIG,
+                COMMON_DI_TOKENS.DURATION_PARSER,
+                COMMON_DI_TOKENS.CLOCK,
+                IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_SIGNER,
+            ],
+            useFactory: (
+                unitOfWork: IamUnitOfWorkPort,
+                rotation: RotateCustomerSessionRefreshCredentialService,
+                refreshCredentials: RefreshCredentialPort,
+                customerConfig: CustomerConfigPort,
+                durationParser: DurationParserPort,
+                clock: ClockPort,
+                accessTokens: CustomerAccessTokenPort | null
+            ): RefreshCustomerSessionService | null =>
+                // Without a signing key a rotation could consume the credential and still issue nothing.
+                accessTokens === null
+                    ? null
+                    : new RefreshCustomerSessionService(
+                          unitOfWork,
+                          rotation,
+                          refreshCredentials,
+                          customerConfig,
+                          durationParser,
+                          clock
+                      ),
         },
         { provide: IAM_DI_TOKENS.CUSTOMER_CONFIG, useClass: DefaultConfigAdapter },
         KEYCLOAK_BOOTSTRAP_FLOW_PROVIDER,

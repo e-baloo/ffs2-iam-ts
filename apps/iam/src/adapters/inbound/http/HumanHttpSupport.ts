@@ -29,6 +29,7 @@ export type HttpRequest = {
     readonly headers: {
         readonly cookie?: string | string[];
         readonly origin?: string | string[];
+        readonly authorization?: string | string[];
         readonly 'content-type'?: string | string[];
     };
 };
@@ -133,4 +134,54 @@ export const hasJsonContentType = (request: HttpRequest): boolean => {
     const contentType = request.headers['content-type'];
 
     return typeof contentType === 'string' && /^application\/json\s*(?:;.*)?$/i.test(contentType);
+};
+
+export const UNAVAILABLE_BODY = Object.freeze({ error: 'unavailable' });
+
+export const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+    value !== null && typeof value === 'object' && !Array.isArray(value);
+
+export const isEmptyObject = (value: unknown): boolean => isPlainObject(value) && Object.keys(value).length === 0;
+
+/**
+ * Gate for every state-changing browser route: the configured transport, then the exact Origin, then the media
+ * type — all before a credential is read or a service is called. Returns the sent reply when the request is refused.
+ */
+export const rejectUnsafeMutation = (
+    request: HttpRequest,
+    reply: HttpReply,
+    configuration: HumanHttpConfiguration | null
+): HttpReply | undefined => {
+    if (configuration === null) {
+        return sendJson(reply, 503, UNAVAILABLE_BODY);
+    }
+
+    if (!hasAllowedOrigin(request, configuration)) {
+        return sendJson(reply, 403, { error: 'origin-not-allowed' });
+    }
+
+    return hasJsonContentType(request) ? undefined : sendJson(reply, 415, { error: 'unsupported-media-type' });
+};
+
+const MAX_BEARER_TOKEN_LENGTH = 16_384;
+const BEARER_PATTERN = /^Bearer ([A-Za-z0-9\-._~+/]+=*)$/;
+
+/** The single `Authorization: Bearer <token68>` credential, or undefined when absent, repeated or malformed. */
+export const readBearerToken = (request: HttpRequest): string | undefined => {
+    const header = request.headers.authorization;
+
+    if (typeof header !== 'string') {
+        return undefined;
+    }
+
+    const token = BEARER_PATTERN.exec(header)?.[1];
+
+    return token !== undefined && token.length <= MAX_BEARER_TOKEN_LENGTH ? token : undefined;
+};
+
+/** `401` with the Bearer challenge; the reason is deliberately not revealed. */
+export const sendUnauthenticated = (reply: HttpReply): HttpReply => {
+    reply.header('WWW-Authenticate', 'Bearer');
+
+    return sendJson(reply, 401, { error: 'unauthenticated' });
 };

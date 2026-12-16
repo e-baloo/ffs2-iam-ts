@@ -30,6 +30,7 @@ import { ReloadCustomerAccessTokenRuntimeConfigurationService } from './applicat
 import { AppModule } from './app.module';
 import type { KeycloakHumanLoginFlowPort } from './application/authentication/KeycloakHumanLoginFlowPort';
 import { CustomerSelectionController } from './adapters/inbound/http/CustomerSelectionController';
+import { CustomerSessionController } from './adapters/inbound/http/CustomerSessionController';
 import { HumanLoginController } from './adapters/inbound/http/HumanLoginController';
 import { KeycloakBootstrapController } from './adapters/inbound/http/KeycloakBootstrapController';
 import { KEYCLOAK_WEBAUTHN_UV_AMR } from './adapters/outbound/oidc/KeycloakAuthenticationEvidenceAdapter';
@@ -129,6 +130,7 @@ describe('AppModule human HTTP transport composition', () => {
             expect(testingModule.get(IAM_DI_TOKENS.CUSTOMER_SELECTION_LISTER)).toBeNull();
             expect(testingModule.get(IAM_DI_TOKENS.CUSTOMER_SELECTION_CONFIRMER)).toBeNull();
             expect(testingModule.get(IAM_DI_TOKENS.CUSTOMER_SELECTION_CANCELLER)).toBeNull();
+            expect(testingModule.get(IAM_DI_TOKENS.CUSTOMER_SESSION_REFRESHER)).toBeNull();
         } finally {
             await testingModule.close();
         }
@@ -156,7 +158,7 @@ describe('AppModule human HTTP transport composition', () => {
 });
 
 describe('AppModule ordinary human-login composition', () => {
-    it('keeps the ordinary login flow internal and exposes only the login and customer-selection controllers', () => {
+    it('keeps the ordinary login flow internal and exposes only the login, customer-selection and session-lifecycle controllers', () => {
         const controllers = Reflect.getMetadata(MODULE_METADATA.CONTROLLERS, AppModule);
         const exportedProviders = Reflect.getMetadata(MODULE_METADATA.EXPORTS, AppModule) ?? [];
 
@@ -165,6 +167,7 @@ describe('AppModule ordinary human-login composition', () => {
             KeycloakBootstrapController,
             HumanLoginController,
             CustomerSelectionController,
+            CustomerSessionController,
         ]);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.KEYCLOAK_HUMAN_LOGIN_FLOW);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_VERIFIER);
@@ -181,6 +184,7 @@ describe('AppModule ordinary human-login composition', () => {
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.ROLE_PERMISSION_MANAGER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.ROLE_ASSIGNMENT_MANAGER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.CUSTOMER_SESSION_SWITCHER);
+        expect(exportedProviders).not.toContain(IAM_DI_TOKENS.CUSTOMER_SESSION_REFRESHER);
         expect(exportedProviders).not.toContain(LogoutCustomerSessionService);
         expect(exportedProviders).not.toContain(ReloadCustomerAccessTokenRuntimeConfigurationService);
         expect(exportedProviders).not.toContain(ResolveMachinePrincipalService);
@@ -370,7 +374,10 @@ describe('AppModule ordinary human-login composition', () => {
                 ReloadCustomerAccessTokenRuntimeConfigurationService
             );
 
+            const sessionRefresher = testingModule.get(IAM_DI_TOKENS.CUSTOMER_SESSION_REFRESHER);
+
             expect(loginFlow).not.toBeNull();
+            expect(sessionRefresher).not.toBeNull();
             expect(authenticator).not.toBeNull();
             expect(authorizer).not.toBeNull();
             expect(catalogRevoker).not.toBeNull();

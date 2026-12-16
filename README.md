@@ -108,7 +108,7 @@ Required non-secret settings:
 | `IAM_KEYCLOAK_HUMAN_LOGIN_CLOCK_UNCERTAINTY_MS` | Integer `0`–`60000` milliseconds used for proof freshness checks. |
 | `IAM_KEYCLOAK_HUMAN_LOGIN_ALLOW_INSECURE_LOCALHOST` | Optional `true`/`false`; `true` is accepted only outside production and only for loopback HTTP endpoints. |
 
-`IAM_KEYCLOAK_HUMAN_LOGIN_CLIENT_SECRET` and the complete signer configuration are also required. This composes the internal flow; IAM is not a production-ready login service (no refresh, logout, switch, Bearer guard or live qualification yet).
+`IAM_KEYCLOAK_HUMAN_LOGIN_CLIENT_SECRET` and the complete signer configuration are also required. This composes the internal flow; IAM is not a production-ready login service (no reusable Bearer guard, multi-tab refresh coordination or live qualification yet).
 
 #### Human HTTP transport (login and customer selection)
 
@@ -120,7 +120,7 @@ All three variables are required together; omit all to leave the routes answerin
 | `IAM_HUMAN_HTTP_SELECTION_PATH` | SPA path the callback redirects to when a customer must be chosen. |
 | `IAM_HUMAN_HTTP_SIGNED_IN_PATH` | SPA path the callback redirects to after an automatic confirmation; must differ from the selection path. |
 
-Routes: `GET /auth/login/start`, `GET /auth/login/callback`, `GET /auth/customer-selection`, `POST /auth/customer-selection/confirm`, `POST /auth/customer-selection/cancel`. Credentials travel only in `__Host-` Secure/HttpOnly cookies; the access token is returned only in the JSON body of a successful confirmation.
+Routes: `GET /auth/login/start`, `GET /auth/login/callback`, `GET /auth/customer-selection`, `POST /auth/customer-selection/confirm`, `POST /auth/customer-selection/cancel`. Session lifecycle: `POST /auth/refresh` (refresh cookie), `POST /auth/logout` and `POST /auth/switch-customer` (Bearer access token). Credentials travel only in `__Host-` Secure/HttpOnly cookies; the access token is returned only in the JSON body of a successful confirmation.
 
 ### Separate local tooling variables
 
