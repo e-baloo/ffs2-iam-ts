@@ -21,6 +21,8 @@ import type {
     CustomerRoleListQuery,
     CustomerRoleSummary,
     RoleAssignmentSummary,
+    RoleDetailRecord,
+    RolePermissionRule,
     RoleRepositoryPort,
     ScopedRoleFacts,
 } from '../../../application/ports/RoleRepositoryPort';
@@ -273,6 +275,71 @@ export class SqliteRoleRepository implements RoleRepositoryPort {
         }
 
         return Object.freeze(referenced.sort());
+    }
+
+    findRoleDetail(roleId: string): RoleDetailRecord | undefined {
+        const row = this.connection
+            .prepare(
+                `SELECT r.role_id, r.name, r.scope_kind, r.customer_id, r.tenant_id, r.created_at_ms, r.updated_at_ms,
+                        coalesce(sum(p.effect = 'allow'), 0) AS allow_count,
+                        coalesce(sum(p.effect = 'deny'), 0) AS deny_count
+                   FROM roles r
+                   LEFT JOIN role_permissions p ON p.role_id = r.role_id
+                  WHERE r.role_id = ?
+                  GROUP BY r.role_id`
+            )
+            .get(roleId) as
+            | (RoleRow & {
+                  readonly name: string;
+                  readonly created_at_ms: number;
+                  readonly updated_at_ms: number;
+                  readonly allow_count: number;
+                  readonly deny_count: number;
+              })
+            | undefined;
+
+        if (row === undefined) {
+            return undefined;
+        }
+
+        return Object.freeze({
+            roleId: row.role_id,
+            name: row.name,
+            scope: scopeFromRow(row),
+            allowCount: row.allow_count,
+            denyCount: row.deny_count,
+            createdAtMs: row.created_at_ms,
+            updatedAtMs: row.updated_at_ms,
+        });
+    }
+
+    listRolePermissions(
+        query: Readonly<{ roleId: string; offset: number; limit: number }>
+    ): Readonly<{ items: readonly RolePermissionRule[]; totalItems: number }> {
+        if (
+            typeof query?.roleId !== 'string' ||
+            !Number.isSafeInteger(query.offset) ||
+            query.offset < 0 ||
+            !Number.isSafeInteger(query.limit) ||
+            query.limit < 1
+        ) {
+            throw new TypeError('Role permission list query is invalid.');
+        }
+
+        const total = this.connection
+            .prepare('SELECT count(*) AS total_items FROM role_permissions WHERE role_id = ?')
+            .get(query.roleId) as { readonly total_items: number };
+        const rows = this.connection
+            .prepare('SELECT permission_id, effect FROM role_permissions WHERE role_id = ? ORDER BY permission_id LIMIT ? OFFSET ?')
+            .all(query.roleId, query.limit, query.offset) as ReadonlyArray<{
+            readonly permission_id: string;
+            readonly effect: 'allow' | 'deny';
+        }>;
+
+        return Object.freeze({
+            items: Object.freeze(rows.map(row => Object.freeze({ permissionId: row.permission_id, effect: row.effect }))),
+            totalItems: total.total_items,
+        });
     }
 
     listRoleAssignments(

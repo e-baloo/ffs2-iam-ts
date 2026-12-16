@@ -52,6 +52,7 @@ import { RotateCustomerSessionRefreshCredentialService } from './application/ses
 import { AuthenticateCustomerAccessTokenService } from './application/authentication/AuthenticateCustomerAccessTokenService';
 import { ListCustomerRolesService } from './application/authorization/ListCustomerRolesService';
 import { ListMembershipsService } from './application/authorization/ListMembershipsService';
+import { ReadCustomerRoleService } from './application/authorization/ReadCustomerRoleService';
 import { ListRoleAssignmentsService } from './application/authorization/ListRoleAssignmentsService';
 import { RefreshCustomerSessionService } from './application/sessions/RefreshCustomerSessionService';
 import { SwitchCustomerSessionService } from './application/sessions/SwitchCustomerSessionService';
@@ -947,6 +948,11 @@ const readSqliteDatabasePath = (): string => {
             provide: IAM_DI_TOKENS.CUSTOMER_MEMBERSHIP_LISTER,
             inject: [IAM_DI_TOKENS.SQLITE_RUNTIME],
             useFactory: (unitOfWork: IamUnitOfWorkPort): ListMembershipsService => new ListMembershipsService(unitOfWork),
+        },
+        {
+            provide: IAM_DI_TOKENS.CUSTOMER_ROLE_READER,
+            inject: [IAM_DI_TOKENS.SQLITE_RUNTIME],
+            useFactory: (unitOfWork: IamUnitOfWorkPort): ReadCustomerRoleService => new ReadCustomerRoleService(unitOfWork),
         },
         {
             provide: IAM_DI_TOKENS.ROLE_ASSIGNMENT_LISTER,

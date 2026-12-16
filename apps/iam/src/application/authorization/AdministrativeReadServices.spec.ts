@@ -22,6 +22,7 @@ import { parseCustomerId, parseTenantId } from '../../domain/identifiers';
 import { createTenantKey } from '../../domain/organization';
 import { ListMembershipsService } from './ListMembershipsService';
 import { ListRoleAssignmentsService } from './ListRoleAssignmentsService';
+import { ReadCustomerRoleService } from './ReadCustomerRoleService';
 
 const ALPHA = '1000000001';
 const BETA = '1000000002';
@@ -120,6 +121,71 @@ describe('ListRoleAssignmentsService', () => {
     });
 });
 
+describe('ReadCustomerRoleService', () => {
+    it('returns the detail of a customer role with exact counts, and of a tenant role with its tenant', () => {
+        withDatabase(runtime => {
+            const service = new ReadCustomerRoleService(runtime);
+
+            expect(service.getRole({ customerId: ALPHA, roleId: 'r-rules' })).toEqual({
+                id: 'r-rules',
+                name: 'rules-role',
+                scope: { kind: 'customer' },
+                allow_count: 3,
+                deny_count: 1,
+                created_at_ms: 5,
+                updated_at_ms: 5,
+            });
+            expect(service.getRole({ customerId: ALPHA, roleId: 'r-paris' })).toMatchObject({
+                scope: { kind: 'tenant', tenant_id: 'paris' },
+                allow_count: 0,
+                deny_count: 0,
+            });
+        });
+    });
+
+    it('answers identically for unknown roles and for roles of another customer or the platform', () => {
+        withDatabase(runtime => {
+            const service = new ReadCustomerRoleService(runtime);
+
+            for (const [customerId, roleId] of [
+                [ALPHA, 'r-beta'],
+                [ALPHA, 'r-platform'],
+                [ALPHA, 'does-not-exist'],
+                [BETA, 'r-alpha'],
+                [BETA, 'r-paris'],
+            ] as const) {
+                expect(service.getRole({ customerId, roleId }), roleId).toBeUndefined();
+                expect(service.listRolePermissions({ customerId, roleId }), roleId).toBeUndefined();
+            }
+        });
+    });
+
+    it('lists the exact rules ordered by PermissionId and pages them without clamping', () => {
+        withDatabase(runtime => {
+            const service = new ReadCustomerRoleService(runtime);
+
+            expect(service.listRolePermissions({ customerId: ALPHA, roleId: 'r-rules' })).toEqual({
+                items: [
+                    { permission_id: 'bc-iam:role.read', effect: 'allow' },
+                    { permission_id: 'bc-orders:order.delete', effect: 'deny' },
+                    { permission_id: 'bc-orders:order.read', effect: 'allow' },
+                    { permission_id: 'bc-orders:order.write', effect: 'allow' },
+                ],
+                pagination: { page: 1, page_size: 25, total_items: 4, total_pages: 1 },
+            });
+            expect(service.listRolePermissions({ customerId: ALPHA, roleId: 'r-rules', page: 2, page_size: 10 })).toEqual({
+                items: [],
+                pagination: { page: 2, page_size: 10, total_items: 4, total_pages: 1 },
+            });
+            expect(service.listRolePermissions({ customerId: ALPHA, roleId: 'r-alpha' })?.pagination.total_items).toBe(0);
+
+            for (const request of [{ page: 0 }, { page_size: 9 }, { page_size: 101 }]) {
+                expect(() => service.listRolePermissions({ customerId: ALPHA, roleId: 'r-rules', ...request })).toThrow(TypeError);
+            }
+        });
+    });
+});
+
 const withDatabase = (run: (runtime: SqliteApplicationRuntime) => void): void => {
     const directory = mkdtempSync(join(tmpdir(), 'ffs2-iam-admin-reads-'));
     const filename = join(directory, 'iam.sqlite');
@@ -159,6 +225,14 @@ const withDatabase = (run: (runtime: SqliteApplicationRuntime) => void): void =>
                 tx.roles.createRole({ roleId, name, scope, permissionIds: [], deniedPermissionIds: [], createdAtMs: 1 });
 
             role('r-alpha', 'alpha-role', { kind: 'customer', customerId: alpha });
+            tx.roles.createRole({
+                roleId: 'r-rules',
+                name: 'rules-role',
+                scope: { kind: 'customer', customerId: alpha },
+                permissionIds: ['bc-iam:role.read', 'bc-orders:order.read', 'bc-orders:order.write'],
+                deniedPermissionIds: ['bc-orders:order.delete'],
+                createdAtMs: 5,
+            });
             role('r-paris', 'paris-role', parisScope);
             role('r-beta', 'beta-role', { kind: 'customer', customerId: beta });
             role('r-platform', 'platform-role', { kind: 'platform' });

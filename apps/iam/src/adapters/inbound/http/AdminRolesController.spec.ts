@@ -210,6 +210,110 @@ describe('AdminRolesController assignments', () => {
     });
 });
 
+describe('AdminRolesController detail', () => {
+    it('requires bc-iam:role.read at customer scope and reads only the principal\'s customer', async () => {
+        const authorizer = createAuthorizer();
+        const reader = createReader();
+        const app = await createApp(authorizer, createLister(), createAssignmentLister(), reader);
+
+        try {
+            const detail = await get(app, '/admin/roles/r-1', BEARER);
+
+            expect(detail.statusCode).toBe(200);
+            expect(detail.json()).toEqual(DETAIL);
+            expect(detail.headers['cache-control']).toContain('no-store');
+            expect(reader.getRole).toHaveBeenCalledExactlyOnceWith({ customerId: '1000000001', roleId: 'r-1' });
+
+            const rules = await get(app, '/admin/roles/r-1/permissions?page=2&page_size=10', BEARER);
+
+            expect(rules.statusCode).toBe(200);
+            expect(rules.json()).toEqual(RULES);
+            expect(reader.listRolePermissions).toHaveBeenCalledExactlyOnceWith({
+                customerId: '1000000001',
+                roleId: 'r-1',
+                page: 2,
+                page_size: 10,
+            });
+            expect(authorizer.execute).toHaveBeenCalledTimes(2);
+            expect(authorizer.execute).toHaveBeenLastCalledWith({
+                accessToken: 'header.payload.signature',
+                permissionId: 'bc-iam:role.read',
+                target: { kind: 'customer' },
+                requireRecentProof: false,
+            });
+        } finally {
+            await app.close();
+        }
+    });
+
+    it('answers one 404 for a missing role and a malformed id, and validates the page before reading', async () => {
+        const reader = createReader();
+        reader.getRole.mockReturnValueOnce(undefined);
+        reader.listRolePermissions.mockReturnValueOnce(undefined);
+        const app = await createApp(createAuthorizer(), createLister(), createAssignmentLister(), reader);
+
+        try {
+            for (const url of ['/admin/roles/other-customers-role', '/admin/roles/other-customers-role/permissions']) {
+                const missing = await get(app, url, BEARER);
+
+                expect(missing.statusCode, url).toBe(404);
+                expect(missing.json()).toEqual({ error: 'not-found' });
+            }
+
+            for (const id of ['%20', 'a%2Fb', '-leading', 'semi%3Bcolon']) {
+                for (const suffix of ['', '/permissions']) {
+                    const malformed = await get(app, `/admin/roles/${id}${suffix}`, BEARER);
+
+                    expect(malformed.statusCode, id + suffix).toBe(404);
+                    expect(malformed.json()).toEqual({ error: 'not-found' });
+                }
+            }
+
+            for (const query of ['page_size=9', 'page=0', 'customerId=1000000002', 'sort=permission_id']) {
+                expect((await get(app, `/admin/roles/r-1/permissions?${query}`, BEARER)).statusCode, query).toBe(400);
+            }
+
+            expect(reader.getRole).toHaveBeenCalledTimes(1);
+            expect(reader.listRolePermissions).toHaveBeenCalledTimes(1);
+        } finally {
+            await app.close();
+        }
+    });
+
+    it('is refused by the guard before any read, and fails closed when the read fails', async () => {
+        const authorizer = createAuthorizer();
+        const reader = createReader();
+        const app = await createApp(authorizer, createLister(), createAssignmentLister(), reader);
+
+        try {
+            for (const url of ['/admin/roles/r-1', '/admin/roles/r-1/permissions']) {
+                expect((await get(app, url, {})).statusCode, url).toBe(401);
+                authorizer.execute.mockResolvedValueOnce({ status: 'denied', reason: 'permission-not-in-role' });
+                expect((await get(app, url, BEARER)).statusCode, url).toBe(403);
+            }
+
+            expect(reader.getRole).not.toHaveBeenCalled();
+            expect(reader.listRolePermissions).not.toHaveBeenCalled();
+
+            reader.getRole.mockImplementationOnce(() => {
+                throw new Error('database detail');
+            });
+            reader.listRolePermissions.mockImplementationOnce(() => {
+                throw new Error('database detail');
+            });
+
+            for (const url of ['/admin/roles/r-1', '/admin/roles/r-1/permissions']) {
+                const outage = await get(app, url, BEARER);
+
+                expect(outage.statusCode, url).toBe(503);
+                expect(outage.body).not.toContain('database');
+            }
+        } finally {
+            await app.close();
+        }
+    });
+});
+
 const get = (app: Awaited<ReturnType<typeof createApp>>, url: string, headers: Record<string, string>) =>
     app.inject({ method: 'GET', url, headers });
 
@@ -221,17 +325,40 @@ const ASSIGNMENTS = Object.freeze({
     items: [{ principal_kind: 'user', principal_id: 'user-a', created_at_ms: 20 }],
     pagination: { page: 1, page_size: 25, total_items: 1, total_pages: 1 },
 });
+const DETAIL = Object.freeze({
+    id: 'r-1',
+    name: 'customer-iam-admin',
+    scope: { kind: 'customer' },
+    allow_count: 3,
+    deny_count: 0,
+    created_at_ms: 1,
+    updated_at_ms: 2,
+});
+const RULES = Object.freeze({
+    items: [{ permission_id: 'bc-iam:role.read', effect: 'allow' }],
+    pagination: { page: 2, page_size: 10, total_items: 11, total_pages: 2 },
+});
+const createReader = () => ({
+    getRole: vi.fn((_command: unknown): unknown => DETAIL),
+    listRolePermissions: vi.fn((_command: unknown): unknown => RULES),
+});
 const createAssignmentLister = () => ({ execute: vi.fn((_command: unknown): unknown => ASSIGNMENTS) });
 
 const createLister = () => ({ execute: vi.fn((_command: unknown): unknown => PAGE) });
 
-const createApp = async (authorizer: unknown, roles: unknown, assignments: unknown = createAssignmentLister()) => {
+const createApp = async (
+    authorizer: unknown,
+    roles: unknown,
+    assignments: unknown = createAssignmentLister(),
+    reader: unknown = createReader()
+) => {
     const testingModule = await Test.createTestingModule({
         controllers: [AdminRolesController],
         providers: [
             { provide: IAM_DI_TOKENS.CUSTOMER_OPERATION_AUTHORIZER, useValue: authorizer },
             { provide: IAM_DI_TOKENS.CUSTOMER_ROLE_LISTER, useValue: roles },
             { provide: IAM_DI_TOKENS.ROLE_ASSIGNMENT_LISTER, useValue: assignments },
+            { provide: IAM_DI_TOKENS.CUSTOMER_ROLE_READER, useValue: reader },
         ],
     }).compile();
     const app = testingModule.createNestApplication(new FastifyAdapter());

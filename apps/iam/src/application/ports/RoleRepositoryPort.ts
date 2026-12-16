@@ -45,6 +45,20 @@ export type CustomerRoleListQuery = Readonly<{
     limit: number;
 }>;
 
+/** A role with its owner scope and rule counts, for administrators. */
+export type RoleDetailRecord = Readonly<{
+    roleId: string;
+    name: string;
+    scope: AuthorizationScope;
+    allowCount: number;
+    denyCount: number;
+    createdAtMs: number;
+    updatedAtMs: number;
+}>;
+
+/** One exact rule of a role. */
+export type RolePermissionRule = Readonly<{ permissionId: string; effect: 'allow' | 'deny' }>;
+
 /** One principal holding a role. Only identifiers and the assignment time; no identity details. */
 export type RoleAssignmentSummary = Readonly<{
     principalKind: 'user' | 'machine-principal';
@@ -99,6 +113,12 @@ export type RoleRepositoryPort = {
     loadServicePrincipalRoleFacts(servicePrincipalId: string, scope: AuthorizationScope): ScopedRoleFacts;
     /** Subset of `permissionIds` that any role still allows or denies; used to fence catalog imports. */
     findRoleReferencedPermissionIds(permissionIds: readonly string[]): readonly string[];
+    /** A role of any scope with its counts, or `undefined`; the caller decides whether it may be shown. */
+    findRoleDetail(roleId: string): RoleDetailRecord | undefined;
+    /** Exact allow/deny rules of the role ordered by PermissionId; offset/limit are already validated. */
+    listRolePermissions(
+        query: Readonly<{ roleId: string; offset: number; limit: number }>
+    ): Readonly<{ items: readonly RolePermissionRule[]; totalItems: number }>;
     /** Users and machine principals holding the role, ordered by kind then id; offset/limit are already validated. */
     listRoleAssignments(
         query: Readonly<{ roleId: string; offset: number; limit: number }>

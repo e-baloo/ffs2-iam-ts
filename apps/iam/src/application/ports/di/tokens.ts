@@ -44,6 +44,7 @@ import type { CustomerSessionAuditEventFactoryPort } from '../CustomerSessionAud
 import type { KeycloakBootstrapFlowPort } from '../../authentication/KeycloakBootstrapFlowPort';
 import type { AuthenticateCustomerAccessTokenService } from '../../authentication/AuthenticateCustomerAccessTokenService';
 import type { AuthorizeCustomerOperationService } from '../../authorization/AuthorizeCustomerOperationService';
+import type { ReadCustomerRoleService } from '../../authorization/ReadCustomerRoleService';
 import type { ListMembershipsService } from '../../authorization/ListMembershipsService';
 import type { ListRoleAssignmentsService } from '../../authorization/ListRoleAssignmentsService';
 import type { ListCustomerRolesService } from '../../authorization/ListCustomerRolesService';
@@ -204,6 +205,10 @@ export const IAM_DI_TOKENS = Object.freeze({
     CUSTOMER_MEMBERSHIP_LISTER: createDiToken<ListMembershipsService>({
         bc: 'iam',
         binding: 'customer-membership-lister',
+    }),
+    CUSTOMER_ROLE_READER: createDiToken<ReadCustomerRoleService>({
+        bc: 'iam',
+        binding: 'customer-role-reader',
     }),
     ROLE_ASSIGNMENT_LISTER: createDiToken<ListRoleAssignmentsService>({
         bc: 'iam',

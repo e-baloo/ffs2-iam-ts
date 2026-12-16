@@ -11,6 +11,7 @@
  */
 
 import { Controller, Get, Inject, Param, Req, Res, UseGuards } from '@nestjs/common';
+import type { ReadCustomerRoleService } from '../../../application/authorization/ReadCustomerRoleService';
 import type { ListRoleAssignmentsService } from '../../../application/authorization/ListRoleAssignmentsService';
 import type { ListCustomerRolesService } from '../../../application/authorization/ListCustomerRolesService';
 import { IAM_DI_TOKENS } from '../../../application/ports/di/tokens';
@@ -40,7 +41,8 @@ import {
 export class AdminRolesController {
     constructor(
         @Inject(IAM_DI_TOKENS.CUSTOMER_ROLE_LISTER) private readonly roles: ListCustomerRolesService,
-        @Inject(IAM_DI_TOKENS.ROLE_ASSIGNMENT_LISTER) private readonly assignments: ListRoleAssignmentsService
+        @Inject(IAM_DI_TOKENS.ROLE_ASSIGNMENT_LISTER) private readonly assignments: ListRoleAssignmentsService,
+        @Inject(IAM_DI_TOKENS.CUSTOMER_ROLE_READER) private readonly roleReader: ReadCustomerRoleService
     ) {}
 
     /** Numbered page (ADR-029) of the customer-scoped roles of the caller's customer. */
@@ -64,6 +66,63 @@ export class AdminRolesController {
 
         try {
             return sendJson(reply, 200, this.roles.execute({ customerId: principal.customerId, ...page }));
+        } catch {
+            return sendJson(reply, 503, UNAVAILABLE_BODY);
+        }
+    }
+
+    /** One role of the caller's customer with its owner scope and rule counts; its rules are a separate page. */
+    @Get(':roleId')
+    @RequireCustomerOperation({ permissionId: IAM_ADMINISTRATIVE_PERMISSIONS.roleRead, target: { kind: 'customer' } })
+    getRole(
+        @Param('roleId') roleId: string,
+        @AuthorizedCustomer() principal: AuthorizedCustomerPrincipal | undefined,
+        @Res() reply: HttpReply
+    ): HttpReply {
+        if (principal === undefined) {
+            return sendJson(reply, 403, { error: 'forbidden' });
+        }
+
+        if (!ROLE_ID_PATTERN.test(roleId)) {
+            return sendJson(reply, 404, NOT_FOUND_BODY);
+        }
+
+        try {
+            const role = this.roleReader.getRole({ customerId: principal.customerId, roleId });
+
+            return role === undefined ? sendJson(reply, 404, NOT_FOUND_BODY) : sendJson(reply, 200, role);
+        } catch {
+            return sendJson(reply, 503, UNAVAILABLE_BODY);
+        }
+    }
+
+    /** Numbered page of a role's exact allow/deny rules, ordered by PermissionId; same ownership rule as the detail. */
+    @Get(':roleId/permissions')
+    @RequireCustomerOperation({ permissionId: IAM_ADMINISTRATIVE_PERMISSIONS.roleRead, target: { kind: 'customer' } })
+    listPermissions(
+        @Param('roleId') roleId: string,
+        @Req() request: HttpRequest,
+        @AuthorizedCustomer() principal: AuthorizedCustomerPrincipal | undefined,
+        @Res() reply: HttpReply
+    ): HttpReply {
+        const page = readNumberedPageQuery(request.query);
+
+        if (page === undefined) {
+            return sendJson(reply, 400, { error: 'invalid-request' });
+        }
+
+        if (principal === undefined) {
+            return sendJson(reply, 403, { error: 'forbidden' });
+        }
+
+        if (!ROLE_ID_PATTERN.test(roleId)) {
+            return sendJson(reply, 404, NOT_FOUND_BODY);
+        }
+
+        try {
+            const result = this.roleReader.listRolePermissions({ customerId: principal.customerId, roleId, ...page });
+
+            return result === undefined ? sendJson(reply, 404, NOT_FOUND_BODY) : sendJson(reply, 200, result);
         } catch {
             return sendJson(reply, 503, UNAVAILABLE_BODY);
         }
