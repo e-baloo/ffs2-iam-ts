@@ -30,6 +30,7 @@ import { CreateMachinePrincipalService } from './application/machines/CreateMach
 import { AddMachineClientBindingService } from './application/machines/AddMachineClientBindingService';
 import { RetireMachineClientBindingService } from './application/machines/RetireMachineClientBindingService';
 import { ResolveMachinePrincipalService } from './application/machines/ResolveMachinePrincipalService';
+import { AuthenticateMachineClientCredentialsService } from './application/machines/AuthenticateMachineClientCredentialsService';
 import { RevokeCustomerSessionService } from './application/sessions/RevokeCustomerSessionService';
 import { LogoutCustomerSessionService } from './application/sessions/LogoutCustomerSessionService';
 import { RotateCustomerSessionRefreshCredentialService } from './application/sessions/RotateCustomerSessionRefreshCredentialService';
@@ -294,6 +295,18 @@ const KEYCLOAK_MACHINE_CREDENTIALS_AUTHENTICATOR_PROVIDER = {
     },
 };
 
+const MACHINE_CLIENT_CREDENTIALS_FLOW_PROVIDER = {
+    provide: IAM_DI_TOKENS.MACHINE_CLIENT_CREDENTIALS_FLOW,
+    inject: [IAM_DI_TOKENS.MACHINE_CLIENT_CREDENTIALS_AUTHENTICATOR, ResolveMachinePrincipalService],
+    useFactory: (
+        authenticator: MachineClientCredentialsAuthenticatorPort | null,
+        machinePrincipalResolver: ResolveMachinePrincipalService
+    ): AuthenticateMachineClientCredentialsService | null =>
+        authenticator === null
+            ? null
+            : new AuthenticateMachineClientCredentialsService(authenticator, machinePrincipalResolver),
+};
+
 const readSqliteDatabasePath = (): string => {
     const configuredPath = process.env.IAM_DATABASE_PATH;
 
@@ -542,6 +555,7 @@ const readSqliteDatabasePath = (): string => {
         },
         KEYCLOAK_HUMAN_LOGIN_FLOW_PROVIDER,
         KEYCLOAK_MACHINE_CREDENTIALS_AUTHENTICATOR_PROVIDER,
+        MACHINE_CLIENT_CREDENTIALS_FLOW_PROVIDER,
         {
             provide: RotateCustomerSessionRefreshCredentialService,
             inject: [

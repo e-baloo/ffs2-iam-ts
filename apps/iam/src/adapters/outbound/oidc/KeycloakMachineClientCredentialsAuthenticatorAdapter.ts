@@ -18,12 +18,14 @@ import type {
     VerifiedMachineClientIdentity,
 } from '../../../application/ports/MachineClientCredentialsAuthenticatorPort';
 import {
+    isValidMachineClientCredentials,
+    MAX_MACHINE_CLIENT_IDENTIFIER_LENGTH,
+} from '../../../application/machines/MachineClientCredentialsValidation';
+import {
     areTrustedCanonicalProviderUrls,
     type KeycloakMachineClientCredentialsConfiguration,
 } from '../config/KeycloakMachineClientCredentialsConfiguration';
 
-const MAX_CLIENT_IDENTIFIER_LENGTH = 256;
-const MAX_CLIENT_SECRET_LENGTH = 4_096;
 const MAX_PROVIDER_ACCESS_TOKEN_LENGTH = 32_768;
 const MAX_TOKEN_RESPONSE_BYTES = 64 * 1_024;
 const MAX_PROVIDER_TOKEN_AGE_SECONDS = 300;
@@ -39,8 +41,8 @@ const KeycloakMachineAccessTokenClaimsSchema = z.object({
     sub: z.string().min(1).max(512),
     exp: z.number().int().positive().safe(),
     iat: z.number().int().positive().safe(),
-    client_id: z.string().min(1).max(MAX_CLIENT_IDENTIFIER_LENGTH),
-    azp: z.string().min(1).max(MAX_CLIENT_IDENTIFIER_LENGTH).optional(),
+    client_id: z.string().min(1).max(MAX_MACHINE_CLIENT_IDENTIFIER_LENGTH),
+    azp: z.string().min(1).max(MAX_MACHINE_CLIENT_IDENTIFIER_LENGTH).optional(),
 });
 
 export class KeycloakMachineClientCredentialsAuthenticationError extends Error {
@@ -84,7 +86,7 @@ export class KeycloakMachineClientCredentialsAuthenticatorAdapter implements Mac
     }
 
     async authenticate(credentials: MachineClientCredentials): Promise<VerifiedMachineClientIdentity> {
-        if (!isValidCredentials(credentials)) {
+        if (!isValidMachineClientCredentials(credentials)) {
             throw new KeycloakMachineClientCredentialsAuthenticationError();
         }
 
@@ -172,18 +174,6 @@ export class KeycloakMachineClientCredentialsAuthenticatorAdapter implements Mac
         }
     }
 }
-
-const isValidCredentials = (value: MachineClientCredentials): boolean =>
-    value !== null &&
-    typeof value === 'object' &&
-    typeof value.clientIdentifier === 'string' &&
-    value.clientIdentifier.length > 0 &&
-    value.clientIdentifier.length <= MAX_CLIENT_IDENTIFIER_LENGTH &&
-    value.clientIdentifier === value.clientIdentifier.trim() &&
-    !value.clientIdentifier.includes('\0') &&
-    typeof value.clientSecret === 'string' &&
-    value.clientSecret.length > 0 &&
-    value.clientSecret.length <= MAX_CLIENT_SECRET_LENGTH;
 
 const createBasicClientCredentials = (clientId: string, clientSecret: string): string => {
     const encodeFormComponent = (value: string): string => new URLSearchParams({ value }).toString().slice('value='.length);

@@ -36,6 +36,7 @@ import type { KeycloakHumanLoginFlowPort } from '../../authentication/KeycloakHu
 import type { CustomerAccessTokenPort, CustomerAccessTokenVerifierPort } from '../CustomerAccessTokenPort';
 import type { CustomerAccessTokenRuntimePort } from '../CustomerAccessTokenRuntimeConfigurationPort';
 import type { MachineClientCredentialsAuthenticatorPort } from '../MachineClientCredentialsAuthenticatorPort';
+import type { AuthenticateMachineClientCredentialsService } from '../../machines/AuthenticateMachineClientCredentialsService';
 
 /** Sole owner of shared technical token declarations in this application composition. */
 export const COMMON_DI_TOKENS = Object.freeze({
@@ -82,6 +83,10 @@ export const IAM_DI_TOKENS = Object.freeze({
     MACHINE_CLIENT_CREDENTIALS_AUTHENTICATOR: createDiToken<MachineClientCredentialsAuthenticatorPort | null>({
         bc: 'iam',
         binding: 'machine-client-credentials-authenticator',
+    }),
+    MACHINE_CLIENT_CREDENTIALS_FLOW: createDiToken<AuthenticateMachineClientCredentialsService | null>({
+        bc: 'iam',
+        binding: 'machine-client-credentials-flow',
     }),
     CUSTOMER_ACCESS_TOKEN_SIGNER: createDiToken<CustomerAccessTokenPort | null>({
         bc: 'iam',

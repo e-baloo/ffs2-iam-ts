@@ -95,11 +95,15 @@ describe('AppModule ordinary human-login composition', () => {
         expect(exportedProviders).not.toContain(ReloadCustomerAccessTokenRuntimeConfigurationService);
         expect(exportedProviders).not.toContain(ResolveMachinePrincipalService);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.MACHINE_CLIENT_CREDENTIALS_AUTHENTICATOR);
+        expect(exportedProviders).not.toContain(IAM_DI_TOKENS.MACHINE_CLIENT_CREDENTIALS_FLOW);
 
         const providers = Reflect.getMetadata(MODULE_METADATA.PROVIDERS, AppModule) as readonly unknown[];
         expect(providers).toContainEqual(expect.objectContaining({ provide: ResolveMachinePrincipalService }));
         expect(providers).toContainEqual(
             expect.objectContaining({ provide: IAM_DI_TOKENS.MACHINE_CLIENT_CREDENTIALS_AUTHENTICATOR })
+        );
+        expect(providers).toContainEqual(
+            expect.objectContaining({ provide: IAM_DI_TOKENS.MACHINE_CLIENT_CREDENTIALS_FLOW })
         );
     });
 
