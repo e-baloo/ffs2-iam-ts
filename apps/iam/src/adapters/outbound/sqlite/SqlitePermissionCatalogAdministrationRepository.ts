@@ -13,18 +13,20 @@
 import type Database from 'better-sqlite3';
 import { CustomerIdSchema } from '../../../domain/identifiers';
 import { isValidPermissionId } from '../../../domain/authorization/PermissionSelector';
+import { isValidMachineResourceIdentifier } from '../../../domain/authorization/MachineTokenAudience';
 import {
     RESERVED_IAM_PERMISSION_CATALOG_NAMESPACE,
 } from '../../../domain/authorization/PermissionCatalogManifest';
 import type {
     CustomerPermissionCatalogApproval,
     PermissionCatalogAdministrationRepositoryPort,
-    PermissionCatalogApprovalCatalog,
+    PermissionCatalogSnapshot,
 } from '../../../application/ports/PermissionCatalogAdministrationRepositoryPort';
 import { SlugSchema } from '../../../types/Slug';
 
 type CatalogApprovalRow = {
     readonly catalog_namespace: string;
+    readonly resource_identifier: string;
     readonly catalog_version: number;
     readonly manifest_sha256: string;
     readonly imported_by_operator_user_id: string | null;
@@ -37,17 +39,18 @@ type CustomerApprovalRow = {
 
 const SHA256_HEX_PATTERN = /^[0-9a-f]{64}(?![\s\S])/;
 
-/** Reads and replaces customer catalog approvals inside the caller's IAM transaction. */
+/** Reads, imports and approves permission catalogs inside the caller's IAM transaction. */
 export class SqlitePermissionCatalogAdministrationRepository implements PermissionCatalogAdministrationRepositoryPort {
     constructor(private readonly connection: Database.Database) {}
 
-    findCatalogForApproval(catalogNamespace: string): PermissionCatalogApprovalCatalog | undefined {
+    findCatalog(catalogNamespace: string): PermissionCatalogSnapshot | undefined {
         if (!isValidCatalogNamespace(catalogNamespace)) {
             return undefined;
         }
 
         const rows = this.connection.prepare(`
             SELECT permission_catalogs.catalog_namespace,
+                   permission_catalogs.resource_identifier,
                    permission_catalogs.catalog_version,
                    permission_catalogs.manifest_sha256,
                    permission_catalogs.imported_by_operator_user_id,
@@ -67,6 +70,7 @@ export class SqlitePermissionCatalogAdministrationRepository implements Permissi
 
         if (
             first.catalog_namespace !== catalogNamespace ||
+            !isValidMachineResourceIdentifier(first.resource_identifier) ||
             !Number.isSafeInteger(first.catalog_version) ||
             first.catalog_version < 1 ||
             !SHA256_HEX_PATTERN.test(first.manifest_sha256) ||
@@ -79,6 +83,7 @@ export class SqlitePermissionCatalogAdministrationRepository implements Permissi
 
         return Object.freeze({
             catalogNamespace,
+            resourceIdentifier: first.resource_identifier,
             revision: Object.freeze({
                 catalogVersion: first.catalog_version,
                 manifestSha256: first.manifest_sha256,
@@ -88,6 +93,124 @@ export class SqlitePermissionCatalogAdministrationRepository implements Permissi
                 ? {}
                 : { importedByOperatorUserId: first.imported_by_operator_user_id }),
         });
+    }
+
+    findCatalogNamespaceByResourceIdentifier(resourceIdentifier: string): string | undefined {
+        if (!isValidMachineResourceIdentifier(resourceIdentifier)) {
+            return undefined;
+        }
+
+        const row = this.connection.prepare(`
+            SELECT catalog_namespace FROM permission_catalogs WHERE resource_identifier = ?
+        `).get(resourceIdentifier) as { readonly catalog_namespace: string } | undefined;
+
+        return row?.catalog_namespace;
+    }
+
+    findReferencedPermissionIds(catalogNamespace: string, permissionIds: readonly string[]): readonly string[] {
+        if (!isValidCatalogNamespace(catalogNamespace) || !Array.isArray(permissionIds)) {
+            throw new TypeError('Permission reference lookup is invalid.');
+        }
+
+        const findCustomerScopeReference = this.connection.prepare(`
+            SELECT 1 FROM customer_permission_scope_approvals
+            WHERE catalog_namespace = ? AND permission_id = ?
+            LIMIT 1
+        `);
+        const referenced: string[] = [];
+
+        for (const permissionId of new Set(permissionIds)) {
+            if (findCustomerScopeReference.get(catalogNamespace, permissionId) !== undefined) {
+                referenced.push(permissionId);
+            }
+        }
+
+        return Object.freeze(referenced.sort());
+    }
+
+    applyCatalogImport(
+        input: Parameters<PermissionCatalogAdministrationRepositoryPort['applyCatalogImport']>[0]
+    ): void {
+        if (
+            !isValidCatalogNamespace(input.catalogNamespace) ||
+            !isValidMachineResourceIdentifier(input.resourceIdentifier) ||
+            !Number.isSafeInteger(input.revision?.catalogVersion) ||
+            input.revision.catalogVersion < 1 ||
+            !SHA256_HEX_PATTERN.test(input.revision.manifestSha256) ||
+            !Number.isSafeInteger(input.importedAtMs) ||
+            input.importedAtMs < 0 ||
+            typeof input.importedByOperatorUserId !== 'string' ||
+            input.importedByOperatorUserId.length === 0 ||
+            !Array.isArray(input.permissionIds) ||
+            input.permissionIds.some(
+                permissionId =>
+                    !isValidPermissionId(permissionId) || !belongsToNamespace(permissionId, input.catalogNamespace)
+            ) ||
+            new Set(input.permissionIds).size !== input.permissionIds.length
+        ) {
+            throw new TypeError('Permission catalog import is invalid.');
+        }
+
+        const updated = this.connection.prepare(`
+            UPDATE permission_catalogs
+            SET catalog_version = ?,
+                manifest_sha256 = ?,
+                imported_at_ms = ?,
+                imported_by_operator_user_id = ?
+            WHERE catalog_namespace = ?
+                AND resource_identifier = ?
+                AND catalog_version < ?
+        `).run(
+            input.revision.catalogVersion,
+            input.revision.manifestSha256,
+            input.importedAtMs,
+            input.importedByOperatorUserId,
+            input.catalogNamespace,
+            input.resourceIdentifier,
+            input.revision.catalogVersion
+        );
+
+        if (updated.changes === 0) {
+            // Plain INSERT: an existing namespace or resource that was not advanced above fails on its key.
+            this.connection.prepare(`
+                INSERT INTO permission_catalogs (
+                    catalog_namespace, resource_identifier, catalog_version, manifest_sha256,
+                    imported_at_ms, imported_by_operator_user_id
+                ) VALUES (?, ?, ?, ?, ?, ?)
+            `).run(
+                input.catalogNamespace,
+                input.resourceIdentifier,
+                input.revision.catalogVersion,
+                input.revision.manifestSha256,
+                input.importedAtMs,
+                input.importedByOperatorUserId
+            );
+        }
+
+        const currentRows = this.connection.prepare(`
+            SELECT permission_id FROM permission_catalog_entries WHERE catalog_namespace = ?
+        `).all(input.catalogNamespace) as readonly { readonly permission_id: string }[];
+        const current = new Set(currentRows.map(row => row.permission_id));
+        const next = new Set(input.permissionIds);
+        // Removal relies on the ON DELETE RESTRICT foreign keys as a last line of defense against dangling approvals.
+        const deleteEntry = this.connection.prepare(`
+            DELETE FROM permission_catalog_entries WHERE catalog_namespace = ? AND permission_id = ?
+        `);
+        const insertEntry = this.connection.prepare(`
+            INSERT INTO permission_catalog_entries (catalog_namespace, permission_id) VALUES (?, ?)
+        `);
+
+        for (const permissionId of current) {
+            if (!next.has(permissionId)) {
+                deleteEntry.run(input.catalogNamespace, permissionId);
+            }
+        }
+
+        for (const permissionId of next) {
+            if (!current.has(permissionId)) {
+                insertEntry.run(input.catalogNamespace, permissionId);
+            }
+        }
     }
 
     findCustomerApproval(

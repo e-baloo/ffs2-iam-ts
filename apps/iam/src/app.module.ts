@@ -25,6 +25,9 @@ import { CatalogCustomerSelectionAuditEventFactoryAdapter } from './adapters/out
 import { CatalogMachinePrincipalAuditEventFactoryAdapter } from './adapters/outbound/audit/CatalogMachinePrincipalAuditEventFactoryAdapter';
 import { CatalogPermissionCatalogAuditEventFactoryAdapter } from './adapters/outbound/audit/CatalogPermissionCatalogAuditEventFactoryAdapter';
 import { ApprovePermissionCatalogService } from './application/authorization/ApprovePermissionCatalogService';
+import { ImportPermissionCatalogService } from './application/authorization/ImportPermissionCatalogService';
+import { PreparePermissionCatalogImportService } from './application/permissions/PreparePermissionCatalogImportService';
+import { NodePermissionCatalogManifestDigestAdapter } from './adapters/outbound/crypto/NodePermissionCatalogManifestDigestAdapter';
 import { ProvisionUserIdentityService } from './application/identities/ProvisionUserIdentityService';
 import { CreateCustomerMembershipService } from './application/memberships/CreateCustomerMembershipService';
 import { CreateTenantMembershipService } from './application/memberships/CreateTenantMembershipService';
@@ -415,6 +418,28 @@ const readSqliteDatabasePath = (): string => {
                           unitOfWork,
                           clock,
                           auditEvents,
+                          humanLoginConfiguration.clockUncertaintyMs
+                      );
+            },
+        },
+        {
+            provide: IAM_DI_TOKENS.PERMISSION_CATALOG_IMPORTER,
+            inject: [IAM_DI_TOKENS.SQLITE_RUNTIME, COMMON_DI_TOKENS.CLOCK, IAM_DI_TOKENS.PERMISSION_CATALOG_AUDIT_EVENTS],
+            useFactory: (
+                unitOfWork: IamUnitOfWorkPort,
+                clock: ClockPort,
+                auditEvents: PermissionCatalogAuditEventFactoryPort
+            ) => {
+                // Same gate as approval: operator proof freshness depends on the configured provider clock bound.
+                const humanLoginConfiguration = readKeycloakHumanLoginConfiguration();
+
+                return humanLoginConfiguration === undefined
+                    ? null
+                    : new ImportPermissionCatalogService(
+                          unitOfWork,
+                          clock,
+                          auditEvents,
+                          new PreparePermissionCatalogImportService(new NodePermissionCatalogManifestDigestAdapter()),
                           humanLoginConfiguration.clockUncertaintyMs
                       );
             },

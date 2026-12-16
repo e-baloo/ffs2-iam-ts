@@ -10,7 +10,6 @@
  * See LICENSE.md for the full license terms.
  */
 
-import { AuthenticationProofV1Schema, isAuthenticationProofFreshAt } from '../authentication/AuthenticationProof';
 import type { AuthenticatedCustomerPrincipal } from '../authentication/AuthenticateCustomerAccessTokenService';
 import { executeAuditedCommand, IamCommandDenied } from '../commands/executeAuditedCommand';
 import type { ClockPort } from '../ports/ClockPort';
@@ -20,13 +19,13 @@ import type {
     PlatformOperatorPermissionCatalogAuditContext,
 } from '../ports/PermissionCatalogAuditEventFactoryPort';
 import type { IamTransactionPort, IamUnitOfWorkPort } from '../ports/IamTransactionPort';
+import { hasActiveOperatorWithFreshProof, readAuthenticatedPrincipal } from './PlatformOperatorRecentProof';
 import type { PermissionCatalogRevision } from '../../domain/authorization/PermissionCatalogImportDecision';
 import { planPermissionCatalogScopeApprovalReplacement } from '../../domain/authorization/PermissionCatalogScopeApprovalReplacement';
 import { RESERVED_IAM_PERMISSION_CATALOG_NAMESPACE } from '../../domain/authorization/PermissionCatalogManifest';
 import { CustomerIdSchema } from '../../domain/identifiers';
 import type { CustomerId } from '../../domain/identifiers';
 import { SlugSchema } from '../../types/Slug';
-import { UuidV7Schema } from '../../types/UuidV7';
 
 export type ApprovePermissionCatalogCommand = Readonly<{
     customerId: string;
@@ -126,15 +125,9 @@ export class ApprovePermissionCatalogService {
                 id: resolvedOperatorUserId,
             };
 
-            const verifiedSessionEvidence = readCurrentOperatorSessionEvidence(transaction, principal, nowMs);
-
             if (
                 operatorStatus !== 'active' ||
-                verifiedSessionEvidence === undefined ||
-                !isAuthenticationProofFreshAt(verifiedSessionEvidence.proof, nowMs, {
-                    clockUncertaintyMs: this.clockUncertaintyMs,
-                    timestampPrecisionMs: verifiedSessionEvidence.timestampPrecisionMs,
-                })
+                !hasActiveOperatorWithFreshProof(transaction, principal, nowMs, this.clockUncertaintyMs)
             ) {
                 return deny('approver-not-authorized');
             }
@@ -145,7 +138,7 @@ export class ApprovePermissionCatalogService {
                 return deny('invalid-command');
             }
 
-            const catalog = transaction.permissionCatalogs.findCatalogForApproval(resolvedNamespace);
+            const catalog = transaction.permissionCatalogs.findCatalog(resolvedNamespace);
 
             if (catalog === undefined) {
                 return deny('catalog-not-found', { customerId: requestedCustomerId });
@@ -185,16 +178,7 @@ export class ApprovePermissionCatalogService {
 
             const effectAtMs = this.readNowMs();
 
-            const effectSessionEvidence = readCurrentOperatorSessionEvidence(transaction, principal, effectAtMs);
-
-            if (
-                transaction.platformOperators.findPlatformOperatorStatus(approverUserId) !== 'active' ||
-                effectSessionEvidence === undefined ||
-                !isAuthenticationProofFreshAt(effectSessionEvidence.proof, effectAtMs, {
-                    clockUncertaintyMs: this.clockUncertaintyMs,
-                    timestampPrecisionMs: effectSessionEvidence.timestampPrecisionMs,
-                })
-            ) {
+            if (!hasActiveOperatorWithFreshProof(transaction, principal, effectAtMs, this.clockUncertaintyMs)) {
                 return deny('approver-not-authorized', catalogTarget);
             }
 
@@ -288,110 +272,6 @@ const readRevision = (value: unknown): PermissionCatalogRevision | undefined => 
         manifestSha256: revision.manifestSha256,
     });
 };
-
-const readAuthenticatedPrincipal = (value: unknown): AuthenticatedCustomerPrincipal | undefined => {
-    if (value === null || typeof value !== 'object' || Array.isArray(value)) {
-        return undefined;
-    }
-
-    const principal = value as Record<string, unknown>;
-    const userId = principal.userId;
-    const sessionId = UuidV7Schema.safeParse(principal.sessionId);
-    const customerId = CustomerIdSchema.safeParse(principal.customerId);
-    const authenticationConnectionId = principal.authenticationConnectionId;
-    const authenticationEvidence = principal.authenticationEvidence;
-
-    if (
-        typeof userId !== 'string' ||
-        userId.length === 0 ||
-        !sessionId.success ||
-        !customerId.success ||
-        !Number.isSafeInteger(principal.userSecurityEpoch) ||
-        (principal.userSecurityEpoch as number) < 0 ||
-        !Number.isSafeInteger(principal.accessTokenExpiresAtMs) ||
-        (principal.accessTokenExpiresAtMs as number) < 1 ||
-        !Number.isSafeInteger(principal.sessionVersion) ||
-        (principal.sessionVersion as number) < 0 ||
-        !(
-            authenticationConnectionId === null ||
-            (typeof authenticationConnectionId === 'string' &&
-                authenticationConnectionId.length > 0 &&
-                authenticationConnectionId.length <= 128)
-        ) ||
-        authenticationEvidence === null ||
-        typeof authenticationEvidence !== 'object' ||
-        Array.isArray(authenticationEvidence)
-    ) {
-        return undefined;
-    }
-
-    const evidence = authenticationEvidence as Record<string, unknown>;
-    const proof = AuthenticationProofV1Schema.safeParse(evidence.proof);
-
-    if (!proof.success || !Number.isSafeInteger(evidence.timestampPrecisionMs) || (evidence.timestampPrecisionMs as number) < 1) {
-        return undefined;
-    }
-
-    return Object.freeze({
-        userId,
-        sessionId: sessionId.data,
-        customerId: customerId.data,
-        userSecurityEpoch: principal.userSecurityEpoch as number,
-        accessTokenExpiresAtMs: principal.accessTokenExpiresAtMs as number,
-        sessionVersion: principal.sessionVersion as number,
-        authenticationConnectionId,
-        authenticationEvidence: Object.freeze({
-            proof: Object.freeze(proof.data),
-            timestampPrecisionMs: evidence.timestampPrecisionMs as number,
-        }),
-    });
-};
-
-const readCurrentOperatorSessionEvidence = (
-    transaction: IamTransactionPort,
-    principal: AuthenticatedCustomerPrincipal,
-    nowMs: number
-): AuthenticatedCustomerPrincipal['authenticationEvidence'] | undefined => {
-    const session = transaction.sessions.findCustomerSession(principal.sessionId);
-
-    if (
-        session === undefined ||
-        session.sessionId !== principal.sessionId ||
-        session.userId !== principal.userId ||
-        session.customerId !== principal.customerId ||
-        session.version !== principal.sessionVersion ||
-        session.userSecurityEpoch !== principal.userSecurityEpoch ||
-        session.revokedAtMs !== null ||
-        session.createdAtMs > nowMs ||
-        session.lastActivityAtMs > nowMs ||
-        session.idleTimeoutMs < 1 ||
-        session.idleExpiresAtMs <= nowMs ||
-        session.absoluteExpiresAtMs <= nowMs ||
-        principal.accessTokenExpiresAtMs <= nowMs ||
-        principal.accessTokenExpiresAtMs > Math.min(session.idleExpiresAtMs, session.absoluteExpiresAtMs) ||
-        principal.authenticationConnectionId !== session.authenticationConnectionId ||
-        transaction.identities.findUserStatus(principal.userId) !== 'active' ||
-        transaction.identities.findUserSecurityEpoch(principal.userId) !== principal.userSecurityEpoch ||
-        transaction.memberships.findCustomerMembership(principal.userId, principal.customerId)?.status !== 'active' ||
-        transaction.memberships.findCustomerStatus(principal.customerId) !== 'active' ||
-        session.authenticationEvidence === null ||
-        !sameAuthenticationEvidence(session.authenticationEvidence, principal.authenticationEvidence)
-    ) {
-        return undefined;
-    }
-
-    return session.authenticationEvidence;
-};
-
-const sameAuthenticationEvidence = (
-    left: AuthenticatedCustomerPrincipal['authenticationEvidence'],
-    right: AuthenticatedCustomerPrincipal['authenticationEvidence']
-): boolean =>
-    left.timestampPrecisionMs === right.timestampPrecisionMs &&
-    left.proof.version === right.proof.version &&
-    left.proof.method === right.proof.method &&
-    left.proof.uv === right.proof.uv &&
-    left.proof.authenticated_at_ms === right.proof.authenticated_at_ms;
 
 const sameRevision = (left: PermissionCatalogRevision, right: PermissionCatalogRevision): boolean =>
     left.catalogVersion === right.catalogVersion && left.manifestSha256 === right.manifestSha256;

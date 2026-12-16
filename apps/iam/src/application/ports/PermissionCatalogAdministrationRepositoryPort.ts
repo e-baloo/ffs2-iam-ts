@@ -13,10 +13,12 @@
 import type { CustomerId } from '../../domain/identifiers';
 import type { PermissionCatalogRevision } from '../../domain/authorization/PermissionCatalogImportDecision';
 
-export type PermissionCatalogApprovalCatalog = Readonly<{
+export type PermissionCatalogSnapshot = Readonly<{
     catalogNamespace: string;
+    resourceIdentifier: string;
     revision: PermissionCatalogRevision;
     permissionIds: readonly string[];
+    /** Absent for rows created before operator provenance existed; such revisions cannot be approved. */
     importedByOperatorUserId?: string;
 }>;
 
@@ -27,7 +29,23 @@ export type CustomerPermissionCatalogApproval = Readonly<{
 
 /** Transaction-scoped catalog administration; never exposed through the machine token read port. */
 export type PermissionCatalogAdministrationRepositoryPort = {
-    findCatalogForApproval(catalogNamespace: string): PermissionCatalogApprovalCatalog | undefined;
+    findCatalog(catalogNamespace: string): PermissionCatalogSnapshot | undefined;
+    /** Namespace that currently owns an exact resource identifier, if any. */
+    findCatalogNamespaceByResourceIdentifier(resourceIdentifier: string): string | undefined;
+    /**
+     * Subset of `permissionIds` still referenced by retained IAM state (customer scope approvals today; roles once
+     * persisted). A catalog revision may not remove any of them.
+     */
+    findReferencedPermissionIds(catalogNamespace: string, permissionIds: readonly string[]): readonly string[];
+    /** Creates or advances the catalog row and replaces its complete entry set. Callers check references first. */
+    applyCatalogImport(input: Readonly<{
+        catalogNamespace: string;
+        resourceIdentifier: string;
+        revision: PermissionCatalogRevision;
+        permissionIds: readonly string[];
+        importedAtMs: number;
+        importedByOperatorUserId: string;
+    }>): void;
     findCustomerApproval(
         customerId: CustomerId,
         catalogNamespace: string

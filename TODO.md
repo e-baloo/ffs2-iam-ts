@@ -1,6 +1,6 @@
 # TODO — Migration IAM vers Keycloak
 
-Dernière mise à jour : 2026-12-16.
+Dernière mise à jour : 2026-12-16 (import de catalogue interne ajouté).
 
 `[x]` signifie que le point est réalisé et vérifié dans le périmètre indiqué. `[ ]` signifie qu’il reste à faire. La présence d’une configuration ou d’un test unitaire ne vaut pas qualification d’un parcours réel.
 
@@ -120,7 +120,8 @@ KEYCLOAK_POC_ISSUER=http://localhost:18081/realms/iam-passkey-test \
   - [x] Ajouter la migration 016 et le lecteur transactionnel SQLite : ressource exacte→namespace du catalogue, PermissionIds courants, approbation du catalogue par customer et ensemble des PermissionIds explicitement approuvés. Aucune donnée n’est seedée; les ressources inconnues, customers inactifs et scopes non approuvés échouent sans émission.
   - [x] Figer le contrat interne du manifeste versionné (schema exact, JSON canonique, SHA-256, version monotone et retry idempotent exact) et le remplacement atomique de l’ensemble complet des scopes; implémenter validation/empreinte/décision et planification de remplacement non mutantes (2026-12-16). Un ensemble vide approuve zéro scope sans retirer l’approbation du catalogue.
   - [x] Approuver le modèle de confiance V1 (opérateur IAM autorisé, sans signature BC ni source distante) et les quatre événements audit import/approbation, avec révision version+SHA-256 et portée customer pour une approbation (2026-12-16); migration 017 et factories/validation d’événements implémentées.
-  - [ ] Implémenter ensuite les mutations autorisées des catalogues et approbations par customer, avec opérateur actif, preuve récente stricte, importateur et approbateur distincts, et audit/outbox atomiques. Inclure le rejet atomique d’un import qui retirerait une PermissionId encore référencée par un rôle. Ne pas ajouter de route publique à ce stade.
+  - [x] Implémenter les mutations internes des catalogues et approbations par customer : opérateur actif, preuve stricte revérifiée au point d’effet, importateur et approbateur distincts, audit/outbox atomiques (2026-12-16). Un import qui retirerait une PermissionId encore approuvée par un customer, ou qui rattacherait un catalogue/une ressource à un autre, est rejeté en entier (`invalid-command`). Aucune route publique.
+  - [ ] Étendre le refus d’import aux PermissionIds référencées par un rôle dès que les rôles seront persistés (même port `findReferencedPermissionIds`), et définir la révocation d’un catalogue.
   - [ ] Qualifier l’échange IAM/Keycloak live, les erreurs/pannes provider, publier/distribuer le JWKS IAM, intégrer le contrôle machine avec l’autorisation RBAC et mTLS, puis seulement exposer et tester l’endpoint HTTP et son mapping OAuth public. Aucun endpoint ni JWKS public n’est actuellement enregistré.
 
 ## À faire — complétion des tranches IAM V1

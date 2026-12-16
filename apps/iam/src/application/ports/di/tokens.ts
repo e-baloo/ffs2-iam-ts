@@ -30,6 +30,7 @@ import type { MembershipAuditEventFactoryPort } from '../MembershipAuditEventFac
 import type { MachinePrincipalAuditEventFactoryPort } from '../MachinePrincipalAuditEventFactoryPort';
 import type { PermissionCatalogAuditEventFactoryPort } from '../PermissionCatalogAuditEventFactoryPort';
 import type { ApprovePermissionCatalogService } from '../../authorization/ApprovePermissionCatalogService';
+import type { ImportPermissionCatalogService } from '../../authorization/ImportPermissionCatalogService';
 import type { CustomerSessionAuditEventFactoryPort } from '../CustomerSessionAuditEventFactoryPort';
 import type { KeycloakBootstrapFlowPort } from '../../authentication/KeycloakBootstrapFlowPort';
 import type { AuthenticateCustomerAccessTokenService } from '../../authentication/AuthenticateCustomerAccessTokenService';
@@ -93,6 +94,10 @@ export const IAM_DI_TOKENS = Object.freeze({
     PERMISSION_CATALOG_APPROVER: createDiToken<ApprovePermissionCatalogService | null>({
         bc: 'iam',
         binding: 'permission-catalog-approver',
+    }),
+    PERMISSION_CATALOG_IMPORTER: createDiToken<ImportPermissionCatalogService | null>({
+        bc: 'iam',
+        binding: 'permission-catalog-importer',
     }),
     MACHINE_CLIENT_CREDENTIALS_AUTHENTICATOR: createDiToken<MachineClientCredentialsAuthenticatorPort | null>({
         bc: 'iam',

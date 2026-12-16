@@ -50,7 +50,8 @@ export type PermissionCatalogAuditEventFactoryPort = {
         catalogNamespace?: string;
         revision?: AuditCatalogRevision;
         occurredAtMs: number;
-        context: PlatformOperatorPermissionCatalogAuditContext;
+        /** Denials may be attributed to a non-operator User, or to no actor when the caller was not resolved. */
+        context: PermissionCatalogAuditContext;
         reasonCode: PermissionCatalogImportDenialReason;
     }>): AuditEvent;
     catalogApproved(input: Readonly<{
