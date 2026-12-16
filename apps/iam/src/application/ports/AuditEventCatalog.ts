@@ -125,6 +125,14 @@ export const AUDIT_EVENT_CATALOG = Object.freeze({
         'approver-not-authorized',
         'invalid-command',
     ] as const),
+    'authorization.catalog.revoked': Object.freeze(['completed'] as const),
+    'authorization.catalog.revocation_denied': Object.freeze([
+        'catalog-not-found',
+        'approval-not-found',
+        'role-references-remain',
+        'operator-not-authorized',
+        'invalid-command',
+    ] as const),
     'authorization.role.created': Object.freeze(['completed'] as const),
     'authorization.role.creation_denied': Object.freeze([
         'role-already-exists',
@@ -257,6 +265,7 @@ export const isValidPermissionCatalogAuditMetadata = (
                 isPlatformScope(event.scope)
             );
         case 'authorization.catalog.approved':
+        case 'authorization.catalog.revoked':
             return (
                 isValidCatalogRevision(event.catalogRevision) &&
                 event.actor?.kind === 'platform-operator' &&
@@ -270,6 +279,7 @@ export const isValidPermissionCatalogAuditMetadata = (
                 (event.scope === undefined || isPlatformScope(event.scope))
             );
         case 'authorization.catalog.approval_denied':
+        case 'authorization.catalog.revocation_denied':
             return (
                 isAllowedCatalogDenialActor(event.actor) &&
                 isOptionalPermissionCatalogSubject(event.subject) &&

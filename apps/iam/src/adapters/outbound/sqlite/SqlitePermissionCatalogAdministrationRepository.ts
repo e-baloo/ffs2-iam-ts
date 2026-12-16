@@ -263,6 +263,46 @@ export class SqlitePermissionCatalogAdministrationRepository implements Permissi
         return Object.freeze({ permissionIds: Object.freeze(permissionIds) });
     }
 
+    findCustomerRoleReferencedPermissionIds(
+        customerId: Parameters<PermissionCatalogAdministrationRepositoryPort['findCustomerRoleReferencedPermissionIds']>[0],
+        catalogNamespace: string
+    ): readonly string[] {
+        if (!CustomerIdSchema.safeParse(customerId).success || !isValidCatalogNamespace(catalogNamespace)) {
+            throw new TypeError('Customer role reference lookup is invalid.');
+        }
+
+        const rows = this.connection.prepare(`
+            SELECT DISTINCT role_permissions.permission_id
+            FROM role_permissions
+            JOIN roles ON roles.role_id = role_permissions.role_id
+            WHERE roles.customer_id = @customerId
+                AND substr(role_permissions.permission_id, 1, length(@catalogNamespace) + 1)
+                    IN (@catalogNamespace || ':', @catalogNamespace || '.')
+            ORDER BY role_permissions.permission_id
+        `).all({ customerId, catalogNamespace }) as readonly { readonly permission_id: string }[];
+
+        return Object.freeze(rows.map(row => row.permission_id));
+    }
+
+    revokeCustomerApproval(
+        input: Parameters<PermissionCatalogAdministrationRepositoryPort['revokeCustomerApproval']>[0]
+    ): boolean {
+        if (!CustomerIdSchema.safeParse(input.customerId).success || !isValidCatalogNamespace(input.catalogNamespace)) {
+            throw new TypeError('Customer permission catalog revocation is invalid.');
+        }
+
+        // Scope approvals reference the availability row (ON DELETE RESTRICT), so they go first.
+        this.connection.prepare(`
+            DELETE FROM customer_permission_scope_approvals WHERE customer_id = ? AND catalog_namespace = ?
+        `).run(input.customerId, input.catalogNamespace);
+
+        return (
+            this.connection.prepare(`
+                DELETE FROM customer_permission_catalog_approvals WHERE customer_id = ? AND catalog_namespace = ?
+            `).run(input.customerId, input.catalogNamespace).changes === 1
+        );
+    }
+
     replaceCustomerApproval(
         input: Parameters<PermissionCatalogAdministrationRepositoryPort['replaceCustomerApproval']>[0]
     ): void {

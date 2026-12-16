@@ -83,4 +83,36 @@ export class CatalogPermissionCatalogAuditEventFactoryAdapter implements Permiss
             ...(input.context.coordinationId === undefined ? {} : { coordinationId: input.context.coordinationId }),
         });
     }
+
+    catalogRevoked(input: Parameters<PermissionCatalogAuditEventFactoryPort['catalogRevoked']>[0]) {
+        return createCatalogAuditEvent(this.uuidV7, {
+            occurredAtMs: input.occurredAtMs,
+            action: 'authorization.catalog.revoked',
+            reasonCode: 'completed',
+            origin: input.context.origin,
+            ...(input.context.actor === undefined ? {} : { actor: input.context.actor }),
+            subject: { type: 'permission-catalog', id: input.catalogNamespace },
+            scope: { customerId: input.customerId },
+            catalogRevision: input.revision,
+            ...(input.context.correlationId === undefined ? {} : { correlationId: input.context.correlationId }),
+            ...(input.context.coordinationId === undefined ? {} : { coordinationId: input.context.coordinationId }),
+        });
+    }
+
+    catalogRevocationDenied(input: Parameters<PermissionCatalogAuditEventFactoryPort['catalogRevocationDenied']>[0]) {
+        return createCatalogAuditEvent(this.uuidV7, {
+            occurredAtMs: input.occurredAtMs,
+            action: 'authorization.catalog.revocation_denied',
+            reasonCode: input.reasonCode,
+            origin: input.context.origin,
+            ...(input.context.actor === undefined ? {} : { actor: input.context.actor }),
+            ...(input.catalogNamespace === undefined
+                ? {}
+                : { subject: { type: 'permission-catalog', id: input.catalogNamespace } }),
+            ...(input.customerId === undefined ? {} : { scope: { customerId: input.customerId } }),
+            ...(input.revision === undefined ? {} : { catalogRevision: input.revision }),
+            ...(input.context.correlationId === undefined ? {} : { correlationId: input.context.correlationId }),
+            ...(input.context.coordinationId === undefined ? {} : { coordinationId: input.context.coordinationId }),
+        });
+    }
 }

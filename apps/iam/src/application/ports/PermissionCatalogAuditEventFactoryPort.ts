@@ -26,6 +26,13 @@ export type PermissionCatalogApprovalDenialReason =
     | 'approver-not-authorized'
     | 'invalid-command';
 
+export type PermissionCatalogRevocationDenialReason =
+    | 'catalog-not-found'
+    | 'approval-not-found'
+    | 'role-references-remain'
+    | 'operator-not-authorized'
+    | 'invalid-command';
+
 export type PermissionCatalogAuditContext = Readonly<{
     origin: AuditOrigin;
     actor?: AuditEvent['actor'];
@@ -68,5 +75,21 @@ export type PermissionCatalogAuditEventFactoryPort = {
         occurredAtMs: number;
         context: PermissionCatalogAuditContext;
         reasonCode: PermissionCatalogApprovalDenialReason;
+    }>): AuditEvent;
+    catalogRevoked(input: Readonly<{
+        catalogNamespace: string;
+        customerId: CustomerId;
+        /** Catalog revision current at the moment the customer's availability was withdrawn. */
+        revision: AuditCatalogRevision;
+        occurredAtMs: number;
+        context: PlatformOperatorPermissionCatalogAuditContext;
+    }>): AuditEvent;
+    catalogRevocationDenied(input: Readonly<{
+        catalogNamespace?: string;
+        customerId?: CustomerId;
+        revision?: AuditCatalogRevision;
+        occurredAtMs: number;
+        context: PermissionCatalogAuditContext;
+        reasonCode: PermissionCatalogRevocationDenialReason;
     }>): AuditEvent;
 };

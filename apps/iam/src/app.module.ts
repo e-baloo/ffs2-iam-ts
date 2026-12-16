@@ -31,6 +31,7 @@ import { ManageRolesService } from './application/authorization/ManageRolesServi
 import { CatalogRoleManagementAuditEventFactoryAdapter } from './adapters/outbound/audit/CatalogRoleManagementAuditEventFactoryAdapter';
 import type { RoleManagementAuditEventFactoryPort } from './application/ports/RoleManagementAuditEventFactoryPort';
 import { AuthorizeCustomerOperationService } from './application/authorization/AuthorizeCustomerOperationService';
+import { RevokePermissionCatalogApprovalService } from './application/authorization/RevokePermissionCatalogApprovalService';
 import { ImportPermissionCatalogService } from './application/authorization/ImportPermissionCatalogService';
 import { PreparePermissionCatalogImportService } from './application/permissions/PreparePermissionCatalogImportService';
 import { NodePermissionCatalogManifestDigestAdapter } from './adapters/outbound/crypto/NodePermissionCatalogManifestDigestAdapter';
@@ -421,6 +422,27 @@ const readSqliteDatabasePath = (): string => {
                 return humanLoginConfiguration === undefined
                     ? null
                     : new ApprovePermissionCatalogService(
+                          unitOfWork,
+                          clock,
+                          auditEvents,
+                          humanLoginConfiguration.clockUncertaintyMs
+                      );
+            },
+        },
+        {
+            provide: IAM_DI_TOKENS.PERMISSION_CATALOG_REVOKER,
+            inject: [IAM_DI_TOKENS.SQLITE_RUNTIME, COMMON_DI_TOKENS.CLOCK, IAM_DI_TOKENS.PERMISSION_CATALOG_AUDIT_EVENTS],
+            useFactory: (
+                unitOfWork: IamUnitOfWorkPort,
+                clock: ClockPort,
+                auditEvents: PermissionCatalogAuditEventFactoryPort
+            ) => {
+                // Same gate as import/approval: operator proof freshness depends on the configured provider clock bound.
+                const humanLoginConfiguration = readKeycloakHumanLoginConfiguration();
+
+                return humanLoginConfiguration === undefined
+                    ? null
+                    : new RevokePermissionCatalogApprovalService(
                           unitOfWork,
                           clock,
                           auditEvents,

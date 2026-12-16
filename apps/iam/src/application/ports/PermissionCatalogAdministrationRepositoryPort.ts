@@ -50,6 +50,13 @@ export type PermissionCatalogAdministrationRepositoryPort = {
         customerId: CustomerId,
         catalogNamespace: string
     ): CustomerPermissionCatalogApproval | undefined;
+    /**
+     * Subset of the catalog's PermissionIds that any role owned by this customer (customer- or tenant-scoped)
+     * still allows or denies. Revocation of the customer's availability is fenced by it.
+     */
+    findCustomerRoleReferencedPermissionIds(customerId: CustomerId, catalogNamespace: string): readonly string[];
+    /** Removes the customer's availability approval and all its scope approvals; false when none existed. */
+    revokeCustomerApproval(input: Readonly<{ customerId: CustomerId; catalogNamespace: string }>): boolean;
     replaceCustomerApproval(input: Readonly<{
         customerId: CustomerId;
         catalogNamespace: string;

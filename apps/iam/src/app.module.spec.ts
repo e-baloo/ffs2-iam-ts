@@ -21,6 +21,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { AuthenticateCustomerAccessTokenService } from './application/authentication/AuthenticateCustomerAccessTokenService';
 import type { ManageRoleAssignmentsService } from './application/authorization/ManageRoleAssignmentsService';
 import type { ManageRolePermissionsService } from './application/authorization/ManageRolePermissionsService';
+import type { RevokePermissionCatalogApprovalService } from './application/authorization/RevokePermissionCatalogApprovalService';
 import type { ManageRolesService } from './application/authorization/ManageRolesService';
 import { AuthorizeCustomerOperationService } from './application/authorization/AuthorizeCustomerOperationService';
 import { LogoutCustomerSessionService } from './application/sessions/LogoutCustomerSessionService';
@@ -98,6 +99,7 @@ describe('AppModule ordinary human-login composition', () => {
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_AUTHENTICATOR);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.CUSTOMER_OPERATION_AUTHORIZER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.ROLE_MANAGEMENT_AUDIT_EVENTS);
+        expect(exportedProviders).not.toContain(IAM_DI_TOKENS.PERMISSION_CATALOG_REVOKER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.ROLE_MANAGER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.ROLE_PERMISSION_MANAGER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.ROLE_ASSIGNMENT_MANAGER);
@@ -265,6 +267,9 @@ describe('AppModule ordinary human-login composition', () => {
             const authorizer = testingModule.get<AuthorizeCustomerOperationService | null>(
                 IAM_DI_TOKENS.CUSTOMER_OPERATION_AUTHORIZER
             );
+            const catalogRevoker = testingModule.get<RevokePermissionCatalogApprovalService | null>(
+                IAM_DI_TOKENS.PERMISSION_CATALOG_REVOKER
+            );
             const roleManager = testingModule.get<ManageRolesService | null>(IAM_DI_TOKENS.ROLE_MANAGER);
             const rolePermissionManager = testingModule.get<ManageRolePermissionsService | null>(
                 IAM_DI_TOKENS.ROLE_PERMISSION_MANAGER
@@ -288,6 +293,7 @@ describe('AppModule ordinary human-login composition', () => {
             expect(loginFlow).not.toBeNull();
             expect(authenticator).not.toBeNull();
             expect(authorizer).not.toBeNull();
+            expect(catalogRevoker).not.toBeNull();
             expect(roleManager).not.toBeNull();
             expect(rolePermissionManager).not.toBeNull();
             expect(roleAssignmentManager).not.toBeNull();
@@ -351,6 +357,13 @@ describe('AppModule ordinary human-login composition', () => {
             ).resolves.toEqual({ status: 'denied', reason: 'permission-unknown' });
 
             // The synthetic user is not a platform operator, so every wired role-management use case must refuse it.
+            expect(
+                catalogRevoker!.execute({
+                    customerId: CUSTOMER_ID,
+                    catalogNamespace: 'crm',
+                    authenticatedOperator: authenticated.principal,
+                })
+            ).toMatchObject({ status: 'denied', reasonCode: 'operator-not-authorized', auditPersisted: true });
             expect(
                 roleManager!.createRole({
                     name: 'Synthetic role',

@@ -34,6 +34,7 @@ import type { RoleManagementAuditEventFactoryPort } from '../RoleManagementAudit
 import type { ManageRolesService } from '../../authorization/ManageRolesService';
 import type { ManageRolePermissionsService } from '../../authorization/ManageRolePermissionsService';
 import type { ManageRoleAssignmentsService } from '../../authorization/ManageRoleAssignmentsService';
+import type { RevokePermissionCatalogApprovalService } from '../../authorization/RevokePermissionCatalogApprovalService';
 import type { ImportPermissionCatalogService } from '../../authorization/ImportPermissionCatalogService';
 import type { CustomerSessionAuditEventFactoryPort } from '../CustomerSessionAuditEventFactoryPort';
 import type { KeycloakBootstrapFlowPort } from '../../authentication/KeycloakBootstrapFlowPort';
@@ -112,6 +113,10 @@ export const IAM_DI_TOKENS = Object.freeze({
     PERMISSION_CATALOG_APPROVER: createDiToken<ApprovePermissionCatalogService | null>({
         bc: 'iam',
         binding: 'permission-catalog-approver',
+    }),
+    PERMISSION_CATALOG_REVOKER: createDiToken<RevokePermissionCatalogApprovalService | null>({
+        bc: 'iam',
+        binding: 'permission-catalog-revoker',
     }),
     PERMISSION_CATALOG_IMPORTER: createDiToken<ImportPermissionCatalogService | null>({
         bc: 'iam',
