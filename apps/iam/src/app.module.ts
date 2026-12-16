@@ -50,6 +50,7 @@ import { RevokeCustomerSessionService } from './application/sessions/RevokeCusto
 import { LogoutCustomerSessionService } from './application/sessions/LogoutCustomerSessionService';
 import { RotateCustomerSessionRefreshCredentialService } from './application/sessions/RotateCustomerSessionRefreshCredentialService';
 import { AuthenticateCustomerAccessTokenService } from './application/authentication/AuthenticateCustomerAccessTokenService';
+import { ListCustomerRolesService } from './application/authorization/ListCustomerRolesService';
 import { RefreshCustomerSessionService } from './application/sessions/RefreshCustomerSessionService';
 import { SwitchCustomerSessionService } from './application/sessions/SwitchCustomerSessionService';
 import { SystemClockAdapter } from './adapters/outbound/clock/SystemClockAdapter';
@@ -86,6 +87,7 @@ import {
 import { ListCustomerSelectionOptionsService } from './application/customer-selection/ListCustomerSelectionOptionsService';
 import { CancelCustomerSelectionContextService } from './application/customer-selection/CancelCustomerSelectionContextService';
 import { HumanLoginController } from './adapters/inbound/http/HumanLoginController';
+import { AdminRolesController } from './adapters/inbound/http/AdminRolesController';
 import { CustomerSelectionController } from './adapters/inbound/http/CustomerSelectionController';
 import { CustomerSessionController } from './adapters/inbound/http/CustomerSessionController';
 import { readKeycloakHumanLoginConfiguration } from './adapters/outbound/config/KeycloakHumanLoginConfiguration';
@@ -486,6 +488,7 @@ const readSqliteDatabasePath = (): string => {
         HumanLoginController,
         CustomerSelectionController,
         CustomerSessionController,
+        AdminRolesController,
     ],
     providers: [
         { provide: COMMON_DI_TOKENS.CLOCK, useClass: SystemClockAdapter },
@@ -935,6 +938,11 @@ const readSqliteDatabasePath = (): string => {
                     failureLogger,
                     accessTokens
                 ),
+        },
+        {
+            provide: IAM_DI_TOKENS.CUSTOMER_ROLE_LISTER,
+            inject: [IAM_DI_TOKENS.SQLITE_RUNTIME],
+            useFactory: (unitOfWork: IamUnitOfWorkPort): ListCustomerRolesService => new ListCustomerRolesService(unitOfWork),
         },
         {
             provide: IAM_DI_TOKENS.CUSTOMER_SESSION_REFRESHER,

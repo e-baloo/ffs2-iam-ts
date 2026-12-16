@@ -30,6 +30,21 @@ export type CreateRoleInput = Readonly<{
     createdAtMs: number;
 }>;
 
+/** A customer-scoped role as listed to administrators: identity, name and how many exact rules it holds. */
+export type CustomerRoleSummary = Readonly<{
+    roleId: string;
+    name: string;
+    allowCount: number;
+    denyCount: number;
+}>;
+
+export type CustomerRoleListQuery = Readonly<{
+    customerId: string;
+    /** Zero-based offset and bounded limit, already validated by the application layer. */
+    offset: number;
+    limit: number;
+}>;
+
 /**
  * Transaction-scoped persistence for scoped roles and explicit assignments. It stores and reads state only: it
  * does not authorize callers, check catalog approval or audit. Those belong to the future audited use cases.
@@ -77,4 +92,6 @@ export type RoleRepositoryPort = {
     loadServicePrincipalRoleFacts(servicePrincipalId: string, scope: AuthorizationScope): ScopedRoleFacts;
     /** Subset of `permissionIds` that any role still allows or denies; used to fence catalog imports. */
     findRoleReferencedPermissionIds(permissionIds: readonly string[]): readonly string[];
+    /** Roles owned by exactly this customer's customer scope (never tenant or platform roles), ordered by name then id. */
+    listCustomerRoles(query: CustomerRoleListQuery): Readonly<{ items: readonly CustomerRoleSummary[]; totalItems: number }>;
 };

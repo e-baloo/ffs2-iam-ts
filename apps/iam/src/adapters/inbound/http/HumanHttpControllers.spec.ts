@@ -259,6 +259,7 @@ describe('CustomerSelectionController', () => {
                 '/auth/customer-selection?page=0',
                 '/auth/customer-selection?page=1.5',
                 '/auth/customer-selection?page_size=101',
+                '/auth/customer-selection?page_size=9',
                 '/auth/customer-selection?page=1&page=2',
                 '/auth/customer-selection?sort=name',
             ]) {

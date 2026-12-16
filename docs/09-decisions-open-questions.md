@@ -70,6 +70,7 @@ Decision update (2026-12-14): R27, R28, R48/R51, R54 and the V1/future-engine sc
 | ADR | Proposal | Status |
 | --- | --- | --- |
 | ADR-052 | [Zod v4 validation strategy](adr/ADR-052-zod-v4-validation-strategy.md): incremental runtime validation at untrusted boundaries, schema-derived types, explicit unknown-field/error policies, and qualified OpenAPI/event generation. | Proposed 2026-12-16; elaborates ADR-001 and does not change its accepted technology choice. |
+| ADR-054 | IAM administrative permissions are a built-in `bc-iam` catalog, frozen incrementally; reads first. | Confirmed 2026-12-16. `bc-iam:role.read`, `bc-iam:membership.read` and `bc-iam:assignment.read` are defined in code, need no imported catalog and no per-customer operator approval, and are decidable only at customer scope (a tenant target is an invalid request), so an administrator never reaches another customer. Any other `bc-iam` identifier stays unknown and denied; machines never hold them. The predefined role is the customer-scoped `customer-iam-admin` of each customer with exactly that read set. Mutation permissions and the first-admin assignment procedure are not frozen. |
 
 ## Proposed implementation defaults, not yet user requirements
 

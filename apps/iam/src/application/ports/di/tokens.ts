@@ -44,6 +44,7 @@ import type { CustomerSessionAuditEventFactoryPort } from '../CustomerSessionAud
 import type { KeycloakBootstrapFlowPort } from '../../authentication/KeycloakBootstrapFlowPort';
 import type { AuthenticateCustomerAccessTokenService } from '../../authentication/AuthenticateCustomerAccessTokenService';
 import type { AuthorizeCustomerOperationService } from '../../authorization/AuthorizeCustomerOperationService';
+import type { ListCustomerRolesService } from '../../authorization/ListCustomerRolesService';
 import type { RefreshCustomerSessionService } from '../../sessions/RefreshCustomerSessionService';
 import type { SwitchCustomerSessionService } from '../../sessions/SwitchCustomerSessionService';
 import type { KeycloakHumanLoginFlowPort } from '../../authentication/KeycloakHumanLoginFlowPort';
@@ -197,6 +198,10 @@ export const IAM_DI_TOKENS = Object.freeze({
     CUSTOMER_SELECTION_CANCELLER: createDiToken<CancelCustomerSelectionContextService | null>({
         bc: 'iam',
         binding: 'customer-selection-canceller',
+    }),
+    CUSTOMER_ROLE_LISTER: createDiToken<ListCustomerRolesService>({
+        bc: 'iam',
+        binding: 'customer-role-lister',
     }),
     CUSTOMER_SESSION_REFRESHER: createDiToken<RefreshCustomerSessionService | null>({
         bc: 'iam',

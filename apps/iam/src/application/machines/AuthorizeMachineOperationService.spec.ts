@@ -91,6 +91,8 @@ describe('AuthorizeMachineOperationService', () => {
             });
             await expect(f.decide({ permissionId: 'crm:contact.delete' })).resolves.toMatchObject({ reason: 'permission-unknown' });
             await expect(f.decide({ permissionId: 'bc-iam:role.manage' })).resolves.toMatchObject({ reason: 'permission-unknown' });
+            // Even a built-in human administrative permission is never machine-grantable.
+            await expect(f.decide({ permissionId: 'bc-iam:role.read' })).resolves.toMatchObject({ reason: 'permission-unknown' });
             await expect(f.decide({ permissionId: 'hr:person.read' })).resolves.toMatchObject({ reason: 'permission-unknown' });
 
             f.run(tx =>

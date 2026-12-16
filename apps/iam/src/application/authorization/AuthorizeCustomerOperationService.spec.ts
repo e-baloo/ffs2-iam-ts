@@ -114,7 +114,7 @@ describe('AuthorizeCustomerOperationService', () => {
                 status: 'denied',
                 reason: 'permission-unknown',
             });
-            // IAM's reserved namespace has no frozen definitions yet, so it denies even with a role grant.
+            // An identifier in IAM's reserved namespace that is not a built-in administrative permission stays unknown.
             await expect(fixture.service.execute(command({ permissionId: 'bc-iam:users.read' }))).resolves.toEqual({
                 status: 'denied',
                 reason: 'permission-unknown',
@@ -202,6 +202,53 @@ describe('AuthorizeCustomerOperationService', () => {
 
             fixture.sql('UPDATE sessions SET revoked_at_ms = 950000');
             await expect(fixture.service.execute(command())).resolves.toEqual(unauthenticated);
+        });
+    });
+
+    it('decides IAM built-in administrative permissions from the role alone, at customer scope only', async () => {
+        await withFixture(async fixture => {
+            // No imported catalog and no customer approval exist for `bc-iam`; the role grant is the whole decision.
+            const read = command({ permissionId: 'bc-iam:role.read' });
+
+            await expect(fixture.service.execute(read)).resolves.toEqual({ status: 'denied', reason: 'no-role-assignment' });
+
+            fixture.grant('r-admin', CUSTOMER_SCOPE, ['bc-iam:role.read', 'bc-iam:membership.read'], []);
+            await expect(fixture.service.execute(read)).resolves.toEqual({
+                status: 'allowed',
+                principal: { userId: USER, sessionId: SESSION_ID, customerId: ALPHA },
+            });
+            await expect(fixture.service.execute(command({ permissionId: 'bc-iam:membership.read' }))).resolves.toMatchObject({
+                status: 'allowed',
+            });
+            // Held by no role: the other frozen permission is still refused.
+            await expect(fixture.service.execute(command({ permissionId: 'bc-iam:assignment.read' }))).resolves.toEqual({
+                status: 'denied',
+                reason: 'permission-not-in-role',
+            });
+            // Never decidable at tenant scope, even if a role named it.
+            await expect(
+                fixture.service.execute(command({ permissionId: 'bc-iam:role.read', target: { kind: 'tenant', tenantId: 'paris' } }))
+            ).resolves.toEqual({ status: 'denied', reason: 'invalid-request' });
+            // An unfrozen identifier in the namespace is unknown regardless of grants.
+            await expect(fixture.service.execute(command({ permissionId: 'bc-iam:role.write' }))).resolves.toEqual({
+                status: 'denied',
+                reason: 'permission-unknown',
+            });
+
+            fixture.deny('r-deny', CUSTOMER_SCOPE, 'bc-iam:role.read');
+            await expect(fixture.service.execute(read)).resolves.toEqual({ status: 'denied', reason: 'explicit-deny' });
+        });
+    });
+
+    it('does not let another customer\'s administrator role authorize IAM administration here', async () => {
+        await withFixture(async fixture => {
+            fixture.sql("INSERT INTO customer_memberships (user_id, customer_id, status, created_at_ms, updated_at_ms) VALUES ('user-1', '1000000002', 'active', 1, 1)");
+            fixture.grant('r-beta-admin', { kind: 'customer', customerId: BETA }, ['bc-iam:role.read'], []);
+
+            await expect(fixture.service.execute(command({ permissionId: 'bc-iam:role.read' }))).resolves.toEqual({
+                status: 'denied',
+                reason: 'no-role-assignment',
+            });
         });
     });
 

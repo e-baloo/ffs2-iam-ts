@@ -203,6 +203,40 @@ describe('SQLite role repository', () => {
         });
     });
 
+    it('lists only one customer\'s customer-scoped roles, ordered, counted and paged', () => {
+        withSeededDatabase(runtime => {
+            runtime.runInTransaction(tx => {
+                tx.roles.createRole(role('r-platform', 'op', platform, ['crm:orders.read'], []));
+                tx.roles.createRole(role('r-tenant', 'paris-reader', parisScope, ['crm:orders.read'], []));
+                tx.roles.createRole(role('r-beta', 'beta-admin', betaScope, ['crm:orders.read'], []));
+                tx.roles.createRole(role('r-2', 'b-role', alphaScope, ['crm:orders.read', 'crm:orders.write'], ['crm:orders.delete']));
+                tx.roles.createRole(role('r-1', 'a-role', alphaScope, [], []));
+                tx.roles.createRole(role('r-3', 'c-role', alphaScope, ['crm:orders.read'], []));
+            });
+
+            const list = (customerId: string, offset: number, limit: number) =>
+                runtime.runInTransaction(tx => tx.roles.listCustomerRoles({ customerId, offset, limit }));
+
+            expect(list(alpha, 0, 10)).toEqual({
+                items: [
+                    { roleId: 'r-1', name: 'a-role', allowCount: 0, denyCount: 0 },
+                    { roleId: 'r-2', name: 'b-role', allowCount: 2, denyCount: 1 },
+                    { roleId: 'r-3', name: 'c-role', allowCount: 1, denyCount: 0 },
+                ],
+                totalItems: 3,
+            });
+            expect(list(alpha, 1, 1)).toEqual({
+                items: [{ roleId: 'r-2', name: 'b-role', allowCount: 2, denyCount: 1 }],
+                totalItems: 3,
+            });
+            expect(list(alpha, 3, 10)).toEqual({ items: [], totalItems: 3 });
+            expect(list(beta, 0, 10).items.map(item => item.roleId)).toEqual(['r-beta']);
+            expect(list(parseCustomerId('1000000009'), 0, 10)).toEqual({ items: [], totalItems: 0 });
+            expect(() => list(alpha, -1, 10)).toThrow(TypeError);
+            expect(() => list(alpha, 0, 0)).toThrow(TypeError);
+        });
+    });
+
     it('mutates role permissions, assignments and empty-role deletion with exact-effect semantics', () => {
         withSeededDatabase(runtime => {
             runtime.runInTransaction(tx => {

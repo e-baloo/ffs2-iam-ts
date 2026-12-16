@@ -29,7 +29,7 @@ import {
     isEmptyObject,
     isPlainObject,
     rejectUnsafeMutation,
-    readQuery,
+    readNumberedPageQuery,
     readSingleOpaqueCookie,
     sendJson,
     setNoStoreHeaders,
@@ -37,8 +37,6 @@ import {
     type HttpRequest,
 } from './HumanHttpSupport';
 
-const MAX_PAGE_NUMBER = 1_000_000;
-const MAX_PAGE_SIZE = 100;
 const REFRESH_COOKIE_MAX_AGE_CAP_SECONDS = 400 * 24 * 60 * 60;
 
 const UNAVAILABLE = UNAVAILABLE_BODY;
@@ -69,7 +67,7 @@ export class CustomerSelectionController {
         }
 
         const credentials = this.readCredentials(request);
-        const page = readPageRequest(request.query);
+        const page = readNumberedPageQuery(request.query);
 
         if (page === undefined) {
             return sendJson(reply, 400, { error: 'invalid-request' });
@@ -234,39 +232,4 @@ const readConfirmationBody = (body: unknown): string | undefined | null => {
     return keys.length === 1 && keys[0] === 'customerId' && typeof body.customerId === 'string' && body.customerId.length > 0
         ? body.customerId
         : null;
-};
-
-/** `undefined` for an invalid page request; otherwise only the integer parameters that were supplied. */
-const readPageRequest = (query: unknown): Readonly<{ page?: number; page_size?: number }> | undefined => {
-    const parameters = readQuery(query) ?? {};
-    const keys = Object.keys(parameters);
-
-    if (keys.some(key => key !== 'page' && key !== 'page_size')) {
-        return undefined;
-    }
-
-    const page = readBoundedInteger(parameters.page, MAX_PAGE_NUMBER);
-    const pageSize = readBoundedInteger(parameters.page_size, MAX_PAGE_SIZE);
-
-    return page === null || pageSize === null
-        ? undefined
-        : Object.freeze({
-              ...(page === undefined ? {} : { page }),
-              ...(pageSize === undefined ? {} : { page_size: pageSize }),
-          });
-};
-
-/** `undefined` when absent, `null` when present but not an integer in `1..max`. */
-const readBoundedInteger = (value: unknown, max: number): number | undefined | null => {
-    if (value === undefined) {
-        return undefined;
-    }
-
-    if (typeof value !== 'string' || !/^[1-9][0-9]{0,8}$/.test(value)) {
-        return null;
-    }
-
-    const parsed = Number(value);
-
-    return parsed <= max ? parsed : null;
 };

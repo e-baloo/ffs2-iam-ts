@@ -10,6 +10,7 @@
  * See LICENSE.md for the full license terms.
  */
 
+import { isIamAdministrativePermissionId } from '../../domain/authorization/IamAdministrativePermissions';
 import { isValidPermissionId } from '../../domain/authorization/PermissionSelector';
 import { RESERVED_IAM_PERMISSION_CATALOG_NAMESPACE } from '../../domain/authorization/PermissionCatalogManifest';
 import { evaluateScopedRolePermission, type ScopedRbacDenialReason } from '../../domain/authorization/ScopedRbac';
@@ -66,8 +67,7 @@ export type AuthorizeCustomerOperationResult =
  * the session activity. A denial changes nothing.
  *
  * Not covered here, by design: trusted resource ownership (owned by the business BC), per-permission allowed
- * scope levels (catalog manifests carry none), IAM's own administrative permissions (not yet defined, so the
- * reserved namespace is unknown and denied), audit of decisions (no approved event), machine principals, the
+ * scope levels (catalog manifests carry none), audit of decisions (no approved event), machine principals, the
  * decision-receipt/cache protocol and any HTTP/gRPC transport.
  */
 export class AuthorizeCustomerOperationService {
@@ -145,7 +145,15 @@ export class AuthorizeCustomerOperationService {
             return deny('invalid-request');
         }
 
-        const catalogDenial = this.checkCatalogAndApproval(transaction, principal, permissionId);
+        // IAM's built-in administrative permissions have no imported catalog and no per-customer approval; they are
+        // decidable only at customer scope, so an administrator's reach never leaves the session customer.
+        const administrative = isIamAdministrativePermissionId(permissionId);
+
+        if (administrative && tenantKey !== undefined) {
+            return deny('invalid-request');
+        }
+
+        const catalogDenial = administrative ? undefined : this.checkCatalogAndApproval(transaction, principal, permissionId);
 
         if (catalogDenial !== undefined) {
             return catalogDenial;
@@ -207,7 +215,7 @@ export class AuthorizeCustomerOperationService {
     ): AuthorizeCustomerOperationResult | undefined {
         const namespace = permissionId.split(/[:.]/, 1)[0] ?? '';
 
-        // IAM's own administrative permissions are not defined or catalog-backed yet: default deny.
+        // Any `bc-iam` identifier that is not a built-in administrative permission is unknown and denied.
         if (namespace === RESERVED_IAM_PERMISSION_CATALOG_NAMESPACE) {
             return deny('permission-unknown');
         }

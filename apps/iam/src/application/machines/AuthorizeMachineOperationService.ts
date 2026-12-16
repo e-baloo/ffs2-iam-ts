@@ -72,7 +72,7 @@ export type AuthorizeMachineOperationResult =
  * written, for allow or deny.
  *
  * Not covered here, by design: trusted resource ownership (owned by the business BC), per-permission scope levels
- * (catalog manifests carry none), IAM administrative permissions (reserved namespace denied), audit of decisions
+ * (catalog manifests carry none), IAM administrative permissions (never machine-grantable; reserved namespace denied), audit of decisions
  * (no approved event), mTLS/BC identity mapping, the decision-receipt/cache protocol and any transport.
  */
 export class AuthorizeMachineOperationService {
@@ -213,7 +213,7 @@ export class AuthorizeMachineOperationService {
     ): AuthorizeMachineOperationResult | undefined {
         const namespace = permissionId.split(/[:.]/, 1)[0] ?? '';
 
-        // IAM's own administrative permissions are not defined or catalog-backed yet: default deny.
+        // IAM administrative permissions are never machine-grantable (built-in ones included): default deny.
         if (namespace === RESERVED_IAM_PERMISSION_CATALOG_NAMESPACE) {
             return deny('permission-unknown');
         }

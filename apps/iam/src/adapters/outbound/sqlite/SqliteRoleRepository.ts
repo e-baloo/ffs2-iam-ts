@@ -18,6 +18,8 @@ import { parseCustomerId, parseTenantId } from '../../../domain/identifiers';
 import { createTenantKey } from '../../../domain/organization';
 import type {
     CreateRoleInput,
+    CustomerRoleListQuery,
+    CustomerRoleSummary,
     RoleRepositoryPort,
     ScopedRoleFacts,
 } from '../../../application/ports/RoleRepositoryPort';
@@ -270,6 +272,56 @@ export class SqliteRoleRepository implements RoleRepositoryPort {
         }
 
         return Object.freeze(referenced.sort());
+    }
+
+    listCustomerRoles(query: CustomerRoleListQuery): Readonly<{ items: readonly CustomerRoleSummary[]; totalItems: number }> {
+        if (
+            typeof query?.customerId !== 'string' ||
+            !Number.isSafeInteger(query.offset) ||
+            query.offset < 0 ||
+            !Number.isSafeInteger(query.limit) ||
+            query.limit < 1
+        ) {
+            throw new TypeError('Customer role list query is invalid.');
+        }
+
+        const scopeKey = authorizationScopeKey({ kind: 'customer', customerId: parseCustomerId(query.customerId) });
+        // The scope filter runs before both the count and the page, so a total never reveals other customers' roles.
+        const total = this.connection
+            .prepare('SELECT count(*) AS total_items FROM roles WHERE scope_key = ?')
+            .get(scopeKey) as { readonly total_items: number };
+        const rows = this.connection
+            .prepare(
+                `SELECT r.role_id, r.name,
+                        coalesce(sum(p.effect = 'allow'), 0) AS allow_count,
+                        coalesce(sum(p.effect = 'deny'), 0) AS deny_count
+                   FROM roles r
+                   LEFT JOIN role_permissions p ON p.role_id = r.role_id
+                  WHERE r.scope_key = ?
+                  GROUP BY r.role_id, r.name
+                  ORDER BY r.name, r.role_id
+                  LIMIT ? OFFSET ?`
+            )
+            .all(scopeKey, query.limit, query.offset) as ReadonlyArray<{
+            readonly role_id: string;
+            readonly name: string;
+            readonly allow_count: number;
+            readonly deny_count: number;
+        }>;
+
+        return Object.freeze({
+            items: Object.freeze(
+                rows.map(row =>
+                    Object.freeze({
+                        roleId: row.role_id,
+                        name: row.name,
+                        allowCount: row.allow_count,
+                        denyCount: row.deny_count,
+                    })
+                )
+            ),
+            totalItems: total.total_items,
+        });
     }
 
     private touchRole(roleId: string, updatedAtMs: number): void {

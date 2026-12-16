@@ -185,3 +185,42 @@ export const sendUnauthenticated = (reply: HttpReply): HttpReply => {
 
     return sendJson(reply, 401, { error: 'unauthenticated' });
 };
+
+const PAGE_NUMBER_PATTERN = /^[1-9][0-9]{0,8}$/;
+
+/**
+ * ADR-029 query parameters of a collection route: only `page` and `page_size`, each a plain decimal integer,
+ * `page_size` within 10–100. Anything else is `undefined` (reject, never clamp); absent parameters stay absent.
+ */
+export const readNumberedPageQuery = (query: unknown): Readonly<{ page?: number; page_size?: number }> | undefined => {
+    const parameters = readQuery(query) ?? {};
+
+    if (Object.keys(parameters).some(key => key !== 'page' && key !== 'page_size')) {
+        return undefined;
+    }
+
+    const page = readPageInteger(parameters.page, 1, 1_000_000);
+    const pageSize = readPageInteger(parameters.page_size, 10, 100);
+
+    return page === null || pageSize === null
+        ? undefined
+        : Object.freeze({
+              ...(page === undefined ? {} : { page }),
+              ...(pageSize === undefined ? {} : { page_size: pageSize }),
+          });
+};
+
+/** `undefined` when absent, `null` when present but not an integer within `min..max`. */
+const readPageInteger = (value: unknown, min: number, max: number): number | undefined | null => {
+    if (value === undefined) {
+        return undefined;
+    }
+
+    if (typeof value !== 'string' || !PAGE_NUMBER_PATTERN.test(value)) {
+        return null;
+    }
+
+    const parsed = Number(value);
+
+    return parsed >= min && parsed <= max ? parsed : null;
+};
