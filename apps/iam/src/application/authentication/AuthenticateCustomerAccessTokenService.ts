@@ -13,7 +13,7 @@
 import type { ClockPort } from '../ports/ClockPort';
 import type { CustomerAccessTokenClaims, CustomerAccessTokenVerifierPort } from '../ports/CustomerAccessTokenPort';
 import type { CustomerSessionAuthenticationEvidence } from '../ports/SessionRepositoryPort';
-import type { IamUnitOfWorkPort } from '../ports/IamTransactionPort';
+import type { IamTransactionPort, IamUnitOfWorkPort } from '../ports/IamTransactionPort';
 
 export type AuthenticateCustomerAccessTokenCommand = {
     /** Bearer token from a trusted ingress boundary; never included in the result. */
@@ -61,69 +61,9 @@ export class AuthenticateCustomerAccessTokenService {
         }
 
         return this.unitOfWork.runInTransaction(transaction => {
-            const nowSeconds = this.readNowSeconds();
-            const nowMs = nowSeconds * 1_000;
-            const accessTokenExpiresAtMs = claims.expiresAtSeconds * 1_000;
+            const principal = resolveAuthenticatedCustomerPrincipal(transaction, claims, this.readNowSeconds());
 
-            if (
-                claims.issuedAtSeconds > nowSeconds ||
-                claims.notBeforeSeconds > nowSeconds ||
-                claims.expiresAtSeconds <= nowSeconds ||
-                !Number.isSafeInteger(nowMs) ||
-                !Number.isSafeInteger(accessTokenExpiresAtMs)
-            ) {
-                return UNAUTHENTICATED;
-            }
-
-            const session = transaction.sessions.findCustomerSession(claims.sessionId);
-
-            if (
-                session === undefined ||
-                session.sessionId !== claims.sessionId ||
-                session.userId !== claims.userId ||
-                session.customerId !== claims.customerId ||
-                session.userSecurityEpoch !== claims.userSecurityEpoch ||
-                session.revokedAtMs !== null ||
-                session.createdAtMs > nowMs ||
-                session.absoluteExpiresAtMs <= nowMs ||
-                session.idleExpiresAtMs <= nowMs ||
-                session.idleTimeoutMs < 1 ||
-                session.authenticationEvidence === null
-            ) {
-                return UNAUTHENTICATED;
-            }
-
-            const userStatus = transaction.identities.findUserStatus(session.userId);
-            const currentSecurityEpoch = transaction.identities.findUserSecurityEpoch(session.userId);
-            const customer = transaction.memberships.findCustomerMembership(session.userId, claims.customerId);
-            const customerStatus = transaction.memberships.findCustomerStatus(claims.customerId);
-            const sessionTokenDeadlineMs = Math.min(session.idleExpiresAtMs, session.absoluteExpiresAtMs);
-
-            if (
-                userStatus !== 'active' ||
-                currentSecurityEpoch !== claims.userSecurityEpoch ||
-                !Number.isSafeInteger(currentSecurityEpoch) ||
-                customer?.status !== 'active' ||
-                customerStatus !== 'active' ||
-                !Number.isSafeInteger(sessionTokenDeadlineMs) ||
-                accessTokenExpiresAtMs > sessionTokenDeadlineMs
-            ) {
-                return UNAUTHENTICATED;
-            }
-
-            return Object.freeze({
-                status: 'authenticated' as const,
-                principal: Object.freeze({
-                    userId: session.userId,
-                    sessionId: claims.sessionId,
-                    customerId: claims.customerId,
-                    userSecurityEpoch: claims.userSecurityEpoch,
-                    accessTokenExpiresAtMs,
-                    sessionVersion: session.version,
-                    authenticationConnectionId: session.authenticationConnectionId,
-                    authenticationEvidence: session.authenticationEvidence,
-                }),
-            });
+            return principal === undefined ? UNAUTHENTICATED : Object.freeze({ status: 'authenticated' as const, principal });
         });
     }
 
@@ -137,5 +77,76 @@ export class AuthenticateCustomerAccessTokenService {
         return nowSeconds;
     }
 }
+
+/**
+ * Re-derives the authenticated principal from verified token claims and current transaction state. Shared with
+ * the authorization decision so authentication and the decision observe one consistent transaction. Fail closed:
+ * any mismatch returns `undefined` without revealing which check failed.
+ */
+export const resolveAuthenticatedCustomerPrincipal = (
+    transaction: IamTransactionPort,
+    claims: CustomerAccessTokenClaims,
+    nowSeconds: number
+): AuthenticatedCustomerPrincipal | undefined => {
+    const nowMs = nowSeconds * 1_000;
+    const accessTokenExpiresAtMs = claims.expiresAtSeconds * 1_000;
+
+    if (
+        claims.issuedAtSeconds > nowSeconds ||
+        claims.notBeforeSeconds > nowSeconds ||
+        claims.expiresAtSeconds <= nowSeconds ||
+        !Number.isSafeInteger(nowMs) ||
+        !Number.isSafeInteger(accessTokenExpiresAtMs)
+    ) {
+        return undefined;
+    }
+
+    const session = transaction.sessions.findCustomerSession(claims.sessionId);
+
+    if (
+        session === undefined ||
+        session.sessionId !== claims.sessionId ||
+        session.userId !== claims.userId ||
+        session.customerId !== claims.customerId ||
+        session.userSecurityEpoch !== claims.userSecurityEpoch ||
+        session.revokedAtMs !== null ||
+        session.createdAtMs > nowMs ||
+        session.absoluteExpiresAtMs <= nowMs ||
+        session.idleExpiresAtMs <= nowMs ||
+        session.idleTimeoutMs < 1 ||
+        session.authenticationEvidence === null
+    ) {
+        return undefined;
+    }
+
+    const userStatus = transaction.identities.findUserStatus(session.userId);
+    const currentSecurityEpoch = transaction.identities.findUserSecurityEpoch(session.userId);
+    const customer = transaction.memberships.findCustomerMembership(session.userId, claims.customerId);
+    const customerStatus = transaction.memberships.findCustomerStatus(claims.customerId);
+    const sessionTokenDeadlineMs = Math.min(session.idleExpiresAtMs, session.absoluteExpiresAtMs);
+
+    if (
+        userStatus !== 'active' ||
+        currentSecurityEpoch !== claims.userSecurityEpoch ||
+        !Number.isSafeInteger(currentSecurityEpoch) ||
+        customer?.status !== 'active' ||
+        customerStatus !== 'active' ||
+        !Number.isSafeInteger(sessionTokenDeadlineMs) ||
+        accessTokenExpiresAtMs > sessionTokenDeadlineMs
+    ) {
+        return undefined;
+    }
+
+    return Object.freeze({
+        userId: session.userId,
+        sessionId: claims.sessionId,
+        customerId: claims.customerId,
+        userSecurityEpoch: claims.userSecurityEpoch,
+        accessTokenExpiresAtMs,
+        sessionVersion: session.version,
+        authenticationConnectionId: session.authenticationConnectionId,
+        authenticationEvidence: session.authenticationEvidence,
+    });
+};
 
 const UNAUTHENTICATED: AuthenticateCustomerAccessTokenResult = Object.freeze({ status: 'unauthenticated' });
