@@ -25,6 +25,11 @@ import { CatalogCustomerSelectionAuditEventFactoryAdapter } from './adapters/out
 import { CatalogMachinePrincipalAuditEventFactoryAdapter } from './adapters/outbound/audit/CatalogMachinePrincipalAuditEventFactoryAdapter';
 import { CatalogPermissionCatalogAuditEventFactoryAdapter } from './adapters/outbound/audit/CatalogPermissionCatalogAuditEventFactoryAdapter';
 import { ApprovePermissionCatalogService } from './application/authorization/ApprovePermissionCatalogService';
+import { ManageRoleAssignmentsService } from './application/authorization/ManageRoleAssignmentsService';
+import { ManageRolePermissionsService } from './application/authorization/ManageRolePermissionsService';
+import { ManageRolesService } from './application/authorization/ManageRolesService';
+import { CatalogRoleManagementAuditEventFactoryAdapter } from './adapters/outbound/audit/CatalogRoleManagementAuditEventFactoryAdapter';
+import type { RoleManagementAuditEventFactoryPort } from './application/ports/RoleManagementAuditEventFactoryPort';
 import { AuthorizeCustomerOperationService } from './application/authorization/AuthorizeCustomerOperationService';
 import { ImportPermissionCatalogService } from './application/authorization/ImportPermissionCatalogService';
 import { PreparePermissionCatalogImportService } from './application/permissions/PreparePermissionCatalogImportService';
@@ -441,6 +446,79 @@ const readSqliteDatabasePath = (): string => {
                           clock,
                           auditEvents,
                           new PreparePermissionCatalogImportService(new NodePermissionCatalogManifestDigestAdapter()),
+                          humanLoginConfiguration.clockUncertaintyMs
+                      );
+            },
+        },
+        {
+            provide: IAM_DI_TOKENS.ROLE_MANAGEMENT_AUDIT_EVENTS,
+            inject: [COMMON_DI_TOKENS.UUID_V7],
+            useFactory: (uuidV7: UuidV7Port) => new CatalogRoleManagementAuditEventFactoryAdapter(uuidV7),
+        },
+        {
+            provide: IAM_DI_TOKENS.ROLE_MANAGER,
+            inject: [
+                IAM_DI_TOKENS.SQLITE_RUNTIME,
+                COMMON_DI_TOKENS.CLOCK,
+                COMMON_DI_TOKENS.UUID_V7,
+                IAM_DI_TOKENS.ROLE_MANAGEMENT_AUDIT_EVENTS,
+            ],
+            useFactory: (
+                unitOfWork: IamUnitOfWorkPort,
+                clock: ClockPort,
+                uuidV7: UuidV7Port,
+                auditEvents: RoleManagementAuditEventFactoryPort
+            ) => {
+                // Same gate as catalog administration: operator proof freshness needs the configured provider clock bound.
+                const humanLoginConfiguration = readKeycloakHumanLoginConfiguration();
+
+                return humanLoginConfiguration === undefined
+                    ? null
+                    : new ManageRolesService(
+                          unitOfWork,
+                          clock,
+                          uuidV7,
+                          auditEvents,
+                          humanLoginConfiguration.clockUncertaintyMs
+                      );
+            },
+        },
+        {
+            provide: IAM_DI_TOKENS.ROLE_PERMISSION_MANAGER,
+            inject: [IAM_DI_TOKENS.SQLITE_RUNTIME, COMMON_DI_TOKENS.CLOCK, IAM_DI_TOKENS.ROLE_MANAGEMENT_AUDIT_EVENTS],
+            useFactory: (
+                unitOfWork: IamUnitOfWorkPort,
+                clock: ClockPort,
+                auditEvents: RoleManagementAuditEventFactoryPort
+            ) => {
+                const humanLoginConfiguration = readKeycloakHumanLoginConfiguration();
+
+                return humanLoginConfiguration === undefined
+                    ? null
+                    : new ManageRolePermissionsService(
+                          unitOfWork,
+                          clock,
+                          auditEvents,
+                          humanLoginConfiguration.clockUncertaintyMs
+                      );
+            },
+        },
+        {
+            provide: IAM_DI_TOKENS.ROLE_ASSIGNMENT_MANAGER,
+            inject: [IAM_DI_TOKENS.SQLITE_RUNTIME, COMMON_DI_TOKENS.CLOCK, IAM_DI_TOKENS.ROLE_MANAGEMENT_AUDIT_EVENTS],
+            useFactory: (
+                unitOfWork: IamUnitOfWorkPort,
+                clock: ClockPort,
+                auditEvents: RoleManagementAuditEventFactoryPort
+            ) => {
+                const humanLoginConfiguration = readKeycloakHumanLoginConfiguration();
+
+                return humanLoginConfiguration === undefined
+                    ? null
+                    : new ManageRoleAssignmentsService(
+                          unitOfWork,
+                          clock,
+                          auditEvents,
                           humanLoginConfiguration.clockUncertaintyMs
                       );
             },

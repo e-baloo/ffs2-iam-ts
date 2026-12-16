@@ -30,6 +30,10 @@ import type { MembershipAuditEventFactoryPort } from '../MembershipAuditEventFac
 import type { MachinePrincipalAuditEventFactoryPort } from '../MachinePrincipalAuditEventFactoryPort';
 import type { PermissionCatalogAuditEventFactoryPort } from '../PermissionCatalogAuditEventFactoryPort';
 import type { ApprovePermissionCatalogService } from '../../authorization/ApprovePermissionCatalogService';
+import type { RoleManagementAuditEventFactoryPort } from '../RoleManagementAuditEventFactoryPort';
+import type { ManageRolesService } from '../../authorization/ManageRolesService';
+import type { ManageRolePermissionsService } from '../../authorization/ManageRolePermissionsService';
+import type { ManageRoleAssignmentsService } from '../../authorization/ManageRoleAssignmentsService';
 import type { ImportPermissionCatalogService } from '../../authorization/ImportPermissionCatalogService';
 import type { CustomerSessionAuditEventFactoryPort } from '../CustomerSessionAuditEventFactoryPort';
 import type { KeycloakBootstrapFlowPort } from '../../authentication/KeycloakBootstrapFlowPort';
@@ -91,6 +95,19 @@ export const IAM_DI_TOKENS = Object.freeze({
     PERMISSION_CATALOG_AUDIT_EVENTS: createDiToken<PermissionCatalogAuditEventFactoryPort>({
         bc: 'iam',
         binding: 'permission-catalog-audit-events',
+    }),
+    ROLE_MANAGEMENT_AUDIT_EVENTS: createDiToken<RoleManagementAuditEventFactoryPort>({
+        bc: 'iam',
+        binding: 'role-management-audit-events',
+    }),
+    ROLE_MANAGER: createDiToken<ManageRolesService | null>({ bc: 'iam', binding: 'role-manager' }),
+    ROLE_PERMISSION_MANAGER: createDiToken<ManageRolePermissionsService | null>({
+        bc: 'iam',
+        binding: 'role-permission-manager',
+    }),
+    ROLE_ASSIGNMENT_MANAGER: createDiToken<ManageRoleAssignmentsService | null>({
+        bc: 'iam',
+        binding: 'role-assignment-manager',
     }),
     PERMISSION_CATALOG_APPROVER: createDiToken<ApprovePermissionCatalogService | null>({
         bc: 'iam',

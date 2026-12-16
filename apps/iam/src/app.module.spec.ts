@@ -19,6 +19,9 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import { decodeProtectedHeader, SignJWT } from 'jose';
 import { describe, expect, it, vi } from 'vitest';
 import { AuthenticateCustomerAccessTokenService } from './application/authentication/AuthenticateCustomerAccessTokenService';
+import type { ManageRoleAssignmentsService } from './application/authorization/ManageRoleAssignmentsService';
+import type { ManageRolePermissionsService } from './application/authorization/ManageRolePermissionsService';
+import type { ManageRolesService } from './application/authorization/ManageRolesService';
 import { AuthorizeCustomerOperationService } from './application/authorization/AuthorizeCustomerOperationService';
 import { LogoutCustomerSessionService } from './application/sessions/LogoutCustomerSessionService';
 import { ReloadCustomerAccessTokenRuntimeConfigurationService } from './application/configuration/ReloadCustomerAccessTokenRuntimeConfigurationService';
@@ -94,6 +97,10 @@ describe('AppModule ordinary human-login composition', () => {
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_VERIFIER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_AUTHENTICATOR);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.CUSTOMER_OPERATION_AUTHORIZER);
+        expect(exportedProviders).not.toContain(IAM_DI_TOKENS.ROLE_MANAGEMENT_AUDIT_EVENTS);
+        expect(exportedProviders).not.toContain(IAM_DI_TOKENS.ROLE_MANAGER);
+        expect(exportedProviders).not.toContain(IAM_DI_TOKENS.ROLE_PERMISSION_MANAGER);
+        expect(exportedProviders).not.toContain(IAM_DI_TOKENS.ROLE_ASSIGNMENT_MANAGER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.CUSTOMER_SESSION_SWITCHER);
         expect(exportedProviders).not.toContain(LogoutCustomerSessionService);
         expect(exportedProviders).not.toContain(ReloadCustomerAccessTokenRuntimeConfigurationService);
@@ -258,6 +265,13 @@ describe('AppModule ordinary human-login composition', () => {
             const authorizer = testingModule.get<AuthorizeCustomerOperationService | null>(
                 IAM_DI_TOKENS.CUSTOMER_OPERATION_AUTHORIZER
             );
+            const roleManager = testingModule.get<ManageRolesService | null>(IAM_DI_TOKENS.ROLE_MANAGER);
+            const rolePermissionManager = testingModule.get<ManageRolePermissionsService | null>(
+                IAM_DI_TOKENS.ROLE_PERMISSION_MANAGER
+            );
+            const roleAssignmentManager = testingModule.get<ManageRoleAssignmentsService | null>(
+                IAM_DI_TOKENS.ROLE_ASSIGNMENT_MANAGER
+            );
             const machineSigner = testingModule.get<MachineAccessTokenSignerPort | null>(
                 IAM_DI_TOKENS.MACHINE_ACCESS_TOKEN_SIGNER
             );
@@ -274,6 +288,9 @@ describe('AppModule ordinary human-login composition', () => {
             expect(loginFlow).not.toBeNull();
             expect(authenticator).not.toBeNull();
             expect(authorizer).not.toBeNull();
+            expect(roleManager).not.toBeNull();
+            expect(rolePermissionManager).not.toBeNull();
+            expect(roleAssignmentManager).not.toBeNull();
             expect(machineSigner).not.toBeNull();
             expect(machineVerifier).not.toBeNull();
             expect(machineTokenIssuance).toBeNull();
@@ -332,6 +349,29 @@ describe('AppModule ordinary human-login composition', () => {
                     requireRecentProof: false,
                 })
             ).resolves.toEqual({ status: 'denied', reason: 'permission-unknown' });
+
+            // The synthetic user is not a platform operator, so every wired role-management use case must refuse it.
+            expect(
+                roleManager!.createRole({
+                    name: 'Synthetic role',
+                    ownerScope: { kind: 'customer', customerId: CUSTOMER_ID },
+                    authenticatedOperator: authenticated.principal,
+                })
+            ).toMatchObject({ status: 'denied', reasonCode: 'actor-not-authorized', auditPersisted: true });
+            expect(
+                rolePermissionManager!.addPermission({
+                    roleId: 'missing',
+                    permissionId: 'crm:contact.read',
+                    authenticatedOperator: authenticated.principal,
+                })
+            ).toMatchObject({ status: 'denied', reasonCode: 'actor-not-authorized' });
+            expect(
+                roleAssignmentManager!.assignRole({
+                    roleId: 'missing',
+                    principal: { kind: 'user', userId: USER_ID },
+                    authenticatedOperator: authenticated.principal,
+                })
+            ).toMatchObject({ status: 'denied', reasonCode: 'actor-not-authorized' });
 
             const machineIssuedAt = parseUnixTimestampSeconds(Math.floor(Date.now() / 1_000));
             const machineResource = 'https://api.example.test/orders';
