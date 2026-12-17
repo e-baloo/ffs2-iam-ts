@@ -270,6 +270,35 @@ describe('role management use cases', () => {
         });
     });
 
+    it('records the http origin on every success and denial only when the caller says so', () => {
+        withFixture(f => {
+            const http = { origin: 'http' as const, authenticatedOperator: f.operator };
+            const created = f.roles.createRole({ name: 'Http role', ownerScope: ALPHA_ROLE, ...http });
+
+            if (created.status !== 'completed') {
+                throw new Error('expected the role to be created');
+            }
+
+            const roleId = created.value.roleId;
+            const outcomes = [
+                f.permissions.addPermission({ roleId, permissionId: 'crm:contact.read', ...http }),
+                f.permissions.addDeny({ roleId, permissionId: 'crm:contact.admin', ...http }),
+                f.assignments.assignRole({ roleId, principal: { kind: 'user', userId: 'member' }, ...http }),
+                f.assignments.unassignRole({ roleId, principal: { kind: 'user', userId: 'member' }, ...http }),
+                f.permissions.removeDeny({ roleId, permissionId: 'crm:contact.admin', ...http }),
+                f.permissions.removePermission({ roleId, permissionId: 'crm:contact.read', ...http }),
+                f.roles.deleteRole({ roleId, ...http }),
+                f.roles.createRole({ name: 'Denied', ownerScope: ALPHA_ROLE, ...http, authenticatedOperator: f.plainUser }),
+            ];
+
+            expect(outcomes.map(outcome => outcome.status)).toEqual([...Array(7).fill('completed'), 'denied']);
+            expect(f.audit().map(event => event.origin)).toEqual(Array(9).fill('http')); // creation + 7 changes + 1 denial
+
+            f.newRole(ALPHA_ROLE, 'Internal role');
+            expect(f.audit().at(-1)?.origin).toBe('internal');
+        });
+    });
+
     it('commits role state with its audit event, or neither', () => {
         withFixture(f => {
             f.writer.connectionForInfrastructure.exec(`

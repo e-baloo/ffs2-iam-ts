@@ -28,6 +28,8 @@ import {
     operatorContext,
     ownerCustomerId,
     readNowMs,
+    readOperatorCommandOrigin,
+    type OperatorCommandOrigin,
     readRoleId,
     toRoleAuditTarget,
 } from './RoleManagementSupport';
@@ -41,6 +43,8 @@ export type RoleAssignmentCommand = Readonly<{
     principal: RoleAssignmentPrincipalCommand;
     /** Must be the principal returned by current IAM access-token authentication, not request-supplied fields. */
     authenticatedOperator: unknown;
+    /** `http` when called by an operator route (audit origin); anything else is recorded as `internal`. */
+    origin?: OperatorCommandOrigin;
 }>;
 
 type ResolvedPrincipal = Readonly<{ principalKind: AuditRolePrincipalKind; principalId: string }>;
@@ -68,6 +72,7 @@ export class ManageRoleAssignmentsService {
             this.unitOfWork,
             transaction => {
                 const nowMs = this.readNowMs();
+                const origin = readOperatorCommandOrigin(command?.origin);
                 const gate = gateRoleManagementOperator(
                     transaction,
                     command?.authenticatedOperator,
@@ -82,7 +87,7 @@ export class ManageRoleAssignmentsService {
                         reasonCode,
                         this.auditEvents.roleAssignmentCreationDenied({
                             occurredAtMs: this.readNowMs(),
-                            context: denialContext(gate),
+                            context: denialContext(gate, origin),
                             reasonCode,
                             ...detail,
                         })
@@ -154,7 +159,7 @@ export class ManageRoleAssignmentsService {
                         role: target,
                         ...reference,
                         occurredAtMs: nowMs,
-                        context: operatorContext(gate.operatorUserId),
+                        context: operatorContext(gate.operatorUserId, origin),
                     }),
                 };
             }
@@ -166,6 +171,7 @@ export class ManageRoleAssignmentsService {
             this.unitOfWork,
             transaction => {
                 const nowMs = this.readNowMs();
+                const origin = readOperatorCommandOrigin(command?.origin);
                 const gate = gateRoleManagementOperator(
                     transaction,
                     command?.authenticatedOperator,
@@ -180,7 +186,7 @@ export class ManageRoleAssignmentsService {
                         reasonCode,
                         this.auditEvents.roleAssignmentDeletionDenied({
                             occurredAtMs: this.readNowMs(),
-                            context: denialContext(gate),
+                            context: denialContext(gate, origin),
                             reasonCode,
                             ...(role === undefined ? {} : { role }),
                         })
@@ -227,7 +233,7 @@ export class ManageRoleAssignmentsService {
                         role: target,
                         ...reference,
                         occurredAtMs: nowMs,
-                        context: operatorContext(gate.operatorUserId),
+                        context: operatorContext(gate.operatorUserId, origin),
                     }),
                 };
             }

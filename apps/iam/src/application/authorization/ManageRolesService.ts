@@ -26,6 +26,8 @@ import {
     isOwnerScopeActive,
     operatorContext,
     readNowMs,
+    readOperatorCommandOrigin,
+    type OperatorCommandOrigin,
     readOwnerScope,
     readRoleId,
     toAuditScope,
@@ -39,9 +41,16 @@ export type CreateRoleCommand = Readonly<{
     ownerScope: RoleOwnerScopeCommand;
     /** Must be the principal returned by current IAM access-token authentication, not request-supplied fields. */
     authenticatedOperator: unknown;
+    /** `http` when called by an operator route (audit origin); anything else is recorded as `internal`. */
+    origin?: OperatorCommandOrigin;
 }>;
 
-export type DeleteRoleCommand = Readonly<{ roleId: string; authenticatedOperator: unknown }>;
+export type DeleteRoleCommand = Readonly<{
+    roleId: string;
+    authenticatedOperator: unknown;
+    /** `http` when called by an operator route (audit origin); anything else is recorded as `internal`. */
+    origin?: OperatorCommandOrigin;
+}>;
 
 /**
  * Creates or deletes customer- and tenant-owned roles for an active platform operator with strictly fresh
@@ -64,13 +73,14 @@ export class ManageRolesService {
     createRole(command: CreateRoleCommand) {
         return executeAuditedCommand<IamTransactionPort, Readonly<{ roleId: string }>>(this.unitOfWork, transaction => {
             const nowMs = this.readNowMs();
+            const origin = readOperatorCommandOrigin(command?.origin);
             const gate = gateRoleManagementOperator(transaction, command?.authenticatedOperator, nowMs, this.clockUncertaintyMs);
             const deny = (reasonCode: RoleCreationDenialReason): never => {
                 throw new IamCommandDenied(
                     reasonCode,
                     this.auditEvents.roleCreationDenied({
                         occurredAtMs: this.readNowMs(),
-                        context: denialContext(gate),
+                        context: denialContext(gate, origin),
                         reasonCode,
                     })
                 );
@@ -112,7 +122,7 @@ export class ManageRolesService {
                 auditEvent: this.auditEvents.roleCreated({
                     role: Object.freeze({ roleId, scope: toAuditScope(ownerScope) }),
                     occurredAtMs: nowMs,
-                    context: operatorContext(gate.operatorUserId),
+                    context: operatorContext(gate.operatorUserId, origin),
                 }),
             };
         });
@@ -121,6 +131,7 @@ export class ManageRolesService {
     deleteRole(command: DeleteRoleCommand) {
         return executeAuditedCommand<IamTransactionPort, Readonly<{ roleId: string }>>(this.unitOfWork, transaction => {
             const nowMs = this.readNowMs();
+            const origin = readOperatorCommandOrigin(command?.origin);
             const gate = gateRoleManagementOperator(transaction, command?.authenticatedOperator, nowMs, this.clockUncertaintyMs);
             const deny = (
                 reasonCode: RoleDeletionDenialReason,
@@ -130,7 +141,7 @@ export class ManageRolesService {
                     reasonCode,
                     this.auditEvents.roleDeletionDenied({
                         occurredAtMs: this.readNowMs(),
-                        context: denialContext(gate),
+                        context: denialContext(gate, origin),
                         reasonCode,
                         ...(role === undefined ? {} : { role }),
                     })
@@ -168,7 +179,7 @@ export class ManageRolesService {
                 auditEvent: this.auditEvents.roleDeleted({
                     role: target,
                     occurredAtMs: nowMs,
-                    context: operatorContext(gate.operatorUserId),
+                    context: operatorContext(gate.operatorUserId, origin),
                 }),
             };
         });

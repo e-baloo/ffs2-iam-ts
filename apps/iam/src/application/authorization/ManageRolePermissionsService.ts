@@ -27,6 +27,8 @@ import {
     operatorContext,
     ownerCustomerId,
     readNowMs,
+    readOperatorCommandOrigin,
+    type OperatorCommandOrigin,
     readPermissionId,
     readRoleId,
     toRoleAuditTarget,
@@ -39,6 +41,8 @@ export type RolePermissionCommand = Readonly<{
     permissionId: string;
     /** Must be the principal returned by current IAM access-token authentication, not request-supplied fields. */
     authenticatedOperator: unknown;
+    /** `http` when called by an operator route (audit origin); anything else is recorded as `internal`. */
+    origin?: OperatorCommandOrigin;
 }>;
 
 type Effect = 'allow' | 'deny';
@@ -84,6 +88,7 @@ export class ManageRolePermissionsService {
             this.unitOfWork,
             transaction => {
                 const nowMs = this.readNowMs();
+                const origin = readOperatorCommandOrigin(command?.origin);
                 const gate = gateRoleManagementOperator(
                     transaction,
                     command?.authenticatedOperator,
@@ -96,7 +101,7 @@ export class ManageRolePermissionsService {
                 ): never => {
                     const input = {
                         occurredAtMs: this.readNowMs(),
-                        context: denialContext(gate),
+                        context: denialContext(gate, origin),
                         ...detail,
                     };
 
@@ -176,7 +181,7 @@ export class ManageRolePermissionsService {
                     role: target,
                     permissionId,
                     occurredAtMs: nowMs,
-                    context: operatorContext(gate.operatorUserId),
+                    context: operatorContext(gate.operatorUserId, origin),
                 };
 
                 return {

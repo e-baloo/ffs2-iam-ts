@@ -33,6 +33,7 @@ import type { KeycloakHumanLoginFlowPort } from './application/authentication/Ke
 import { AdminMembershipsController } from './adapters/inbound/http/AdminMembershipsController';
 import { OperatorAuthController } from './adapters/inbound/http/OperatorAuthController';
 import { OperatorController } from './adapters/inbound/http/OperatorController';
+import { OperatorRoleController } from './adapters/inbound/http/OperatorRoleController';
 import { AdminRolesController } from './adapters/inbound/http/AdminRolesController';
 import { CustomerSelectionController } from './adapters/inbound/http/CustomerSelectionController';
 import { CustomerSessionController } from './adapters/inbound/http/CustomerSessionController';
@@ -283,6 +284,7 @@ describe('AppModule ordinary human-login composition', () => {
             AdminRolesController,
             AdminMembershipsController,
             OperatorController,
+            OperatorRoleController,
             OperatorAuthController,
         ]);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.KEYCLOAK_HUMAN_LOGIN_FLOW);

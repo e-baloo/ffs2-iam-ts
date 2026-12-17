@@ -113,6 +113,7 @@ import { OperatorAuthController } from './adapters/inbound/http/OperatorAuthCont
 import { AdminMembershipsController } from './adapters/inbound/http/AdminMembershipsController';
 import { AdminRolesController } from './adapters/inbound/http/AdminRolesController';
 import { OperatorController } from './adapters/inbound/http/OperatorController';
+import { OperatorRoleController } from './adapters/inbound/http/OperatorRoleController';
 import { AuthorizePlatformOperatorService } from './application/authorization/AuthorizePlatformOperatorService';
 import { CustomerSelectionController } from './adapters/inbound/http/CustomerSelectionController';
 import { CustomerSessionController } from './adapters/inbound/http/CustomerSessionController';
@@ -627,6 +628,7 @@ const readSqliteDatabasePath = (): string => {
         AdminRolesController,
         AdminMembershipsController,
         OperatorController,
+        OperatorRoleController,
         OperatorAuthController,
     ],
     providers: [
