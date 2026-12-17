@@ -13,7 +13,7 @@
 import { Controller, Get, Inject, Param, Put, Req, Res, UseGuards } from '@nestjs/common';
 import type { ListMembershipsService } from '../../../application/authorization/ListMembershipsService';
 import type { SetMembershipDisplayLabelService } from '../../../application/memberships/SetMembershipDisplayLabelService';
-import { parseMembershipDisplayLabel } from '../../../domain/memberships';
+import { parseMembershipDisplayLabel, parseMembershipSearchQuery } from '../../../domain/memberships';
 import { IAM_DI_TOKENS } from '../../../application/ports/di/tokens';
 import { IAM_ADMINISTRATIVE_PERMISSIONS } from '../../../domain/authorization/IamAdministrativePermissions';
 import {
@@ -28,6 +28,7 @@ import {
     hasJsonContentType,
     isPlainObject,
     readNumberedPageQuery,
+    readQuery,
     sendJson,
     type HttpReply,
     type HttpRequest,
@@ -54,9 +55,9 @@ export class AdminMembershipsController {
         @AuthorizedCustomer() principal: AuthorizedCustomerPrincipal | undefined,
         @Res() reply: HttpReply
     ): HttpReply {
-        const page = readNumberedPageQuery(request.query);
+        const query = readMembershipQuery(request.query);
 
-        if (page === undefined) {
+        if (query === undefined) {
             return sendJson(reply, 400, { error: 'invalid-request' });
         }
 
@@ -65,7 +66,7 @@ export class AdminMembershipsController {
         }
 
         try {
-            return sendJson(reply, 200, this.memberships.listCustomerMemberships({ customerId: principal.customerId, ...page }));
+            return sendJson(reply, 200, this.memberships.listCustomerMemberships({ customerId: principal.customerId, ...query }));
         } catch {
             return sendJson(reply, 503, UNAVAILABLE_BODY);
         }
@@ -79,9 +80,9 @@ export class AdminMembershipsController {
         @AuthorizedCustomer() principal: AuthorizedCustomerPrincipal | undefined,
         @Res() reply: HttpReply
     ): HttpReply {
-        const page = readNumberedPageQuery(request.query);
+        const query = readMembershipQuery(request.query);
 
-        if (page === undefined) {
+        if (query === undefined) {
             return sendJson(reply, 400, { error: 'invalid-request' });
         }
 
@@ -90,7 +91,7 @@ export class AdminMembershipsController {
         }
 
         try {
-            const result = this.memberships.listTenantMemberships({ customerId: principal.customerId, tenantId, ...page });
+            const result = this.memberships.listTenantMemberships({ customerId: principal.customerId, tenantId, ...query });
 
             return result === undefined ? sendJson(reply, 404, NOT_FOUND_BODY) : sendJson(reply, 200, result);
         } catch {
@@ -144,6 +145,30 @@ export class AdminMembershipsController {
         }
     }
 }
+
+/** ADR-029 paging plus the optional plain-text label search `q`; anything else, or an invalid `q`, is `undefined`. */
+const readMembershipQuery = (
+    query: unknown
+): Readonly<{ page?: number; page_size?: number; q?: string }> | undefined => {
+    const { q, ...paging } = readQuery(query) ?? {};
+    const page = readNumberedPageQuery(paging);
+
+    if (page === undefined) {
+        return undefined;
+    }
+
+    if (q === undefined) {
+        return page;
+    }
+
+    try {
+        parseMembershipSearchQuery(q);
+    } catch {
+        return undefined;
+    }
+
+    return Object.freeze({ ...page, q: q as string });
+};
 
 const USER_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
 

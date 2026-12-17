@@ -11,7 +11,12 @@
  */
 
 import type Database from 'better-sqlite3';
-import { createCustomerMembership, createTenantMembership, parseMembershipDisplayLabel } from '../../../domain/memberships';
+import {
+    createCustomerMembership,
+    createTenantMembership,
+    foldMembershipSearchText,
+    parseMembershipDisplayLabel,
+} from '../../../domain/memberships';
 import { parseCustomerId, parseTenantId, type CustomerId } from '../../../domain/identifiers';
 import type { CustomerMembership, TenantMembership } from '../../../domain/memberships';
 import { createTenantKey, type OrganizationStatus, type TenantKey } from '../../../domain/organization';
@@ -36,23 +41,41 @@ type TenantMembershipRow = {
     readonly tenant_id: string;
 };
 
+const FOLD_FUNCTION = 'iam_fold_search';
+const connectionsWithFoldFunction = new WeakSet<Database.Database>();
+
+/** Registers the deterministic search-folding function once per connection (repositories are built per transaction). */
+const ensureFoldFunction = (connection: Database.Database): void => {
+    if (!connectionsWithFoldFunction.has(connection)) {
+        connection.function(FOLD_FUNCTION, { deterministic: true }, (value: unknown) =>
+            typeof value === 'string' ? foldMembershipSearchText(value) : null
+        );
+        connectionsWithFoldFunction.add(connection);
+    }
+};
+
 /** Explicit SQLite mapping for membership data; instances are created per UoW transaction. */
 export class SqliteMembershipRepository implements MembershipRepositoryPort {
-    constructor(private readonly connection: Database.Database) {}
+    constructor(private readonly connection: Database.Database) {
+        ensureFoldFunction(connection);
+    }
 
     listCustomerMemberships(
-        query: Readonly<{ customerId: CustomerId; offset: number; limit: number }>
+        query: Readonly<{ customerId: CustomerId; search?: string; offset: number; limit: number }>
     ): MembershipListResult {
         assertWindow(query.offset, query.limit);
+        // `instr` is a literal substring test: the term is data, never a LIKE pattern.
+        const filter = `customer_id = @customerId AND (@search IS NULL OR instr(${FOLD_FUNCTION}(display_label), @search) > 0)`;
+        const parameters = { customerId: query.customerId, search: searchTerm(query.search) };
         const total = this.connection
-            .prepare('SELECT count(*) AS total_items FROM customer_memberships WHERE customer_id = ?')
-            .get(query.customerId) as { readonly total_items: number };
+            .prepare(`SELECT count(*) AS total_items FROM customer_memberships WHERE ${filter}`)
+            .get(parameters) as { readonly total_items: number };
         const rows = this.connection
             .prepare(
                 `SELECT user_id, status, display_label, created_at_ms FROM customer_memberships
-                  WHERE customer_id = ? ORDER BY user_id LIMIT ? OFFSET ?`
+                  WHERE ${filter} ORDER BY user_id LIMIT @limit OFFSET @offset`
             )
-            .all(query.customerId, query.limit, query.offset) as ReadonlyArray<{
+            .all({ ...parameters, limit: query.limit, offset: query.offset }) as ReadonlyArray<{
             readonly user_id: string;
             readonly status: 'active' | 'suspended';
             readonly display_label: string | null;
@@ -74,19 +97,25 @@ export class SqliteMembershipRepository implements MembershipRepositoryPort {
         });
     }
 
-    listTenantMemberships(query: Readonly<{ tenantKey: TenantKey; offset: number; limit: number }>): MembershipListResult {
+    listTenantMemberships(
+        query: Readonly<{ tenantKey: TenantKey; search?: string; offset: number; limit: number }>
+    ): MembershipListResult {
         assertWindow(query.offset, query.limit);
         const { customerId, tenantId } = query.tenantKey;
+        const from = `tenant_memberships t
+                   LEFT JOIN customer_memberships c ON c.user_id = t.user_id AND c.customer_id = t.customer_id
+                  WHERE t.customer_id = @customerId AND t.tenant_id = @tenantId
+                    AND (@search IS NULL OR instr(${FOLD_FUNCTION}(c.display_label), @search) > 0)`;
+        const parameters = { customerId, tenantId, search: searchTerm(query.search) };
         const total = this.connection
-            .prepare('SELECT count(*) AS total_items FROM tenant_memberships WHERE customer_id = ? AND tenant_id = ?')
-            .get(customerId, tenantId) as { readonly total_items: number };
+            .prepare(`SELECT count(*) AS total_items FROM ${from}`)
+            .get(parameters) as { readonly total_items: number };
         const rows = this.connection
             .prepare(
-                `SELECT t.user_id, c.display_label, t.created_at_ms FROM tenant_memberships t
-                   LEFT JOIN customer_memberships c ON c.user_id = t.user_id AND c.customer_id = t.customer_id
-                  WHERE t.customer_id = ? AND t.tenant_id = ? ORDER BY t.user_id LIMIT ? OFFSET ?`
+                `SELECT t.user_id, c.display_label, t.created_at_ms FROM ${from}
+                  ORDER BY t.user_id LIMIT @limit OFFSET @offset`
             )
-            .all(customerId, tenantId, query.limit, query.offset) as ReadonlyArray<{
+            .all({ ...parameters, limit: query.limit, offset: query.offset }) as ReadonlyArray<{
             readonly user_id: string;
             readonly display_label: string | null;
             readonly created_at_ms: number;
@@ -213,6 +242,19 @@ export class SqliteMembershipRepository implements MembershipRepositoryPort {
             );
     }
 }
+
+/** A folded search term must be non-empty text; anything else is a programming error, not a match-all. */
+const searchTerm = (search: string | undefined): string | null => {
+    if (search === undefined) {
+        return null;
+    }
+
+    if (typeof search !== 'string' || search.length === 0) {
+        throw new TypeError('Membership search term is invalid.');
+    }
+
+    return search;
+};
 
 const validateTimestamp = (timestamp: number): void => {
     if (!Number.isSafeInteger(timestamp) || timestamp < 0) {

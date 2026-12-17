@@ -38,10 +38,18 @@ export type MembershipListResult = Readonly<{ items: readonly MembershipListItem
 
 /** Minimal write/read repository available only inside a local IAM transaction. */
 export type MembershipRepositoryPort = {
-    /** Memberships of exactly this customer, ordered by User id; offset/limit are already validated. */
-    listCustomerMemberships(query: Readonly<{ customerId: CustomerId; offset: number; limit: number }>): MembershipListResult;
+    /**
+     * Memberships of exactly this customer, ordered by User id; offset/limit are already validated. `search` is a
+     * folded term (`parseMembershipSearchQuery`) matched as a literal substring of the folded display label, before
+     * the total and the page; members without a label never match.
+     */
+    listCustomerMemberships(
+        query: Readonly<{ customerId: CustomerId; search?: string; offset: number; limit: number }>
+    ): MembershipListResult;
     /** Memberships of exactly this tenant, ordered by User id; the caller checks that the tenant exists. */
-    listTenantMemberships(query: Readonly<{ tenantKey: TenantKey; offset: number; limit: number }>): MembershipListResult;
+    listTenantMemberships(
+        query: Readonly<{ tenantKey: TenantKey; search?: string; offset: number; limit: number }>
+    ): MembershipListResult;
     findCustomerStatus(customerId: CustomerId): OrganizationStatus | undefined;
     findTenantStatus(key: TenantKey): OrganizationStatus | undefined;
     findCustomerMembership(

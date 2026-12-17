@@ -63,6 +63,60 @@ describe('ListMembershipsService', () => {
         });
     });
 
+    it('searches member labels by case- and accent-insensitive literal substring, before counting and paging', () => {
+        withDatabase(runtime => {
+            const service = new ListMembershipsService(runtime);
+            const found = (q: string, customerId = ALPHA) =>
+                service.listCustomerMemberships({ customerId, q }).items.map(item => item.user_id);
+
+            expect(found('alice')).toEqual(['user-a']);
+            expect(found('MARTIN')).toEqual(['user-a']);
+            expect(found('ice mar')).toEqual(['user-a']);
+            expect(found('alicé')).toEqual(['user-a']);
+            expect(found('zz')).toEqual([]);
+            expect(service.listCustomerMemberships({ customerId: ALPHA, q: 'alice' }).pagination).toEqual({
+                page: 1,
+                page_size: 25,
+                total_items: 1,
+                total_pages: 1,
+            });
+            // The filter narrows the total too, not only the page.
+            expect(service.listCustomerMemberships({ customerId: ALPHA, q: 'zz', page: 1, page_size: 10 }).pagination.total_items).toBe(0);
+        });
+    });
+
+    it('treats wildcard characters literally and never matches a label chosen by another customer', () => {
+        withDatabase(runtime => {
+            const service = new ListMembershipsService(runtime);
+
+            for (const q of ['%%', '__', 'a%', '_l', '%a']) {
+                expect(service.listCustomerMemberships({ customerId: ALPHA, q }).items, q).toEqual([]);
+            }
+
+            // user-b is labelled only by Beta; Alpha cannot find them by that label, Beta can.
+            expect(service.listCustomerMemberships({ customerId: ALPHA, q: 'beta' }).items).toEqual([]);
+            expect(service.listCustomerMemberships({ customerId: BETA, q: 'chez beta' }).items.map(item => item.user_id)).toEqual(['user-b']);
+            // A member with no label never matches any term.
+            expect(service.listCustomerMemberships({ customerId: ALPHA, q: 'user' }).items).toEqual([]);
+        });
+    });
+
+    it('searches a tenant\'s members by their customer label and rejects invalid terms', () => {
+        withDatabase(runtime => {
+            const service = new ListMembershipsService(runtime);
+
+            expect(service.listTenantMemberships({ customerId: ALPHA, tenantId: 'paris', q: 'ALICE' })?.items.map(item => item.user_id)).toEqual(['user-a']);
+            expect(service.listTenantMemberships({ customerId: ALPHA, tenantId: 'paris', q: 'bob' })?.pagination.total_items).toBe(0);
+            // An unknown tenant stays undefined regardless of the term.
+            expect(service.listTenantMemberships({ customerId: ALPHA, tenantId: 'nowhere', q: 'alice' })).toBeUndefined();
+
+            for (const q of ['', 'a', ' ab', 'x'.repeat(101)]) {
+                expect(() => service.listCustomerMemberships({ customerId: ALPHA, q }), q).toThrow(TypeError);
+                expect(() => service.listTenantMemberships({ customerId: ALPHA, tenantId: 'paris', q }), q).toThrow(TypeError);
+            }
+        });
+    });
+
     it('lists a tenant of the caller\'s customer, and treats another customer\'s, unknown and malformed tenants alike', () => {
         withDatabase(runtime => {
             const service = new ListMembershipsService(runtime);

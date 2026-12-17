@@ -144,6 +144,60 @@ describe('AdminMembershipsController', () => {
     });
 });
 
+describe('AdminMembershipsController search', () => {
+    it('passes a valid q to both lists, together with paging and the principal\'s customer only', async () => {
+        const memberships = createLister();
+        const app = await createApp(createAuthorizer(), memberships);
+
+        try {
+            expect((await get(app, '/admin/memberships?q=Alice%20Martin&page=2&page_size=10', BEARER)).statusCode).toBe(200);
+            expect(memberships.listCustomerMemberships).toHaveBeenLastCalledWith({
+                customerId: '1000000001',
+                q: 'Alice Martin',
+                page: 2,
+                page_size: 10,
+            });
+            expect((await get(app, '/admin/tenants/paris/memberships?q=al', BEARER)).statusCode).toBe(200);
+            expect(memberships.listTenantMemberships).toHaveBeenLastCalledWith({
+                customerId: '1000000001',
+                tenantId: 'paris',
+                q: 'al',
+            });
+        } finally {
+            await app.close();
+        }
+    });
+
+    it('rejects an invalid, repeated or unknown query parameter before any read', async () => {
+        const memberships = createLister();
+        const app = await createApp(createAuthorizer(), memberships);
+
+        try {
+            for (const url of [
+                '/admin/memberships?q=',
+                '/admin/memberships?q=a',
+                `/admin/memberships?q=${'x'.repeat(101)}`,
+                '/admin/memberships?q=ab&q=cd',
+                '/admin/memberships?q=%20ab',
+                '/admin/memberships?q=a%00b',
+                '/admin/memberships?search=ab',
+                '/admin/memberships?q=ab&customerId=1000000002',
+                '/admin/tenants/paris/memberships?q=a',
+            ]) {
+                const response = await get(app, url, BEARER);
+
+                expect(response.statusCode, url).toBe(400);
+                expect(response.json()).toEqual({ error: 'invalid-request' });
+            }
+
+            expect(memberships.listCustomerMemberships).not.toHaveBeenCalled();
+            expect(memberships.listTenantMemberships).not.toHaveBeenCalled();
+        } finally {
+            await app.close();
+        }
+    });
+});
+
 describe('AdminMembershipsController label write', () => {
     const put = (app: Awaited<ReturnType<typeof createApp>>, url: string, body: unknown, headers: Record<string, string> = BEARER) =>
         app.inject({

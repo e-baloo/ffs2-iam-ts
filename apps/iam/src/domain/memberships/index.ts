@@ -12,3 +12,4 @@
 
 export * from './Membership';
 export * from './MembershipDisplayLabel';
+export * from './MembershipLabelSearch';

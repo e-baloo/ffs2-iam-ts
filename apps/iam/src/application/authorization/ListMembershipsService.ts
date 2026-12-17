@@ -11,6 +11,7 @@
  */
 
 import { parseCustomerId, parseTenantId } from '../../domain/identifiers';
+import { parseMembershipSearchQuery } from '../../domain/memberships';
 import { createTenantKey } from '../../domain/organization';
 import { buildNumberedPage, normalizeNumberedPageRequest, type NumberedPage, type NumberedPageRequest } from '../pagination/NumberedPage';
 import type { IamUnitOfWorkPort } from '../ports/IamTransactionPort';
@@ -19,6 +20,8 @@ export type ListCustomerMembershipsCommand = NumberedPageRequest &
     Readonly<{
         /** The session customer from an already authorized principal; a request can never name another one. */
         customerId: string;
+        /** Optional plain-text label search (2–100 characters); invalid terms throw, they are never repaired. */
+        q?: string;
     }>;
 
 export type ListTenantMembershipsCommand = ListCustomerMembershipsCommand & Readonly<{ tenantId: string }>;
@@ -44,10 +47,12 @@ export class ListMembershipsService {
 
     listCustomerMemberships(command: ListCustomerMembershipsCommand): NumberedPage<CustomerMembershipListItem> {
         const request = normalizeNumberedPageRequest(command);
+        const search = readSearch(command.q);
 
         return this.unitOfWork.runInTransaction(transaction => {
             const { items, totalItems } = transaction.memberships.listCustomerMemberships({
                 customerId: parseCustomerId(command.customerId),
+                ...search,
                 offset: (request.page - 1) * request.page_size,
                 limit: request.page_size,
             });
@@ -70,6 +75,7 @@ export class ListMembershipsService {
     /** `undefined` when the tenant does not exist in this customer (or is not a valid tenant id). */
     listTenantMemberships(command: ListTenantMembershipsCommand): NumberedPage<TenantMembershipListItem> | undefined {
         const request = normalizeNumberedPageRequest(command);
+        const search = readSearch(command.q);
         let tenantKey: ReturnType<typeof createTenantKey>;
 
         try {
@@ -85,6 +91,7 @@ export class ListMembershipsService {
 
             const { items, totalItems } = transaction.memberships.listTenantMemberships({
                 tenantKey,
+                ...search,
                 offset: (request.page - 1) * request.page_size,
                 limit: request.page_size,
             });
@@ -103,3 +110,6 @@ export class ListMembershipsService {
         });
     }
 }
+
+const readSearch = (q: string | undefined): Readonly<{ search?: string }> =>
+    q === undefined ? {} : { search: parseMembershipSearchQuery(q) };
