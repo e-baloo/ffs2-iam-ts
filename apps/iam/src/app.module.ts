@@ -149,11 +149,16 @@ import { ConfirmCustomerSelectionService } from './application/customer-selectio
 import { ReloadCustomerAccessTokenRuntimeConfigurationService } from './application/configuration/ReloadCustomerAccessTokenRuntimeConfigurationService';
 import { CUSTOMER_SELECTION_CONTEXT_MAX_TTL_MS } from './application/ports/CustomerSelectionRepositoryPort';
 import { AuditRetentionCleanupService } from './application/maintenance/AuditRetentionCleanupService';
+import { SessionRetentionCleanupService } from './application/maintenance/SessionRetentionCleanupService';
+import type { SessionRetentionMaintenancePort } from './application/ports/SessionRetentionMaintenancePort';
+import { SessionRetentionCleanupScheduler } from './adapters/outbound/scheduling/SessionRetentionCleanupScheduler';
+import { readSessionCleanupConfiguration } from './adapters/outbound/config/SessionCleanupConfiguration';
 import type { AuditRetentionMaintenancePort } from './application/ports/AuditRetentionMaintenancePort';
 import type { AuditWriteMetricsPort } from './application/ports/AuditWriteMetricsPort';
 import type { ClockPort } from './application/ports/ClockPort';
 import type { CustomerConfigPort } from './application/ports/CustomerConfigPort';
 import type { DurationParserPort } from './application/ports/DurationParserPort';
+import { resolveSessionCleanupRetentionMs } from './application/configuration/DurationConfiguration';
 import type { OutboxMetricsPort } from './application/ports/OutboxMetricsPort';
 import type { IamUnitOfWorkPort } from './application/ports/IamTransactionPort';
 import type { UserIdentityAuditEventFactoryPort } from './application/ports/UserIdentityAuditEventFactoryPort';
@@ -1474,6 +1479,32 @@ const readSqliteDatabasePath = (): string => {
                 clock: ClockPort
             ): AuditRetentionCleanupService =>
                 new AuditRetentionCleanupService(config, durationParser, maintenance, clock),
+        },
+        { provide: IAM_DI_TOKENS.SESSION_RETENTION_MAINTENANCE, useExisting: IAM_DI_TOKENS.SQLITE_RUNTIME },
+        {
+            provide: IAM_DI_TOKENS.SESSION_RETENTION_CLEANUP,
+            inject: [
+                IAM_DI_TOKENS.SESSION_RETENTION_MAINTENANCE,
+                COMMON_DI_TOKENS.CLOCK,
+                COMMON_DI_TOKENS.DURATION_PARSER,
+            ],
+            useFactory: (
+                maintenance: SessionRetentionMaintenancePort,
+                clock: ClockPort,
+                durationParser: DurationParserPort
+            ): SessionRetentionCleanupService =>
+                new SessionRetentionCleanupService(
+                    maintenance,
+                    clock,
+                    // An out-of-policy retention fails startup rather than silently keeping or purging sessions.
+                    resolveSessionCleanupRetentionMs(durationParser, clock.now(), readSessionCleanupConfiguration().retention)
+                ),
+        },
+        {
+            provide: SessionRetentionCleanupScheduler,
+            inject: [IAM_DI_TOKENS.SESSION_RETENTION_CLEANUP],
+            useFactory: (cleanup: SessionRetentionCleanupService) =>
+                new SessionRetentionCleanupScheduler(cleanup, readSessionCleanupConfiguration().intervalSeconds * 1_000),
         },
         {
             provide: OpenTelemetryMetricsBinding,

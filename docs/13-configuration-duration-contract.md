@@ -35,6 +35,7 @@ Use closed local schema/type definitions for the two known namespaces and five k
 | `bc-iam` | `SESSION_IDLE_TIMEOUT` | `PT1H` | `PT1S` | `PT24H` | Concrete customer |
 | `bc-iam` | `SESSION_ABSOLUTE_TIMEOUT` | `PT1H` | `PT1S` | `P7D` | Concrete customer |
 | `bc-audit` | `AUDIT_RETENTION` | `P30D` | `P1D` | `P1Y` | Common `"*"` only |
+| `bc-iam` (startup input, `IAM_SESSION_CLEANUP_RETENTION`, no Config BC lookup) | `SESSION_CLEANUP_RETENTION` | `P7D` | `P1D` | `P30D` | Elapsed time only (no calendar years or months); how long an ended session is kept before the local cleanup removes it (ADR-069) |
 
 All four session settings also have an overall maximum of `PT720H` (720 elapsed hours); this does not relax their stricter per-key maxima in the table. The global operator profile uses the same rule and caps.
 

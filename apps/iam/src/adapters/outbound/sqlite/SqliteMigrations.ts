@@ -33,6 +33,7 @@ import scopedRolesAndAssignmentsSql from './migrations/020_scoped_roles_and_assi
 import auditRoleManagementMetadataSql from './migrations/021_audit_role_management_metadata.sql?raw';
 import membershipDisplayLabelSql from './migrations/022_membership_display_label.sql?raw';
 import operatorSessionsSql from './migrations/023_operator_sessions.sql?raw';
+import sessionCleanupIndexesSql from './migrations/024_session_cleanup_indexes.sql?raw';
 import type { SqliteMigrationDefinition } from './SqliteMigrationRunner';
 
 /** Persisted IAM slices; complete machine token flows remain outstanding. */
@@ -151,5 +152,10 @@ export const IAM_SQLITE_MIGRATIONS: readonly SqliteMigrationDefinition[] = Objec
         version: 23,
         name: 'operator-sessions',
         sql: operatorSessionsSql,
+    }),
+    Object.freeze({
+        version: 24,
+        name: 'session-cleanup-indexes',
+        sql: sessionCleanupIndexesSql,
     }),
 ]);

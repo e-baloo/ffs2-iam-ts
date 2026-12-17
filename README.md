@@ -142,6 +142,15 @@ Optional and independent of the human login: it signs a platform operator in on 
 
 Routes: `GET /operator/auth/login/start`, `GET /operator/auth/login/callback`, `POST /operator/auth/refresh` (`__Host-iam_operator_refresh` cookie) and `POST /operator/auth/logout` (Bearer operator token). The `/operator` routes accept only the operator access token. No live qualification has been run.
 
+#### Session cleanup
+
+IAM removes ended sessions (revoked, or past their idle deadline) with their refresh data, and finished customer-selection contexts, in the background. It runs by default; both variables only tune it, and an out-of-policy value stops startup.
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `IAM_SESSION_CLEANUP_RETENTION` | `P7D` | ISO 8601 elapsed duration an ended session is kept before removal; minimum `P1D`, maximum `P30D`, no years or months. Audit and outbox events are never removed by it. |
+| `IAM_SESSION_CLEANUP_INTERVAL_SECONDS` | `3600` | Integer `60`–`86400` seconds between cleanup passes. |
+
 ### Separate local tooling variables
 
 These are for the isolated Keycloak POC or its browser test helper, not the IAM service:

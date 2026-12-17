@@ -57,6 +57,27 @@ describe('duration setting policies', () => {
         expect(validateDurationSetting('SELECTION_TICKET_LIFETIME', duration({ minutes: 5 }), reference).setting).toBe(
             'SELECTION_TICKET_LIFETIME'
         );
+        expect(validateDurationSetting('SESSION_CLEANUP_RETENTION', duration({ days: 1 }), reference).setting).toBe(
+            'SESSION_CLEANUP_RETENTION'
+        );
+        expect(validateDurationSetting('SESSION_CLEANUP_RETENTION', duration({ days: 30 }), reference).setting).toBe(
+            'SESSION_CLEANUP_RETENTION'
+        );
+    });
+
+    it('keeps the session cleanup retention between one and thirty days and elapsed-time only', () => {
+        expect(() => validateDurationSetting('SESSION_CLEANUP_RETENTION', duration({ hours: 23 }), reference)).toThrow(
+            expect.objectContaining({ reason: 'below-minimum' })
+        );
+        expect(() => validateDurationSetting('SESSION_CLEANUP_RETENTION', duration({ days: 31 }), reference)).toThrow(
+            expect.objectContaining({ reason: 'above-maximum' })
+        );
+
+        for (const calendar of [duration({ months: 1 }), duration({ years: 1 })]) {
+            expect(() => validateDurationSetting('SESSION_CLEANUP_RETENTION', calendar, reference)).toThrow(
+                expect.objectContaining({ reason: 'invalid-value' })
+            );
+        }
     });
 
     it.each([

@@ -43,6 +43,8 @@ import type { AuditAction, AuditReasonCode } from '../../../application/ports/Au
 import type { AuditFailureLoggerPort } from '../../../application/ports/AuditFailureLoggerPort';
 import { UuidV7Schema } from '../../../types/UuidV7';
 import { SqliteAuditRetentionMaintenanceAdapter } from './SqliteAuditRetentionMaintenanceAdapter';
+import { SqliteSessionRetentionMaintenanceAdapter } from './SqliteSessionRetentionMaintenanceAdapter';
+import type { SessionRetentionMaintenancePort } from '../../../application/ports/SessionRetentionMaintenancePort';
 import { ConsoleAuditFailureLoggerAdapter } from '../logging/ConsoleAuditFailureLoggerAdapter';
 import type {
     AuditRetentionMaintenancePort,
@@ -51,11 +53,17 @@ import type {
 
 /** Owns the process SQLite connection and refuses startup unless bundled migrations succeed. */
 export class SqliteApplicationRuntime
-    implements IamUnitOfWorkPort, OutboxDeliveryPort, OutboxMetricsPort, AuditRetentionMaintenancePort
+    implements
+        IamUnitOfWorkPort,
+        OutboxDeliveryPort,
+        OutboxMetricsPort,
+        AuditRetentionMaintenancePort,
+        SessionRetentionMaintenancePort
 {
     private readonly unitOfWork: SqliteUnitOfWorkAdapter<IamTransactionPort>;
     private readonly outboxDelivery: SqliteOutboxDeliveryAdapter;
     private readonly auditRetention: SqliteAuditRetentionMaintenanceAdapter;
+    private readonly sessionRetention: SqliteSessionRetentionMaintenanceAdapter;
     private readonly auditFailureLogger: AuditFailureLoggerPort;
     readonly auditWriteMetrics: AuditWriteMetricsPort;
 
@@ -95,6 +103,7 @@ export class SqliteApplicationRuntime
         this.unitOfWork = unitOfWork;
         this.outboxDelivery = new SqliteOutboxDeliveryAdapter(unitOfWork.connectionForInfrastructure);
         this.auditRetention = new SqliteAuditRetentionMaintenanceAdapter(unitOfWork.connectionForInfrastructure);
+        this.sessionRetention = new SqliteSessionRetentionMaintenanceAdapter(unitOfWork.connectionForInfrastructure);
     }
 
     runInTransaction<T>(
@@ -157,6 +166,18 @@ export class SqliteApplicationRuntime
 
     deletePublishedEvidence(eventIds: readonly string[]): number {
         return this.auditRetention.deletePublishedEvidence(eventIds);
+    }
+
+    purgeEndedCustomerSessions(notAfterMs: number, limit: number): number {
+        return this.sessionRetention.purgeEndedCustomerSessions(notAfterMs, limit);
+    }
+
+    purgeEndedOperatorSessions(notAfterMs: number, limit: number): number {
+        return this.sessionRetention.purgeEndedOperatorSessions(notAfterMs, limit);
+    }
+
+    purgeFinishedSelectionContexts(notAfterMs: number, limit: number): number {
+        return this.sessionRetention.purgeFinishedSelectionContexts(notAfterMs, limit);
     }
 
     /** NestJS invokes this after application shutdown; repeated calls are safe. */

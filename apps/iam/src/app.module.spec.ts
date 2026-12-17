@@ -37,6 +37,7 @@ import { AdminRolesController } from './adapters/inbound/http/AdminRolesControll
 import { CustomerSelectionController } from './adapters/inbound/http/CustomerSelectionController';
 import { CustomerSessionController } from './adapters/inbound/http/CustomerSessionController';
 import { HumanLoginController } from './adapters/inbound/http/HumanLoginController';
+import { SessionRetentionCleanupScheduler } from './adapters/outbound/scheduling/SessionRetentionCleanupScheduler';
 import { KeycloakBootstrapController } from './adapters/inbound/http/KeycloakBootstrapController';
 import { KEYCLOAK_WEBAUTHN_UV_AMR } from './adapters/outbound/oidc/KeycloakAuthenticationEvidenceAdapter';
 import { SqliteUnitOfWorkAdapter } from './adapters/outbound/sqlite/SqliteUnitOfWorkAdapter';
@@ -115,6 +116,8 @@ const CONFIGURATION_KEYS = [
     'IAM_CUSTOMER_ACCESS_TOKEN_VERIFICATION_JWKS_FILE',
     'IAM_CUSTOMER_ACCESS_TOKEN_RUNTIME_CONFIGURATION_FILE',
     'IAM_OPERATOR_ACCESS_TOKEN_AUDIENCE',
+    'IAM_SESSION_CLEANUP_INTERVAL_SECONDS',
+    'IAM_SESSION_CLEANUP_RETENTION',
 ] as const;
 
 describe('AppModule human HTTP transport composition', () => {
@@ -147,6 +150,23 @@ describe('AppModule human HTTP transport composition', () => {
     it('refuses to start with a partial account status synchronization configuration', async () => {
         await expect(composeWith({ IAM_KEYCLOAK_STATUS_ISSUER: 'https://keycloak.example.test/realms/iam' })).rejects.toThrow(
             'The Keycloak account status synchronization configuration is invalid.'
+        );
+    });
+
+    it('composes the session cleanup by default and refuses an out-of-policy retention or interval', async () => {
+        const testingModule = await composeWith({});
+
+        try {
+            expect(testingModule.get(IAM_DI_TOKENS.SESSION_RETENTION_CLEANUP)).toBeDefined();
+            expect(testingModule.get(SessionRetentionCleanupScheduler)).toBeInstanceOf(SessionRetentionCleanupScheduler);
+        } finally {
+            await testingModule.close();
+        }
+
+        await expect(composeWith({ IAM_SESSION_CLEANUP_RETENTION: 'PT1H' })).rejects.toThrow('SESSION_CLEANUP_RETENTION');
+        await expect(composeWith({ IAM_SESSION_CLEANUP_RETENTION: 'P1M' })).rejects.toThrow('SESSION_CLEANUP_RETENTION');
+        await expect(composeWith({ IAM_SESSION_CLEANUP_INTERVAL_SECONDS: '5' })).rejects.toThrow(
+            'The session cleanup configuration is invalid.'
         );
     });
 
@@ -261,6 +281,8 @@ describe('AppModule ordinary human-login composition', () => {
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.OPERATOR_LOGIN_SIGNED_IN_PATH);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.PLATFORM_OPERATOR_MANAGER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.PLATFORM_OPERATOR_BINDING_AUDIT_EVENTS);
+        expect(exportedProviders).not.toContain(IAM_DI_TOKENS.SESSION_RETENTION_CLEANUP);
+        expect(exportedProviders).not.toContain(IAM_DI_TOKENS.SESSION_RETENTION_MAINTENANCE);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.OPERATOR_SESSION_CREATOR);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.OPERATOR_SESSION_REFRESHER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.OPERATOR_SESSION_LOGOUT);

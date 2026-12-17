@@ -14,6 +14,8 @@ import { createDiToken } from '../../../types/DiToken';
 import type { ClockPort } from '../ClockPort';
 import type { AuditWriteMetricsPort } from '../AuditWriteMetricsPort';
 import type { AuditRetentionMaintenancePort } from '../AuditRetentionMaintenancePort';
+import type { SessionRetentionMaintenancePort } from '../SessionRetentionMaintenancePort';
+import type { SessionRetentionCleanupService } from '../../maintenance/SessionRetentionCleanupService';
 import type { AuditRetentionCleanupService } from '../../maintenance/AuditRetentionCleanupService';
 import type { CustomerConfigPort } from '../CustomerConfigPort';
 import type { DurationParserPort } from '../DurationParserPort';
@@ -95,6 +97,14 @@ export const IAM_DI_TOKENS = Object.freeze({
     CUSTOMER_CONFIG: createDiToken<CustomerConfigPort>({ bc: 'iam', binding: 'customer-config' }),
     AUDIT_WRITE_METRICS: createDiToken<AuditWriteMetricsPort>({ bc: 'iam', binding: 'audit-write-metrics' }),
     AUDIT_FAILURE_LOGGER: createDiToken<AuditFailureLoggerPort>({ bc: 'iam', binding: 'audit-failure-logger' }),
+    SESSION_RETENTION_MAINTENANCE: createDiToken<SessionRetentionMaintenancePort>({
+        bc: 'iam',
+        binding: 'session-retention-maintenance',
+    }),
+    SESSION_RETENTION_CLEANUP: createDiToken<SessionRetentionCleanupService>({
+        bc: 'iam',
+        binding: 'session-retention-cleanup',
+    }),
     AUDIT_RETENTION_MAINTENANCE: createDiToken<AuditRetentionMaintenancePort>({
         bc: 'iam',
         binding: 'audit-retention-maintenance',

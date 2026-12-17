@@ -114,6 +114,18 @@ export const resolveAuditRetention = async (
     return validateRawDurationSetting(durationParser, 'AUDIT_RETENTION', rawValue, reference);
 };
 
+/**
+ * Validates the global ended-session retention startup value and returns it as a plain elapsed span in
+ * milliseconds (the setting is elapsed-time only, so a deadline from `reference` is exactly that span ahead).
+ */
+export const resolveSessionCleanupRetentionMs = (
+    durationParser: DurationParserPort,
+    reference: UnixTimestampSeconds,
+    rawValue: string = DURATION_POLICIES.SESSION_CLEANUP_RETENTION.defaultValue
+): number =>
+    (validateRawDurationSetting(durationParser, 'SESSION_CLEANUP_RETENTION', rawValue, reference).deadline - reference) *
+    1_000;
+
 /** Validates the global selection-ticket startup value without customer lookup. */
 export const resolveSelectionTicketLifetime = (
     durationParser: DurationParserPort,

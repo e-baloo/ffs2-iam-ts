@@ -59,6 +59,12 @@ export const DURATION_POLICIES = Object.freeze({
         minimum: makeDuration({ days: 1 }),
         maximum: makeDuration({ years: 1 }),
     }),
+    /** How long an ended session (revoked or expired) is kept before the local cleanup removes it. */
+    SESSION_CLEANUP_RETENTION: Object.freeze({
+        defaultValue: 'P7D',
+        minimum: makeDuration({ days: 1 }),
+        maximum: makeDuration({ days: 30 }),
+    }),
     SELECTION_TICKET_LIFETIME: Object.freeze({
         defaultValue: 'PT5M',
         minimum: makeDuration({ seconds: 1 }),
@@ -122,7 +128,11 @@ export const validateDurationSetting = (
         throw new DurationSettingValidationError(setting, 'invalid-reference');
     }
 
-    if (isSessionDuration && (duration.years > 0 || duration.months > 0)) {
+    // The cleanup retention is subtracted from "now" as a plain elapsed span, so it is elapsed-time only as well.
+    if (
+        (isSessionDuration || setting === 'SESSION_CLEANUP_RETENTION') &&
+        (duration.years > 0 || duration.months > 0)
+    ) {
         throw new DurationSettingValidationError(setting, 'invalid-value');
     }
 
