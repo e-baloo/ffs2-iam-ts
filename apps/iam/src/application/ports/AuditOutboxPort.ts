@@ -19,6 +19,8 @@ export type AuditScope =
     | Readonly<{ kind: 'platform' }>
     | Readonly<{ customerId: string; tenantId?: string }>;
 
+export type AuditOrganizationStatus = 'active' | 'suspended' | 'deleted';
+
 export type AuditCatalogRevision = Readonly<{
     catalogVersion: number;
     manifestSha256: string;
@@ -49,6 +51,10 @@ export type AuditEvent = {
     readonly principalKind?: AuditRolePrincipalKind;
     /** Present only on role assignment events; never a credential. */
     readonly principalId?: string;
+    /** Present only on a committed Organization status application (`organization.*.status_applied`). */
+    readonly resultingStatus?: AuditOrganizationStatus;
+    /** Present only with `resultingStatus`: the source revision that produced the transition. */
+    readonly sourceRevision?: number;
     readonly correlationId?: string;
     readonly coordinationId?: UuidV7;
 };

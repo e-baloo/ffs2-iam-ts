@@ -62,6 +62,10 @@ export const AUDIT_EVENT_CATALOG = Object.freeze({
         'last-platform-operator',
         'invalid-command',
     ] as const),
+    'organization.customer.status_applied': Object.freeze(['completed'] as const),
+    'organization.customer.status_application_rejected': Object.freeze(['schema-rejected'] as const),
+    'organization.tenant.status_applied': Object.freeze(['completed'] as const),
+    'organization.tenant.status_application_rejected': Object.freeze(['parent-unavailable', 'schema-rejected'] as const),
     'membership.customer.created': Object.freeze(['completed'] as const),
     'membership.customer.creation_denied': Object.freeze([
         'user-unavailable',
@@ -309,6 +313,54 @@ export const isValidPlatformOperatorBindingAuditMetadata = (
         (isSuccess ? event.actor?.kind === 'platform-operator' : isAllowedCatalogDenialActor(event.actor))
     );
 };
+
+/**
+ * Organization status application (docs/16 §7). A success names the customer or tenant whose projection actually
+ * changed status, in its concrete scope, with the resulting status and the source revision that produced it; a
+ * rejection names the entity only when the event identified one, and carries neither status nor revision. The
+ * actor is always the system consumer; no label or display data is ever recorded.
+ */
+export const isValidOrganizationStatusAuditMetadata = (
+    event: Pick<AuditEvent, 'action' | 'actor' | 'scope' | 'subject' | 'resultingStatus' | 'sourceRevision'>
+): boolean => {
+    const isCustomer = event.action.startsWith('organization.customer.');
+    const isTenant = event.action.startsWith('organization.tenant.');
+
+    if (!isCustomer && !isTenant) {
+        return event.resultingStatus === undefined && event.sourceRevision === undefined;
+    }
+
+    const isSuccess = event.action.endsWith('.status_applied');
+    const subject = event.subject;
+    const scope = event.scope;
+    const scopeIsConsistent =
+        scope === undefined
+            ? subject === undefined
+            : !('kind' in scope) &&
+              CustomerIdSchema.safeParse(scope.customerId).success &&
+              (isCustomer ? scope.tenantId === undefined : scope.tenantId !== undefined);
+    const subjectIsConsistent =
+        subject === undefined
+            ? !isSuccess
+            : subject.type === (isCustomer ? 'customer' : 'tenant') &&
+              scope !== undefined &&
+              !('kind' in scope) &&
+              subject.id === (isCustomer ? scope.customerId : scope.tenantId);
+
+    return (
+        scopeIsConsistent &&
+        subjectIsConsistent &&
+        (isSuccess ? scope !== undefined : true) &&
+        event.actor?.kind === 'system' &&
+        (isSuccess
+            ? isOrganizationStatus(event.resultingStatus) &&
+              Number.isSafeInteger(event.sourceRevision) &&
+              (event.sourceRevision as number) >= 0
+            : event.resultingStatus === undefined && event.sourceRevision === undefined)
+    );
+};
+
+const isOrganizationStatus = (value: unknown): boolean => value === 'active' || value === 'suspended' || value === 'deleted';
 
 export const isValidMachinePrincipalAuditMetadata = (
     event: Pick<AuditEvent, 'action' | 'machinePrincipalId' | 'scope' | 'subject'>

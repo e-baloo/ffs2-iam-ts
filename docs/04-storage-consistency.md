@@ -144,7 +144,7 @@ Consumer processing:
 
 Cache correctness must not depend solely on a successful post-commit `delete`. Version fencing and bounded entry age handle crashes, failed invalidation, and late cache fills.
 
-Unknown parent references are retried/quarantined or represented as unusable pending projections; they must never become an authorization grant. A stale event is acknowledged as an idempotent no-op, not applied over newer state.
+Unknown parent references are retried/quarantined or represented as unusable pending projections; they must never become an authorization grant. **Implemented (ADR-075):** a tenant event with an unprojected customer is held in a persisted quarantine (newest revision per tenant) and applied atomically when the customer is created. A stale event is acknowledged as an idempotent no-op, not applied over newer state.
 
 Tenant moves and slug renames are unsupported in V1: TenantId and parent attachment are immutable. The consumer/snapshot contract must reject or quarantine an attempted identity mutation instead of reparenting existing memberships/sessions. Do not interpret an unexpected rename/transfer as a safe delete-and-create migration. Future support would require a new approved contract across Organization, IAM and business BCs.
 

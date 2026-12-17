@@ -16,6 +16,7 @@ import {
     isApprovedAuditEvent,
     isAuditOrigin,
     isValidMachinePrincipalAuditMetadata,
+    isValidOrganizationStatusAuditMetadata,
     isValidPermissionCatalogAuditMetadata,
     isValidRoleManagementAuditMetadata,
 } from '../../../application/ports/AuditEventCatalog';
@@ -37,12 +38,14 @@ export class SqliteAuditOutboxAdapter implements AuditOutboxPort {
                 event_id, schema_version, occurred_at_ms, action, reason_code, origin,
                 actor_kind, actor_id, subject_type, subject_id, customer_id, tenant_id, platform_scope, correlation_id,
                 coordination_id, previous_customer_id, target_customer_id, machine_principal_id,
-                catalog_version, catalog_manifest_sha256, permission_id, principal_kind, principal_id
+                catalog_version, catalog_manifest_sha256, permission_id, principal_kind, principal_id,
+                resulting_status, source_revision
             ) VALUES (
                 @eventId, @schemaVersion, @occurredAtMs, @action, @reasonCode, @origin,
                 @actorKind, @actorId, @subjectType, @subjectId, @customerId, @tenantId, @platformScope, @correlationId,
                 @coordinationId, @previousCustomerId, @targetCustomerId, @machinePrincipalId,
-                @catalogVersion, @catalogManifestSha256, @permissionId, @principalKind, @principalId
+                @catalogVersion, @catalogManifestSha256, @permissionId, @principalKind, @principalId,
+                @resultingStatus, @sourceRevision
             )
         `);
         const insertOutbox = this.connection.prepare(`
@@ -75,6 +78,8 @@ export class SqliteAuditOutboxAdapter implements AuditOutboxPort {
             permissionId: snapshot.permissionId ?? null,
             principalKind: snapshot.principalKind ?? null,
             principalId: snapshot.principalId ?? null,
+            resultingStatus: snapshot.resultingStatus ?? null,
+            sourceRevision: snapshot.sourceRevision ?? null,
         });
         insertOutbox.run(
             snapshot.eventId,
@@ -103,7 +108,8 @@ const validateAuditEvent = (event: AuditEvent): void => {
         !hasValidCustomerSwitchFields(event) ||
         !isValidMachinePrincipalAuditMetadata(event) ||
         !isValidPermissionCatalogAuditMetadata(event) ||
-        !isValidRoleManagementAuditMetadata(event)
+        !isValidRoleManagementAuditMetadata(event) ||
+        !isValidOrganizationStatusAuditMetadata(event)
     ) {
         throw new TypeError('Audit event is invalid.');
     }
@@ -140,6 +146,8 @@ const snapshotAuditEvent = (event: AuditEvent): AuditEvent =>
         ...(event.catalogRevision === undefined
             ? {}
             : { catalogRevision: Object.freeze({ ...event.catalogRevision }) }),
+        ...(event.resultingStatus === undefined ? {} : { resultingStatus: event.resultingStatus }),
+        ...(event.sourceRevision === undefined ? {} : { sourceRevision: event.sourceRevision }),
         ...(event.permissionId === undefined ? {} : { permissionId: event.permissionId }),
         ...(event.principalKind === undefined ? {} : { principalKind: event.principalKind }),
         ...(event.principalId === undefined ? {} : { principalId: event.principalId }),

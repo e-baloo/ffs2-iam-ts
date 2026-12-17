@@ -42,6 +42,9 @@ import { NodePermissionCatalogManifestDigestAdapter } from './adapters/outbound/
 import { ProvisionUserIdentityService } from './application/identities/ProvisionUserIdentityService';
 import { ManagePlatformOperatorService } from './application/identities/ManagePlatformOperatorService';
 import { ListPlatformOperatorsService } from './application/authorization/ListPlatformOperatorsService';
+import { ApplyOrganizationEventService } from './application/organization/ApplyOrganizationEventService';
+import { CatalogOrganizationAuditEventFactoryAdapter } from './adapters/outbound/audit/CatalogOrganizationAuditEventFactoryAdapter';
+import type { OrganizationAuditEventFactoryPort } from './application/ports/OrganizationAuditEventFactoryPort';
 import { ReadPermissionCatalogsService } from './application/authorization/ReadPermissionCatalogsService';
 import { ManageUserStatusService } from './application/identities/ManageUserStatusService';
 import { CatalogPlatformOperatorBindingAuditEventFactoryAdapter } from './adapters/outbound/audit/CatalogPlatformOperatorBindingAuditEventFactoryAdapter';
@@ -826,6 +829,20 @@ const readSqliteDatabasePath = (): string => {
                 clock: ClockPort,
                 auditEvents: RoleManagementAuditEventFactoryPort
             ): RemoveUserRoleAssignmentService => new RemoveUserRoleAssignmentService(unitOfWork, clock, auditEvents),
+        },
+        {
+            provide: IAM_DI_TOKENS.ORGANIZATION_AUDIT_EVENTS,
+            inject: [COMMON_DI_TOKENS.UUID_V7],
+            useFactory: (uuidV7: UuidV7Port) => new CatalogOrganizationAuditEventFactoryAdapter(uuidV7),
+        },
+        {
+            provide: IAM_DI_TOKENS.ORGANIZATION_EVENT_APPLIER,
+            inject: [IAM_DI_TOKENS.SQLITE_RUNTIME, COMMON_DI_TOKENS.CLOCK, IAM_DI_TOKENS.ORGANIZATION_AUDIT_EVENTS],
+            useFactory: (
+                unitOfWork: IamUnitOfWorkPort,
+                clock: ClockPort,
+                auditEvents: OrganizationAuditEventFactoryPort
+            ): ApplyOrganizationEventService => new ApplyOrganizationEventService(unitOfWork, clock, auditEvents),
         },
         {
             provide: IAM_DI_TOKENS.PERMISSION_CATALOG_READER,
