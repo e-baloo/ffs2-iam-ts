@@ -22,8 +22,10 @@ import {
 import type { OrganizationStatus } from '../../../domain/organization';
 import type {
     MachineClientBindingRecord,
+    MachinePrincipalPageQuery,
     MachinePrincipalRecord,
     MachinePrincipalRepositoryPort,
+    MachinePrincipalSummary,
 } from '../../../application/ports/MachinePrincipalRepositoryPort';
 
 type PrincipalRow = {
@@ -41,6 +43,14 @@ type BindingRow = {
     readonly client_identifier: string;
     readonly created_at_ms: number;
     readonly retired_at_ms: number | null;
+};
+
+type SummaryRow = {
+    readonly service_principal_id: string;
+    readonly customer_id: string;
+    readonly is_active: number;
+    readonly created_at_ms: number;
+    readonly active_binding_count: number;
 };
 
 type BindingIdRow = {
@@ -153,6 +163,54 @@ export class SqliteMachinePrincipalRepository implements MachinePrincipalReposit
         );
     }
 
+    listPrincipals(
+        customerId: CustomerId,
+        query: MachinePrincipalPageQuery
+    ): Readonly<{ items: readonly MachinePrincipalSummary[]; totalItems: number }> {
+        assertPageQuery(query);
+        const total = this.connection.prepare(
+            'SELECT count(*) AS count FROM service_principals WHERE customer_id = ?'
+        ).get(customerId) as CountRow;
+        const rows = this.connection.prepare(`
+            ${SUMMARY_SELECT}
+            WHERE p.customer_id = ?
+            ORDER BY p.created_at_ms, p.service_principal_id
+            LIMIT ? OFFSET ?
+        `).all(customerId, query.limit, query.offset) as readonly SummaryRow[];
+
+        return Object.freeze({ items: Object.freeze(rows.map(mapSummaryRow)), totalItems: total.count });
+    }
+
+    findPrincipalSummary(servicePrincipalId: ServicePrincipalId): MachinePrincipalSummary | undefined {
+        const row = this.connection.prepare(`
+            ${SUMMARY_SELECT}
+            WHERE p.service_principal_id = ?
+        `).get(servicePrincipalId) as SummaryRow | undefined;
+
+        return row === undefined ? undefined : mapSummaryRow(row);
+    }
+
+    listBindings(
+        servicePrincipalId: ServicePrincipalId,
+        query: MachinePrincipalPageQuery
+    ): Readonly<{ items: readonly MachineClientBindingRecord[]; totalItems: number }> {
+        assertPageQuery(query);
+        const total = this.connection.prepare(
+            'SELECT count(*) AS count FROM machine_client_bindings WHERE service_principal_id = ?'
+        ).get(servicePrincipalId) as CountRow;
+        const rows = this.connection.prepare(`
+            SELECT b.binding_id, b.service_principal_id, p.customer_id, b.issuer, b.client_identifier,
+                   b.created_at_ms, b.retired_at_ms
+            FROM machine_client_bindings b
+            INNER JOIN service_principals p ON p.service_principal_id = b.service_principal_id
+            WHERE b.service_principal_id = ?
+            ORDER BY b.created_at_ms, b.binding_id
+            LIMIT ? OFFSET ?
+        `).all(servicePrincipalId, query.limit, query.offset) as readonly BindingRow[];
+
+        return Object.freeze({ items: Object.freeze(rows.map(mapBindingRow)), totalItems: total.count });
+    }
+
     retireBinding(
         bindingId: MachineClientBindingId,
         servicePrincipalId: ServicePrincipalId,
@@ -168,6 +226,33 @@ export class SqliteMachinePrincipalRepository implements MachinePrincipalReposit
         `).run(retiredAtMs, bindingId, servicePrincipalId).changes === 1;
     }
 }
+
+const SUMMARY_SELECT = `
+    SELECT p.service_principal_id, p.customer_id, p.is_active, p.created_at_ms,
+           (SELECT count(*) FROM machine_client_bindings b
+            WHERE b.service_principal_id = p.service_principal_id AND b.retired_at_ms IS NULL) AS active_binding_count
+    FROM service_principals p`;
+
+const mapSummaryRow = (row: SummaryRow): MachinePrincipalSummary =>
+    Object.freeze({
+        servicePrincipalId: parseServicePrincipalId(row.service_principal_id),
+        customerId: parseCustomerId(row.customer_id),
+        isActive: row.is_active === 1,
+        createdAtMs: row.created_at_ms,
+        activeBindingCount: row.active_binding_count,
+    });
+
+const assertPageQuery = (query: MachinePrincipalPageQuery): void => {
+    if (
+        !Number.isSafeInteger(query.offset) ||
+        query.offset < 0 ||
+        !Number.isSafeInteger(query.limit) ||
+        query.limit < 1 ||
+        query.limit > 100
+    ) {
+        throw new TypeError('Machine principal page query is invalid.');
+    }
+};
 
 const mapBindingRow = (row: BindingRow): MachineClientBindingRecord =>
     Object.freeze({

@@ -30,6 +30,17 @@ export type MachineClientBindingRecord = {
     readonly retiredAtMs?: number;
 };
 
+export type MachinePrincipalPageQuery = Readonly<{ offset: number; limit: number }>;
+
+/** A principal as an operator reads it: never includes client identities, which are a separate bounded page. */
+export type MachinePrincipalSummary = {
+    readonly servicePrincipalId: ServicePrincipalId;
+    readonly customerId: CustomerId;
+    readonly isActive: boolean;
+    readonly createdAtMs: number;
+    readonly activeBindingCount: number;
+};
+
 /** Transaction-scoped persistence for customer-bound machine principals and exact OAuth client identities. */
 export type MachinePrincipalRepositoryPort = {
     findPrincipal(servicePrincipalId: ServicePrincipalId): MachinePrincipalRecord | undefined;
@@ -53,4 +64,15 @@ export type MachinePrincipalRepositoryPort = {
         servicePrincipalId: ServicePrincipalId,
         retiredAtMs: number
     ): boolean;
+    /** Principals of one customer ordered by creation time then ID; an unknown customer has none. */
+    listPrincipals(
+        customerId: CustomerId,
+        query: MachinePrincipalPageQuery
+    ): Readonly<{ items: readonly MachinePrincipalSummary[]; totalItems: number }>;
+    findPrincipalSummary(servicePrincipalId: ServicePrincipalId): MachinePrincipalSummary | undefined;
+    /** Every binding of a principal, retired ones included (they are never deleted), ordered by creation time then ID. */
+    listBindings(
+        servicePrincipalId: ServicePrincipalId,
+        query: MachinePrincipalPageQuery
+    ): Readonly<{ items: readonly MachineClientBindingRecord[]; totalItems: number }>;
 };

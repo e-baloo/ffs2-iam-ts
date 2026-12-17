@@ -13,29 +13,42 @@
 import { executeAuditedCommand, IamCommandDenied } from '../commands/executeAuditedCommand';
 import type { ClockPort } from '../ports/ClockPort';
 import type { IamUnitOfWorkPort } from '../ports/IamTransactionPort';
-import type {
-    MachinePrincipalAuditContext,
-    MachinePrincipalAuditEventFactoryPort,
-} from '../ports/MachinePrincipalAuditEventFactoryPort';
+import type { MachinePrincipalAuditEventFactoryPort } from '../ports/MachinePrincipalAuditEventFactoryPort';
+import type { OperatorCommandOrigin } from '../authorization/RoleManagementSupport';
 import { parseMachineClientBindingId, parseServicePrincipalId } from '../../domain/identifiers';
-import { validateMachinePrincipalAuditContext } from './MachinePrincipalCommandValidation';
+import {
+    denialContext,
+    gateRoleManagementOperator,
+    operatorContext,
+    readOperatorCommandOrigin,
+} from '../authorization/RoleManagementSupport';
 
 export type RetireMachineClientBindingCommand = {
     readonly servicePrincipalId: string;
     readonly bindingId: string;
-    readonly auditContext: MachinePrincipalAuditContext;
+    /** Must be the principal returned by current IAM access-token authentication, not request-supplied fields. */
+    readonly authenticatedOperator: unknown;
+    /** `http` when called by an operator route (audit origin); anything else is recorded as `internal`. */
+    readonly origin?: OperatorCommandOrigin;
 };
 
-/** Retires one binding terminally; repeating the same retirement is a no-op without duplicate audit. */
+/**
+ * Retires one binding terminally, for an active platform operator with strictly fresh (`PT5M`) proof re-derived
+ * inside the transaction; repeating the same retirement is a no-op without duplicate audit.
+ */
 export class RetireMachineClientBindingService {
     constructor(
         private readonly unitOfWork: IamUnitOfWorkPort,
         private readonly clock: ClockPort,
-        private readonly auditEvents: MachinePrincipalAuditEventFactoryPort
-    ) {}
+        private readonly auditEvents: MachinePrincipalAuditEventFactoryPort,
+        private readonly clockUncertaintyMs: number
+    ) {
+        if (!Number.isSafeInteger(clockUncertaintyMs) || clockUncertaintyMs < 0) {
+            throw new RangeError('Provider clock uncertainty must be a non-negative safe integer.');
+        }
+    }
 
     execute(command: RetireMachineClientBindingCommand) {
-        validateMachinePrincipalAuditContext(command.auditContext);
         const servicePrincipalId = parseServicePrincipalId(command.servicePrincipalId);
         const bindingId = parseMachineClientBindingId(command.bindingId);
         const occurredAtMs = this.clock.now() * 1_000;
@@ -44,19 +57,27 @@ export class RetireMachineClientBindingService {
             throw new RangeError('Machine binding clock value is invalid.');
         }
 
-        const auditContext = command.auditContext;
-        const auditDenied = (reasonCode: 'binding-not-found' | 'invalid-command') =>
-            new IamCommandDenied(
-                reasonCode,
-                this.auditEvents.bindingRetirementDenied({
-                    servicePrincipalId,
-                    occurredAtMs,
-                    context: auditContext,
-                    reasonCode,
-                })
-            );
+        const origin = readOperatorCommandOrigin(command?.origin);
 
         return executeAuditedCommand(this.unitOfWork, transaction => {
+            const gate = gateRoleManagementOperator(transaction, command?.authenticatedOperator, occurredAtMs, this.clockUncertaintyMs);
+            const auditDenied = (reasonCode: 'actor-not-authorized' | 'binding-not-found' | 'invalid-command') =>
+                new IamCommandDenied(
+                    reasonCode,
+                    this.auditEvents.bindingRetirementDenied({
+                        servicePrincipalId,
+                        occurredAtMs,
+                        context: denialContext(gate, origin),
+                        reasonCode,
+                    })
+                );
+
+            if (gate.operatorUserId === undefined) {
+                throw auditDenied('actor-not-authorized');
+            }
+
+            const auditContext = operatorContext(gate.operatorUserId, origin);
+
             const binding = transaction.machinePrincipals.findBinding(bindingId);
 
             if (binding === undefined || binding.servicePrincipalId !== servicePrincipalId) {

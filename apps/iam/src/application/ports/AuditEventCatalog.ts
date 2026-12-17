@@ -135,6 +135,7 @@ export const AUDIT_EVENT_CATALOG = Object.freeze({
     ] as const),
     'machine.principal.created': Object.freeze(['completed'] as const),
     'machine.principal.creation_denied': Object.freeze([
+        'actor-not-authorized',
         'customer-unavailable',
         'machine-principal-already-exists',
         'client-identity-already-bound',
@@ -142,13 +143,14 @@ export const AUDIT_EVENT_CATALOG = Object.freeze({
     ] as const),
     'machine.binding.created': Object.freeze(['completed'] as const),
     'machine.binding.creation_denied': Object.freeze([
+        'actor-not-authorized',
         'machine-principal-unavailable',
         'client-identity-already-bound',
         'active-binding-limit-reached',
         'invalid-command',
     ] as const),
     'machine.binding.retired': Object.freeze(['completed'] as const),
-    'machine.binding.retirement_denied': Object.freeze(['binding-not-found', 'invalid-command'] as const),
+    'machine.binding.retirement_denied': Object.freeze(['actor-not-authorized', 'binding-not-found', 'invalid-command'] as const),
     'authorization.catalog.imported': Object.freeze(['completed'] as const),
     'authorization.catalog.import_denied': Object.freeze([
         'revision-stale',

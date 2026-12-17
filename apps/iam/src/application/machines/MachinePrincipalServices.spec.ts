@@ -19,7 +19,8 @@ import { CatalogMachinePrincipalAuditEventFactoryAdapter } from '../../adapters/
 import { SqliteApplicationRuntime } from '../../adapters/outbound/sqlite/SqliteApplicationRuntime';
 import { SqliteUnitOfWorkAdapter } from '../../adapters/outbound/sqlite/SqliteUnitOfWorkAdapter';
 import { parseUnixTimestampSeconds } from '../../domain/durations';
-import { parseServicePrincipalId } from '../../domain/identifiers';
+import { parseCustomerId, parseServicePrincipalId } from '../../domain/identifiers';
+import { parseUuidV7 } from '../../types/UuidV7';
 import { AddMachineClientBindingService } from './AddMachineClientBindingService';
 import { CreateMachinePrincipalService } from './CreateMachinePrincipalService';
 import { RetireMachineClientBindingService } from './RetireMachineClientBindingService';
@@ -27,10 +28,22 @@ import { ResolveMachinePrincipalService } from './ResolveMachinePrincipalService
 
 const ACTIVE_CUSTOMER_ID = '1000000001';
 const CUSTOMER_ISSUER = 'https://issuer.example.test/realm';
-const auditContext = Object.freeze({
-    origin: 'internal' as const,
-    actor: Object.freeze({ kind: 'platform-operator' as const, id: 'operator-1' }),
-    correlationId: 'machine-registration-1',
+const OPERATOR_ID = 'operator-1';
+const OPERATOR_SESSION_ID = '018f47a2-7b3c-7def-8abc-00000000b001';
+const NOW_MS = 5_000_000;
+// Authenticated at 4 900 000 ms: 100 000 ms old at the fixed clock, so strictly fresher than PT5M.
+const operator = Object.freeze({
+    userId: OPERATOR_ID,
+    sessionId: parseUuidV7(OPERATOR_SESSION_ID),
+    customerId: parseCustomerId(ACTIVE_CUSTOMER_ID),
+    userSecurityEpoch: 0,
+    accessTokenExpiresAtMs: 5_500_000,
+    sessionVersion: 0,
+    authenticationConnectionId: 'test-connection',
+    authenticationEvidence: Object.freeze({
+        proof: Object.freeze({ version: 1, method: 'webauthn', uv: true, authenticated_at_ms: 4_900_000 }),
+        timestampPrecisionMs: 1_000,
+    }),
 });
 
 const temporaryDirectories: string[] = [];
@@ -51,7 +64,7 @@ describe('machine principal application services', () => {
                 customerId: ACTIVE_CUSTOMER_ID,
                 issuer: CUSTOMER_ISSUER,
                 clientIdentifier: 'invoice-worker-v1',
-                auditContext,
+                authenticatedOperator: operator,
             });
 
             expect(result.status).toBe('completed');
@@ -137,7 +150,7 @@ describe('machine principal application services', () => {
                 customerId: ACTIVE_CUSTOMER_ID,
                 issuer: CUSTOMER_ISSUER,
                 clientIdentifier: 'invoice-worker-v1',
-                auditContext,
+                authenticatedOperator: operator,
             })).toThrow('audit store unavailable');
 
             const reader = new SqliteUnitOfWorkAdapter(filename, () => undefined);
@@ -166,20 +179,20 @@ describe('machine principal application services', () => {
                 customerId: '1000000002',
                 issuer: CUSTOMER_ISSUER,
                 clientIdentifier: 'missing-customer-worker',
-                auditContext,
+                authenticatedOperator: operator,
             })).toEqual({ status: 'denied', reasonCode: 'customer-unavailable', auditPersisted: true });
 
             expect(createPrincipal.execute({
                 customerId: ACTIVE_CUSTOMER_ID,
                 issuer: CUSTOMER_ISSUER,
                 clientIdentifier: 'invoice-worker-v1',
-                auditContext,
+                authenticatedOperator: operator,
             }).status).toBe('completed');
             expect(createPrincipal.execute({
                 customerId: ACTIVE_CUSTOMER_ID,
                 issuer: CUSTOMER_ISSUER,
                 clientIdentifier: 'invoice-worker-v1',
-                auditContext,
+                authenticatedOperator: operator,
             })).toEqual({ status: 'denied', reasonCode: 'client-identity-already-bound', auditPersisted: true });
 
             const reader = new SqliteUnitOfWorkAdapter(filename, () => undefined);
@@ -222,7 +235,7 @@ describe('machine principal application services', () => {
                 customerId: ACTIVE_CUSTOMER_ID,
                 issuer: CUSTOMER_ISSUER,
                 clientIdentifier: 'invoice-worker-v1',
-                auditContext,
+                authenticatedOperator: operator,
             });
 
             if (created.status !== 'completed') {
@@ -262,19 +275,19 @@ describe('machine principal application services', () => {
                 customerId: ACTIVE_CUSTOMER_ID,
                 issuer: CUSTOMER_ISSUER,
                 clientIdentifier: 'retired-worker-v1',
-                auditContext,
+                authenticatedOperator: operator,
             });
             const inactive = createPrincipal.execute({
                 customerId: ACTIVE_CUSTOMER_ID,
                 issuer: CUSTOMER_ISSUER,
                 clientIdentifier: 'inactive-worker-v1',
-                auditContext,
+                authenticatedOperator: operator,
             });
             const customerSuspended = createPrincipal.execute({
                 customerId: ACTIVE_CUSTOMER_ID,
                 issuer: CUSTOMER_ISSUER,
                 clientIdentifier: 'customer-suspended-worker-v1',
-                auditContext,
+                authenticatedOperator: operator,
             });
 
             if (
@@ -288,7 +301,7 @@ describe('machine principal application services', () => {
             retireBinding.execute({
                 servicePrincipalId: retired.value.servicePrincipalId,
                 bindingId: retired.value.bindingId,
-                auditContext,
+                authenticatedOperator: operator,
             });
 
             const writer = new SqliteUnitOfWorkAdapter(filename, () => undefined);
@@ -363,7 +376,7 @@ describe('machine principal application services', () => {
                 customerId: ACTIVE_CUSTOMER_ID,
                 issuer: CUSTOMER_ISSUER,
                 clientIdentifier: 'invoice-worker-v1',
-                auditContext,
+                authenticatedOperator: operator,
             });
             if (initial.status !== 'completed') {
                 throw new Error('Expected machine principal creation to complete.');
@@ -374,7 +387,7 @@ describe('machine principal application services', () => {
                 servicePrincipalId,
                 issuer: CUSTOMER_ISSUER,
                 clientIdentifier: 'invoice-worker-v2',
-                auditContext,
+                authenticatedOperator: operator,
             });
             expect(second.status).toBe('completed');
             if (second.status !== 'completed') {
@@ -386,15 +399,15 @@ describe('machine principal application services', () => {
                 servicePrincipalId,
                 issuer: CUSTOMER_ISSUER,
                 clientIdentifier: 'invoice-worker-v3',
-                auditContext,
+                authenticatedOperator: operator,
             })).toEqual({ status: 'denied', reasonCode: 'active-binding-limit-reached', auditPersisted: true });
 
-            const retired = retireBinding.execute({ servicePrincipalId, bindingId: oldBindingId, auditContext });
+            const retired = retireBinding.execute({ servicePrincipalId, bindingId: oldBindingId, authenticatedOperator: operator });
             expect(retired).toEqual({
                 status: 'completed',
                 value: { servicePrincipalId, bindingId: oldBindingId, retired: true },
             });
-            expect(retireBinding.execute({ servicePrincipalId, bindingId: oldBindingId, auditContext })).toEqual({
+            expect(retireBinding.execute({ servicePrincipalId, bindingId: oldBindingId, authenticatedOperator: operator })).toEqual({
                 status: 'completed',
                 value: { servicePrincipalId, bindingId: oldBindingId, retired: false },
             });
@@ -403,7 +416,7 @@ describe('machine principal application services', () => {
                 servicePrincipalId,
                 issuer: CUSTOMER_ISSUER,
                 clientIdentifier: 'invoice-worker-v3',
-                auditContext,
+                authenticatedOperator: operator,
             });
             expect(third.status).toBe('completed');
             expect(runtime.runInTransaction(transaction => transaction.machinePrincipals.countActiveBindings(servicePrincipalId)))
@@ -440,7 +453,7 @@ describe('machine principal application services', () => {
                 customerId: ACTIVE_CUSTOMER_ID,
                 issuer: CUSTOMER_ISSUER,
                 clientIdentifier: 'batch-worker-v1',
-                auditContext,
+                authenticatedOperator: operator,
             });
             if (created.status !== 'completed') {
                 throw new Error('Expected machine principal creation to complete.');
@@ -460,16 +473,16 @@ describe('machine principal application services', () => {
                 servicePrincipalId,
                 issuer: CUSTOMER_ISSUER,
                 clientIdentifier: 'batch-worker-v2',
-                auditContext,
+                authenticatedOperator: operator,
             })).toEqual({ status: 'denied', reasonCode: 'machine-principal-unavailable', auditPersisted: true });
 
             expect(retireBinding.execute({
                 servicePrincipalId: parseServicePrincipalId('018f47a2-7b3c-7def-8abc-1234567890ac'),
                 bindingId,
-                auditContext,
+                authenticatedOperator: operator,
             })).toEqual({ status: 'denied', reasonCode: 'binding-not-found', auditPersisted: true });
 
-            expect(retireBinding.execute({ servicePrincipalId, bindingId, auditContext }).status).toBe('completed');
+            expect(retireBinding.execute({ servicePrincipalId, bindingId, authenticatedOperator: operator }).status).toBe('completed');
         });
     });
 
@@ -481,7 +494,7 @@ describe('machine principal application services', () => {
                 customerId: ACTIVE_CUSTOMER_ID,
                 issuer: CUSTOMER_ISSUER,
                 clientIdentifier: 'report-worker-v1',
-                auditContext,
+                authenticatedOperator: operator,
             });
             if (created.status !== 'completed') {
                 throw new Error('Expected machine principal creation to complete.');
@@ -490,7 +503,7 @@ describe('machine principal application services', () => {
             retireBinding.execute({
                 servicePrincipalId: created.value.servicePrincipalId,
                 bindingId: created.value.bindingId,
-                auditContext,
+                authenticatedOperator: operator,
             });
 
             const reader = new SqliteUnitOfWorkAdapter(filename, () => undefined);
@@ -509,6 +522,97 @@ describe('machine principal application services', () => {
             }
         });
     });
+
+    it('attributes successes to the platform operator and the http origin, and denies callers without current authority', () => {
+        withRuntime((runtime, filename) => {
+            seedCustomer(filename);
+            const { createPrincipal, addBinding, retireBinding } = createServices(runtime);
+            const created = createPrincipal.execute({
+                customerId: ACTIVE_CUSTOMER_ID,
+                issuer: CUSTOMER_ISSUER,
+                clientIdentifier: 'authority-worker-v1',
+                authenticatedOperator: operator,
+                origin: 'http',
+            });
+            if (created.status !== 'completed') {
+                throw new Error('Expected machine principal creation to complete.');
+            }
+
+            const { servicePrincipalId, bindingId } = created.value;
+            const staleProof = Object.freeze({
+                ...operator,
+                authenticationEvidence: Object.freeze({
+                    proof: Object.freeze({ ...operator.authenticationEvidence.proof, authenticated_at_ms: 4_700_000 }),
+                    timestampPrecisionMs: 1_000,
+                }),
+            });
+            const callers = [undefined, { userId: 'forged' }, { ...operator, userId: 'ghost' }, staleProof];
+
+            for (const authenticatedOperator of callers) {
+                expect(
+                    createPrincipal.execute({
+                        customerId: ACTIVE_CUSTOMER_ID,
+                        issuer: CUSTOMER_ISSUER,
+                        clientIdentifier: 'denied-v1',
+                        authenticatedOperator,
+                    })
+                ).toEqual({ status: 'denied', reasonCode: 'actor-not-authorized', auditPersisted: true });
+                expect(
+                    addBinding.execute({
+                        servicePrincipalId,
+                        issuer: CUSTOMER_ISSUER,
+                        clientIdentifier: 'denied-v2',
+                        authenticatedOperator,
+                    })
+                ).toMatchObject({ status: 'denied', reasonCode: 'actor-not-authorized' });
+                expect(retireBinding.execute({ servicePrincipalId, bindingId, authenticatedOperator })).toMatchObject({
+                    status: 'denied',
+                    reasonCode: 'actor-not-authorized',
+                });
+            }
+
+            // Nothing changed: still one principal, one binding, and the binding is not retired.
+            expect(runtime.runInTransaction(transaction => transaction.machinePrincipals.countActiveBindings(servicePrincipalId))).toBe(1);
+            expect(runtime.runInTransaction(transaction => transaction.machinePrincipals.findBinding(bindingId)?.retiredAtMs)).toBeUndefined();
+
+            const reader = new SqliteUnitOfWorkAdapter(filename, () => undefined);
+
+            try {
+                const rows = reader.connectionForInfrastructure
+                    .prepare('SELECT action, reason_code, actor_kind, actor_id, origin FROM audit_events ORDER BY rowid')
+                    .all() as readonly Record<string, unknown>[];
+
+                expect(rows.slice(0, 2)).toEqual([
+                    { action: 'machine.principal.created', reason_code: 'completed', actor_kind: 'platform-operator', actor_id: OPERATOR_ID, origin: 'http' },
+                    { action: 'machine.binding.created', reason_code: 'completed', actor_kind: 'platform-operator', actor_id: OPERATOR_ID, origin: 'http' },
+                ]);
+                const denials = rows.slice(2);
+                expect(denials).toHaveLength(12);
+                expect(new Set(denials.map(row => row.reason_code))).toEqual(new Set(['actor-not-authorized']));
+                // `forged` and `undefined` have no actor, the ghost is a plain `user` and the stale proof is a real operator.
+                expect(denials.slice(0, 3).map(row => row.actor_kind)).toEqual([null, null, null]);
+                expect(denials.slice(6, 9).map(row => row.actor_kind)).toEqual(['user', 'user', 'user']);
+                expect(denials.slice(9, 12).map(row => row.actor_kind)).toEqual(['platform-operator', 'platform-operator', 'platform-operator']);
+                expect(JSON.stringify(rows)).not.toMatch(/issuer\.example|authority-worker|denied-v/);
+            } finally {
+                reader.close();
+            }
+        });
+    });
+
+    it('rejects a negative or fractional provider clock bound', () => {
+        withRuntime(runtime => {
+            const uuidV7 = new NodeUuidV7Adapter();
+            const auditEvents = new CatalogMachinePrincipalAuditEventFactoryAdapter(uuidV7);
+            const clock = { now: () => parseUnixTimestampSeconds(5_000) };
+
+            for (const bound of [-1, 1.5, Number.NaN]) {
+                expect(() => new CreateMachinePrincipalService(runtime, clock, uuidV7, auditEvents, bound)).toThrow(RangeError);
+                expect(() => new AddMachineClientBindingService(runtime, clock, uuidV7, auditEvents, bound)).toThrow(RangeError);
+                expect(() => new RetireMachineClientBindingService(runtime, clock, auditEvents, bound)).toThrow(RangeError);
+            }
+        });
+    });
 });
 
 const createServices = (runtime: SqliteApplicationRuntime) => {
@@ -517,9 +621,9 @@ const createServices = (runtime: SqliteApplicationRuntime) => {
     const clock = { now: () => parseUnixTimestampSeconds(5_000) };
 
     return {
-        createPrincipal: new CreateMachinePrincipalService(runtime, clock, uuidV7, auditEvents),
-        addBinding: new AddMachineClientBindingService(runtime, clock, uuidV7, auditEvents),
-        retireBinding: new RetireMachineClientBindingService(runtime, clock, auditEvents),
+        createPrincipal: new CreateMachinePrincipalService(runtime, clock, uuidV7, auditEvents, 0),
+        addBinding: new AddMachineClientBindingService(runtime, clock, uuidV7, auditEvents, 0),
+        retireBinding: new RetireMachineClientBindingService(runtime, clock, auditEvents, 0),
         resolvePrincipal: new ResolveMachinePrincipalService(runtime),
     };
 };
@@ -528,10 +632,25 @@ const seedCustomer = (filename: string): void => {
     const writer = new SqliteUnitOfWorkAdapter(filename, () => undefined);
 
     try {
-        writer.connectionForInfrastructure.prepare(`
+        const db = writer.connectionForInfrastructure;
+        db.prepare(`
             INSERT INTO customer_refs (customer_id, label, status, source_revision, updated_at_ms)
             VALUES (?, 'Customer Alpha', 'active', 1, 1)
         `).run(ACTIVE_CUSTOMER_ID);
+        db.prepare("INSERT INTO users (user_id, status, security_epoch, created_at_ms, updated_at_ms) VALUES (?, 'active', 0, 1, 1)").run(OPERATOR_ID);
+        db.prepare("INSERT INTO platform_operator_bindings (user_id, status, created_at_ms, revoked_at_ms) VALUES (?, 'active', 1, NULL)").run(OPERATOR_ID);
+        db.prepare("INSERT INTO customer_memberships (user_id, customer_id, status, created_at_ms, updated_at_ms) VALUES (?, ?, 'active', 1, 1)").run(OPERATOR_ID, ACTIVE_CUSTOMER_ID);
+        db.prepare(`
+            INSERT INTO sessions (
+                session_id, user_id, customer_id, user_security_epoch, created_at_ms, last_activity_at_ms,
+                idle_timeout_ms, idle_expires_at_ms, absolute_expires_at_ms, revoked_at_ms, version, authentication_connection_id
+            ) VALUES (?, ?, ?, 0, 100000, 100000, 5900000, 6000000, 7000000, NULL, 0, 'test-connection')
+        `).run(OPERATOR_SESSION_ID, OPERATOR_ID, ACTIVE_CUSTOMER_ID);
+        db.prepare(`
+            INSERT INTO session_authentication_evidence (
+                session_id, proof_version, proof_method, proof_user_verified, authenticated_at_ms, timestamp_precision_ms
+            ) VALUES (?, 1, 'webauthn', 1, 4900000, 1000)
+        `).run(OPERATOR_SESSION_ID);
     } finally {
         writer.close();
     }

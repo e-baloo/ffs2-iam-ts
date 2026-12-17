@@ -10,19 +10,6 @@
  * See LICENSE.md for the full license terms.
  */
 
-import type { MachinePrincipalAuditContext } from '../ports/MachinePrincipalAuditEventFactoryPort';
-import { isAuditOrigin } from '../ports/AuditEventCatalog';
-
-export const validateMachinePrincipalAuditContext = (context: MachinePrincipalAuditContext): void => {
-    if (
-        !isAuditOrigin(context.origin) ||
-        (context.actor !== undefined && (context.actor.kind.length === 0 || context.actor.id.length === 0)) ||
-        (context.correlationId !== undefined && context.correlationId.length === 0)
-    ) {
-        throw new TypeError('Machine principal audit context is invalid.');
-    }
-};
-
 export const isValidMachineClientIdentity = (issuer: string, clientIdentifier: string): boolean =>
     isExactNonEmptyValue(issuer) && isExactNonEmptyValue(clientIdentifier);
 

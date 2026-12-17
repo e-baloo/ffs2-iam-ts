@@ -23,7 +23,10 @@ import type { ManageRoleAssignmentsService } from './application/authorization/M
 import type { ManageRolePermissionsService } from './application/authorization/ManageRolePermissionsService';
 import type { RevokePermissionCatalogApprovalService } from './application/authorization/RevokePermissionCatalogApprovalService';
 import type { ManageRolesService } from './application/authorization/ManageRolesService';
+import type { AddMachineClientBindingService } from './application/machines/AddMachineClientBindingService';
 import type { AuthorizeMachineOperationService } from './application/machines/AuthorizeMachineOperationService';
+import type { CreateMachinePrincipalService } from './application/machines/CreateMachinePrincipalService';
+import type { RetireMachineClientBindingService } from './application/machines/RetireMachineClientBindingService';
 import { AuthorizeCustomerOperationService } from './application/authorization/AuthorizeCustomerOperationService';
 import { LogoutCustomerSessionService } from './application/sessions/LogoutCustomerSessionService';
 import { ProviderAccountStatusSynchronizationScheduler } from './adapters/outbound/scheduling/ProviderAccountStatusSynchronizationScheduler';
@@ -34,6 +37,7 @@ import { AdminMembershipsController } from './adapters/inbound/http/AdminMembers
 import { OperatorAuthController } from './adapters/inbound/http/OperatorAuthController';
 import { OperatorController } from './adapters/inbound/http/OperatorController';
 import { OperatorReadController } from './adapters/inbound/http/OperatorReadController';
+import { OperatorMachinePrincipalController } from './adapters/inbound/http/OperatorMachinePrincipalController';
 import { OperatorRoleController } from './adapters/inbound/http/OperatorRoleController';
 import { AdminRolesController } from './adapters/inbound/http/AdminRolesController';
 import { CustomerSelectionController } from './adapters/inbound/http/CustomerSelectionController';
@@ -313,6 +317,7 @@ describe('AppModule ordinary human-login composition', () => {
             AdminMembershipsController,
             OperatorController,
             OperatorRoleController,
+            OperatorMachinePrincipalController,
             OperatorReadController,
             OperatorAuthController,
         ]);
@@ -348,6 +353,10 @@ describe('AppModule ordinary human-login composition', () => {
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.CUSTOMER_SELECTION_CANCELLER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.ROLE_PERMISSION_MANAGER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.ROLE_ASSIGNMENT_MANAGER);
+        expect(exportedProviders).not.toContain(IAM_DI_TOKENS.MACHINE_PRINCIPAL_CREATOR);
+        expect(exportedProviders).not.toContain(IAM_DI_TOKENS.MACHINE_BINDING_ADDER);
+        expect(exportedProviders).not.toContain(IAM_DI_TOKENS.MACHINE_BINDING_RETIRER);
+        expect(exportedProviders).not.toContain(IAM_DI_TOKENS.MACHINE_PRINCIPAL_READER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.CUSTOMER_IAM_ADMIN_PROVISIONER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.USER_ROLE_ASSIGNMENT_REMOVER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.USER_ROLE_ASSIGNER);
@@ -539,6 +548,13 @@ describe('AppModule ordinary human-login composition', () => {
             const roleAssignmentManager = testingModule.get<ManageRoleAssignmentsService | null>(
                 IAM_DI_TOKENS.ROLE_ASSIGNMENT_MANAGER
             );
+            const machinePrincipalCreator = testingModule.get<CreateMachinePrincipalService | null>(
+                IAM_DI_TOKENS.MACHINE_PRINCIPAL_CREATOR
+            );
+            const machineBindingAdder = testingModule.get<AddMachineClientBindingService | null>(IAM_DI_TOKENS.MACHINE_BINDING_ADDER);
+            const machineBindingRetirer = testingModule.get<RetireMachineClientBindingService | null>(
+                IAM_DI_TOKENS.MACHINE_BINDING_RETIRER
+            );
             const adminProvisioner = testingModule.get(IAM_DI_TOKENS.CUSTOMER_IAM_ADMIN_PROVISIONER);
             const userStatusManager = testingModule.get(IAM_DI_TOKENS.USER_STATUS_MANAGER);
             const machineSigner = testingModule.get<MachineAccessTokenSignerPort | null>(
@@ -663,6 +679,29 @@ describe('AppModule ordinary human-login composition', () => {
                 roleAssignmentManager!.assignRole({
                     roleId: 'missing',
                     principal: { kind: 'user', userId: USER_ID },
+                    authenticatedOperator: authenticated.principal,
+                })
+            ).toMatchObject({ status: 'denied', reasonCode: 'actor-not-authorized' });
+            expect(
+                machinePrincipalCreator!.execute({
+                    customerId: CUSTOMER_ID,
+                    issuer: 'https://issuer.example.test/realm',
+                    clientIdentifier: 'synthetic-client',
+                    authenticatedOperator: authenticated.principal,
+                })
+            ).toMatchObject({ status: 'denied', reasonCode: 'actor-not-authorized', auditPersisted: true });
+            expect(
+                machineBindingAdder!.execute({
+                    servicePrincipalId: '018f47a2-7b3c-7def-8abc-1234567890ac',
+                    issuer: 'https://issuer.example.test/realm',
+                    clientIdentifier: 'synthetic-client',
+                    authenticatedOperator: authenticated.principal,
+                })
+            ).toMatchObject({ status: 'denied', reasonCode: 'actor-not-authorized' });
+            expect(
+                machineBindingRetirer!.execute({
+                    servicePrincipalId: '018f47a2-7b3c-7def-8abc-1234567890ac',
+                    bindingId: '018f47a2-7b3c-7def-8abc-1234567890af',
                     authenticatedOperator: authenticated.principal,
                 })
             ).toMatchObject({ status: 'denied', reasonCode: 'actor-not-authorized' });

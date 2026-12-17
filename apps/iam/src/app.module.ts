@@ -57,6 +57,8 @@ import { CreateTenantMembershipService } from './application/memberships/CreateT
 import { CreateMachinePrincipalService } from './application/machines/CreateMachinePrincipalService';
 import { AddMachineClientBindingService } from './application/machines/AddMachineClientBindingService';
 import { RetireMachineClientBindingService } from './application/machines/RetireMachineClientBindingService';
+import { ReadMachinePrincipalsService } from './application/machines/ReadMachinePrincipalsService';
+import { OperatorMachinePrincipalController } from './adapters/inbound/http/OperatorMachinePrincipalController';
 import { ResolveMachinePrincipalService } from './application/machines/ResolveMachinePrincipalService';
 import { AuthenticateMachineClientCredentialsService } from './application/machines/AuthenticateMachineClientCredentialsService';
 import { IssueMachineAccessTokenService } from './application/machines/IssueMachineAccessTokenService';
@@ -638,6 +640,7 @@ const readSqliteDatabasePath = (): string => {
         AdminMembershipsController,
         OperatorController,
         OperatorRoleController,
+        OperatorMachinePrincipalController,
         OperatorReadController,
         OperatorAuthController,
     ],
@@ -1006,7 +1009,7 @@ const readSqliteDatabasePath = (): string => {
             ) => new ProvisionUserIdentityService(unitOfWork, clock, auditEvents),
         },
         {
-            provide: CreateMachinePrincipalService,
+            provide: IAM_DI_TOKENS.MACHINE_PRINCIPAL_CREATOR,
             inject: [
                 IAM_DI_TOKENS.SQLITE_RUNTIME,
                 COMMON_DI_TOKENS.CLOCK,
@@ -1018,10 +1021,23 @@ const readSqliteDatabasePath = (): string => {
                 clock: ClockPort,
                 uuidV7: UuidV7Port,
                 auditEvents: MachinePrincipalAuditEventFactoryPort
-            ) => new CreateMachinePrincipalService(unitOfWork, clock, uuidV7, auditEvents),
+            ) => {
+                // Same gate as catalog and role administration: operator proof freshness needs the provider clock bound.
+                const humanLoginConfiguration = readKeycloakHumanLoginConfiguration();
+
+                return humanLoginConfiguration === undefined
+                    ? null
+                    : new CreateMachinePrincipalService(
+                          unitOfWork,
+                          clock,
+                          uuidV7,
+                          auditEvents,
+                          humanLoginConfiguration.clockUncertaintyMs
+                      );
+            },
         },
         {
-            provide: AddMachineClientBindingService,
+            provide: IAM_DI_TOKENS.MACHINE_BINDING_ADDER,
             inject: [
                 IAM_DI_TOKENS.SQLITE_RUNTIME,
                 COMMON_DI_TOKENS.CLOCK,
@@ -1033,16 +1049,44 @@ const readSqliteDatabasePath = (): string => {
                 clock: ClockPort,
                 uuidV7: UuidV7Port,
                 auditEvents: MachinePrincipalAuditEventFactoryPort
-            ) => new AddMachineClientBindingService(unitOfWork, clock, uuidV7, auditEvents),
+            ) => {
+                const humanLoginConfiguration = readKeycloakHumanLoginConfiguration();
+
+                return humanLoginConfiguration === undefined
+                    ? null
+                    : new AddMachineClientBindingService(
+                          unitOfWork,
+                          clock,
+                          uuidV7,
+                          auditEvents,
+                          humanLoginConfiguration.clockUncertaintyMs
+                      );
+            },
         },
         {
-            provide: RetireMachineClientBindingService,
+            provide: IAM_DI_TOKENS.MACHINE_BINDING_RETIRER,
             inject: [IAM_DI_TOKENS.SQLITE_RUNTIME, COMMON_DI_TOKENS.CLOCK, IAM_DI_TOKENS.MACHINE_PRINCIPAL_AUDIT_EVENTS],
             useFactory: (
                 unitOfWork: IamUnitOfWorkPort,
                 clock: ClockPort,
                 auditEvents: MachinePrincipalAuditEventFactoryPort
-            ) => new RetireMachineClientBindingService(unitOfWork, clock, auditEvents),
+            ) => {
+                const humanLoginConfiguration = readKeycloakHumanLoginConfiguration();
+
+                return humanLoginConfiguration === undefined
+                    ? null
+                    : new RetireMachineClientBindingService(
+                          unitOfWork,
+                          clock,
+                          auditEvents,
+                          humanLoginConfiguration.clockUncertaintyMs
+                      );
+            },
+        },
+        {
+            provide: IAM_DI_TOKENS.MACHINE_PRINCIPAL_READER,
+            inject: [IAM_DI_TOKENS.SQLITE_RUNTIME],
+            useFactory: (unitOfWork: IamUnitOfWorkPort) => new ReadMachinePrincipalsService(unitOfWork),
         },
         {
             provide: ResolveMachinePrincipalService,

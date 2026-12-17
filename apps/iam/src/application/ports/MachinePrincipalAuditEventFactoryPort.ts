@@ -15,18 +15,20 @@ import type { CustomerId, MachineClientBindingId, ServicePrincipalId } from '../
 import type { UuidV7 } from '../../types/UuidV7';
 
 export type MachinePrincipalCreationDenialReason =
+    | 'actor-not-authorized'
     | 'customer-unavailable'
     | 'machine-principal-already-exists'
     | 'client-identity-already-bound'
     | 'invalid-command';
 
 export type MachineBindingCreationDenialReason =
+    | 'actor-not-authorized'
     | 'machine-principal-unavailable'
     | 'client-identity-already-bound'
     | 'active-binding-limit-reached'
     | 'invalid-command';
 
-export type MachineBindingRetirementDenialReason = 'binding-not-found' | 'invalid-command';
+export type MachineBindingRetirementDenialReason = 'actor-not-authorized' | 'binding-not-found' | 'invalid-command';
 
 export type MachinePrincipalAuditContext = {
     readonly origin: AuditOrigin;

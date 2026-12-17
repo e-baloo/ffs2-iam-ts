@@ -35,6 +35,10 @@ import type { PermissionCatalogAuditEventFactoryPort } from '../PermissionCatalo
 import type { ApprovePermissionCatalogService } from '../../authorization/ApprovePermissionCatalogService';
 import type { RoleManagementAuditEventFactoryPort } from '../RoleManagementAuditEventFactoryPort';
 import type { ManageRolesService } from '../../authorization/ManageRolesService';
+import type { AddMachineClientBindingService } from '../../machines/AddMachineClientBindingService';
+import type { CreateMachinePrincipalService } from '../../machines/CreateMachinePrincipalService';
+import type { ReadMachinePrincipalsService } from '../../machines/ReadMachinePrincipalsService';
+import type { RetireMachineClientBindingService } from '../../machines/RetireMachineClientBindingService';
 import type { ManageRolePermissionsService } from '../../authorization/ManageRolePermissionsService';
 import type { ManageRoleAssignmentsService } from '../../authorization/ManageRoleAssignmentsService';
 import type { AssignUserRoleService } from '../../authorization/AssignUserRoleService';
@@ -168,6 +172,10 @@ export const IAM_DI_TOKENS = Object.freeze({
     }),
     ORGANIZATION_AUDIT_EVENTS: createDiToken<OrganizationAuditEventFactoryPort>({ bc: 'iam', binding: 'organization-audit-events' }),
     ORGANIZATION_EVENT_APPLIER: createDiToken<ApplyOrganizationEventService>({ bc: 'iam', binding: 'organization-event-applier' }),
+    MACHINE_PRINCIPAL_CREATOR: createDiToken<CreateMachinePrincipalService | null>({ bc: 'iam', binding: 'machine-principal-creator' }),
+    MACHINE_BINDING_ADDER: createDiToken<AddMachineClientBindingService | null>({ bc: 'iam', binding: 'machine-binding-adder' }),
+    MACHINE_BINDING_RETIRER: createDiToken<RetireMachineClientBindingService | null>({ bc: 'iam', binding: 'machine-binding-retirer' }),
+    MACHINE_PRINCIPAL_READER: createDiToken<ReadMachinePrincipalsService>({ bc: 'iam', binding: 'machine-principal-reader' }),
     PERMISSION_CATALOG_READER: createDiToken<ReadPermissionCatalogsService>({ bc: 'iam', binding: 'permission-catalog-reader' }),
     PLATFORM_OPERATOR_LISTER: createDiToken<ListPlatformOperatorsService>({ bc: 'iam', binding: 'platform-operator-lister' }),
     PLATFORM_OPERATOR_MANAGER: createDiToken<ManagePlatformOperatorService | null>({

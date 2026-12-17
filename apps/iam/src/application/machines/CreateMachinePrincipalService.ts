@@ -13,36 +13,47 @@
 import { executeAuditedCommand, IamCommandDenied } from '../commands/executeAuditedCommand';
 import type { ClockPort } from '../ports/ClockPort';
 import type { IamUnitOfWorkPort } from '../ports/IamTransactionPort';
-import type {
-    MachinePrincipalAuditContext,
-    MachinePrincipalAuditEventFactoryPort,
-} from '../ports/MachinePrincipalAuditEventFactoryPort';
+import type { MachinePrincipalAuditEventFactoryPort } from '../ports/MachinePrincipalAuditEventFactoryPort';
+import type { OperatorCommandOrigin } from '../authorization/RoleManagementSupport';
 import { parseCustomerId, parseMachineClientBindingId, parseServicePrincipalId } from '../../domain/identifiers';
 import type { UuidV7Port } from '../ports/UuidV7Port';
-import { isValidMachineClientIdentity, validateMachinePrincipalAuditContext } from './MachinePrincipalCommandValidation';
+import { isValidMachineClientIdentity } from './MachinePrincipalCommandValidation';
+import {
+    denialContext,
+    gateRoleManagementOperator,
+    operatorContext,
+    readOperatorCommandOrigin,
+} from '../authorization/RoleManagementSupport';
 
 export type CreateMachinePrincipalCommand = {
     readonly customerId: string;
     /** Exact issuer and provider-verified OAuth client identifier from a trusted registration flow. */
     readonly issuer: string;
     readonly clientIdentifier: string;
-    readonly auditContext: MachinePrincipalAuditContext;
+    /** Must be the principal returned by current IAM access-token authentication, not request-supplied fields. */
+    readonly authenticatedOperator: unknown;
+    /** `http` when called by an operator route (audit origin); anything else is recorded as `internal`. */
+    readonly origin?: OperatorCommandOrigin;
 };
 
 /**
- * Creates a customer-bound principal and its initial exact client binding atomically.
- * This internal service does not authenticate/authorize its caller or verify provider claims.
+ * Creates a customer-bound principal and its initial exact client binding atomically, for an active platform
+ * operator with strictly fresh (`PT5M`) proof re-derived inside the transaction. It does not verify provider claims.
  */
 export class CreateMachinePrincipalService {
     constructor(
         private readonly unitOfWork: IamUnitOfWorkPort,
         private readonly clock: ClockPort,
         private readonly uuidV7: UuidV7Port,
-        private readonly auditEvents: MachinePrincipalAuditEventFactoryPort
-    ) {}
+        private readonly auditEvents: MachinePrincipalAuditEventFactoryPort,
+        private readonly clockUncertaintyMs: number
+    ) {
+        if (!Number.isSafeInteger(clockUncertaintyMs) || clockUncertaintyMs < 0) {
+            throw new RangeError('Provider clock uncertainty must be a non-negative safe integer.');
+        }
+    }
 
     execute(command: CreateMachinePrincipalCommand) {
-        validateMachinePrincipalAuditContext(command.auditContext);
         const customerId = parseCustomerId(command.customerId);
         const occurredAtMs = this.clock.now() * 1_000;
 
@@ -50,14 +61,33 @@ export class CreateMachinePrincipalService {
             throw new RangeError('Machine principal clock value is invalid.');
         }
 
-        const auditContext = command.auditContext;
-        const auditDenied = (reasonCode: 'customer-unavailable' | 'machine-principal-already-exists' | 'client-identity-already-bound' | 'invalid-command') =>
-            new IamCommandDenied(
-                reasonCode,
-                this.auditEvents.principalCreationDenied({ occurredAtMs, context: auditContext, reasonCode })
-            );
+        const origin = readOperatorCommandOrigin(command?.origin);
 
         return executeAuditedCommand(this.unitOfWork, transaction => {
+            const gate = gateRoleManagementOperator(transaction, command?.authenticatedOperator, occurredAtMs, this.clockUncertaintyMs);
+            const auditDenied = (
+                reasonCode:
+                    | 'actor-not-authorized'
+                    | 'customer-unavailable'
+                    | 'machine-principal-already-exists'
+                    | 'client-identity-already-bound'
+                    | 'invalid-command'
+            ) =>
+                new IamCommandDenied(
+                    reasonCode,
+                    this.auditEvents.principalCreationDenied({
+                        occurredAtMs,
+                        context: denialContext(gate, origin),
+                        reasonCode,
+                    })
+                );
+
+            if (gate.operatorUserId === undefined) {
+                throw auditDenied('actor-not-authorized');
+            }
+
+            const auditContext = operatorContext(gate.operatorUserId, origin);
+
             if (!isValidMachineClientIdentity(command.issuer, command.clientIdentifier)) {
                 throw auditDenied('invalid-command');
             }
