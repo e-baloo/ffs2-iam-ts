@@ -19,8 +19,11 @@ import {
 } from '../../../domain/authorization/PermissionCatalogManifest';
 import type {
     CustomerPermissionCatalogApproval,
+    CustomerPermissionCatalogApprovalSummary,
     PermissionCatalogAdministrationRepositoryPort,
+    PermissionCatalogPageQuery,
     PermissionCatalogSnapshot,
+    PermissionCatalogSummary,
 } from '../../../application/ports/PermissionCatalogAdministrationRepositoryPort';
 import { SlugSchema } from '../../../types/Slug';
 
@@ -36,6 +39,62 @@ type CatalogApprovalRow = {
 type CustomerApprovalRow = {
     readonly permission_id: string | null;
 };
+
+type CatalogSummaryRow = {
+    readonly catalog_namespace: string;
+    readonly resource_identifier: string;
+    readonly catalog_version: number;
+    readonly manifest_sha256: string;
+    readonly imported_at_ms: number;
+    readonly imported_by_operator_user_id: string | null;
+    readonly permission_count: number;
+};
+
+type ApprovalSummaryRow = {
+    readonly catalog_namespace: string;
+    readonly catalog_version: number;
+    readonly manifest_sha256: string;
+    readonly approved_at_ms: number;
+    readonly approved_by_operator_user_id: string | null;
+    readonly approved_permission_count: number;
+};
+
+const APPROVAL_SUMMARY_SELECT = `
+    SELECT a.catalog_namespace, c.catalog_version, c.manifest_sha256, a.approved_at_ms,
+           a.approved_by_operator_user_id,
+           (SELECT count(*) FROM customer_permission_scope_approvals s
+             WHERE s.customer_id = a.customer_id AND s.catalog_namespace = a.catalog_namespace)
+               AS approved_permission_count
+    FROM customer_permission_catalog_approvals a
+    JOIN permission_catalogs c ON c.catalog_namespace = a.catalog_namespace
+`;
+
+const EMPTY_IDS_PAGE = Object.freeze({ items: Object.freeze([] as readonly string[]), totalItems: 0 });
+
+const assertPageQuery = (query: PermissionCatalogPageQuery): void => {
+    if (!Number.isSafeInteger(query?.offset) || query.offset < 0 || !Number.isSafeInteger(query.limit) || query.limit < 1) {
+        throw new TypeError('Permission catalog page query is invalid.');
+    }
+};
+
+const toCatalogSummary = (row: CatalogSummaryRow): PermissionCatalogSummary =>
+    Object.freeze({
+        catalogNamespace: row.catalog_namespace,
+        resourceIdentifier: row.resource_identifier,
+        revision: Object.freeze({ catalogVersion: row.catalog_version, manifestSha256: row.manifest_sha256 }),
+        permissionCount: row.permission_count,
+        importedAtMs: row.imported_at_ms,
+        ...(row.imported_by_operator_user_id === null ? {} : { importedByOperatorUserId: row.imported_by_operator_user_id }),
+    });
+
+const toApprovalSummary = (row: ApprovalSummaryRow): CustomerPermissionCatalogApprovalSummary =>
+    Object.freeze({
+        catalogNamespace: row.catalog_namespace,
+        currentRevision: Object.freeze({ catalogVersion: row.catalog_version, manifestSha256: row.manifest_sha256 }),
+        approvedPermissionCount: row.approved_permission_count,
+        approvedAtMs: row.approved_at_ms,
+        ...(row.approved_by_operator_user_id === null ? {} : { approvedByOperatorUserId: row.approved_by_operator_user_id }),
+    });
 
 const SHA256_HEX_PATTERN = /^[0-9a-f]{64}(?![\s\S])/;
 
@@ -93,6 +152,126 @@ export class SqlitePermissionCatalogAdministrationRepository implements Permissi
                 ? {}
                 : { importedByOperatorUserId: first.imported_by_operator_user_id }),
         });
+    }
+
+    listCatalogs(query: PermissionCatalogPageQuery): Readonly<{ items: readonly PermissionCatalogSummary[]; totalItems: number }> {
+        assertPageQuery(query);
+
+        const total = this.connection.prepare('SELECT count(*) AS total_items FROM permission_catalogs').get() as {
+            readonly total_items: number;
+        };
+        const rows = this.connection.prepare(`
+            SELECT c.catalog_namespace, c.resource_identifier, c.catalog_version, c.manifest_sha256, c.imported_at_ms,
+                   c.imported_by_operator_user_id,
+                   (SELECT count(*) FROM permission_catalog_entries e WHERE e.catalog_namespace = c.catalog_namespace)
+                       AS permission_count
+            FROM permission_catalogs c
+            ORDER BY c.catalog_namespace
+            LIMIT ? OFFSET ?
+        `).all(query.limit, query.offset) as readonly CatalogSummaryRow[];
+
+        return Object.freeze({ items: Object.freeze(rows.map(toCatalogSummary)), totalItems: total.total_items });
+    }
+
+    findCatalogSummary(catalogNamespace: string): PermissionCatalogSummary | undefined {
+        if (!isValidCatalogNamespace(catalogNamespace)) {
+            return undefined;
+        }
+
+        const row = this.connection.prepare(`
+            SELECT c.catalog_namespace, c.resource_identifier, c.catalog_version, c.manifest_sha256, c.imported_at_ms,
+                   c.imported_by_operator_user_id,
+                   (SELECT count(*) FROM permission_catalog_entries e WHERE e.catalog_namespace = c.catalog_namespace)
+                       AS permission_count
+            FROM permission_catalogs c
+            WHERE c.catalog_namespace = ?
+        `).get(catalogNamespace) as CatalogSummaryRow | undefined;
+
+        return row === undefined ? undefined : toCatalogSummary(row);
+    }
+
+    listCatalogPermissionIds(
+        catalogNamespace: string,
+        query: PermissionCatalogPageQuery
+    ): Readonly<{ items: readonly string[]; totalItems: number }> {
+        assertPageQuery(query);
+
+        if (!isValidCatalogNamespace(catalogNamespace)) {
+            return EMPTY_IDS_PAGE;
+        }
+
+        const total = this.connection
+            .prepare('SELECT count(*) AS total_items FROM permission_catalog_entries WHERE catalog_namespace = ?')
+            .get(catalogNamespace) as { readonly total_items: number };
+        const rows = this.connection.prepare(`
+            SELECT permission_id FROM permission_catalog_entries
+            WHERE catalog_namespace = ? ORDER BY permission_id LIMIT ? OFFSET ?
+        `).all(catalogNamespace, query.limit, query.offset) as readonly { readonly permission_id: string }[];
+
+        return Object.freeze({ items: Object.freeze(rows.map(row => row.permission_id)), totalItems: total.total_items });
+    }
+
+    listCustomerApprovals(
+        customerId: Parameters<PermissionCatalogAdministrationRepositoryPort['listCustomerApprovals']>[0],
+        query: PermissionCatalogPageQuery
+    ): Readonly<{ items: readonly CustomerPermissionCatalogApprovalSummary[]; totalItems: number }> {
+        assertPageQuery(query);
+
+        if (!CustomerIdSchema.safeParse(customerId).success) {
+            throw new TypeError('Customer permission catalog approval list query is invalid.');
+        }
+
+        const total = this.connection
+            .prepare('SELECT count(*) AS total_items FROM customer_permission_catalog_approvals WHERE customer_id = ?')
+            .get(customerId) as { readonly total_items: number };
+        const rows = this.connection.prepare(`
+            ${APPROVAL_SUMMARY_SELECT}
+            WHERE a.customer_id = ?
+            ORDER BY a.catalog_namespace
+            LIMIT ? OFFSET ?
+        `).all(customerId, query.limit, query.offset) as readonly ApprovalSummaryRow[];
+
+        return Object.freeze({ items: Object.freeze(rows.map(toApprovalSummary)), totalItems: total.total_items });
+    }
+
+    findCustomerApprovalSummary(
+        customerId: Parameters<PermissionCatalogAdministrationRepositoryPort['findCustomerApprovalSummary']>[0],
+        catalogNamespace: string
+    ): CustomerPermissionCatalogApprovalSummary | undefined {
+        if (!CustomerIdSchema.safeParse(customerId).success || !isValidCatalogNamespace(catalogNamespace)) {
+            return undefined;
+        }
+
+        const row = this.connection.prepare(`
+            ${APPROVAL_SUMMARY_SELECT}
+            WHERE a.customer_id = ? AND a.catalog_namespace = ?
+        `).get(customerId, catalogNamespace) as ApprovalSummaryRow | undefined;
+
+        return row === undefined ? undefined : toApprovalSummary(row);
+    }
+
+    listCustomerApprovalPermissionIds(
+        customerId: Parameters<PermissionCatalogAdministrationRepositoryPort['listCustomerApprovalPermissionIds']>[0],
+        catalogNamespace: string,
+        query: PermissionCatalogPageQuery
+    ): Readonly<{ items: readonly string[]; totalItems: number }> {
+        assertPageQuery(query);
+
+        if (!CustomerIdSchema.safeParse(customerId).success || !isValidCatalogNamespace(catalogNamespace)) {
+            return EMPTY_IDS_PAGE;
+        }
+
+        const total = this.connection.prepare(`
+            SELECT count(*) AS total_items FROM customer_permission_scope_approvals
+            WHERE customer_id = ? AND catalog_namespace = ?
+        `).get(customerId, catalogNamespace) as { readonly total_items: number };
+        const rows = this.connection.prepare(`
+            SELECT permission_id FROM customer_permission_scope_approvals
+            WHERE customer_id = ? AND catalog_namespace = ?
+            ORDER BY permission_id LIMIT ? OFFSET ?
+        `).all(customerId, catalogNamespace, query.limit, query.offset) as readonly { readonly permission_id: string }[];
+
+        return Object.freeze({ items: Object.freeze(rows.map(row => row.permission_id)), totalItems: total.total_items });
     }
 
     findCatalogNamespaceByResourceIdentifier(resourceIdentifier: string): string | undefined {

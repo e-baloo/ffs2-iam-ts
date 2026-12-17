@@ -33,6 +33,7 @@ import type { KeycloakHumanLoginFlowPort } from './application/authentication/Ke
 import { AdminMembershipsController } from './adapters/inbound/http/AdminMembershipsController';
 import { OperatorAuthController } from './adapters/inbound/http/OperatorAuthController';
 import { OperatorController } from './adapters/inbound/http/OperatorController';
+import { OperatorReadController } from './adapters/inbound/http/OperatorReadController';
 import { OperatorRoleController } from './adapters/inbound/http/OperatorRoleController';
 import { AdminRolesController } from './adapters/inbound/http/AdminRolesController';
 import { CustomerSelectionController } from './adapters/inbound/http/CustomerSelectionController';
@@ -285,6 +286,7 @@ describe('AppModule ordinary human-login composition', () => {
             AdminMembershipsController,
             OperatorController,
             OperatorRoleController,
+            OperatorReadController,
             OperatorAuthController,
         ]);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.KEYCLOAK_HUMAN_LOGIN_FLOW);
@@ -298,6 +300,7 @@ describe('AppModule ordinary human-login composition', () => {
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.OPERATOR_LOGIN_SIGNED_IN_PATH);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.PLATFORM_OPERATOR_MANAGER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.PLATFORM_OPERATOR_LISTER);
+        expect(exportedProviders).not.toContain(IAM_DI_TOKENS.PERMISSION_CATALOG_READER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.PLATFORM_OPERATOR_BINDING_AUDIT_EVENTS);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.SESSION_RETENTION_CLEANUP);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.MAINTENANCE_LEASES);

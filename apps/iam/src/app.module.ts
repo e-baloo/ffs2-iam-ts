@@ -42,6 +42,7 @@ import { NodePermissionCatalogManifestDigestAdapter } from './adapters/outbound/
 import { ProvisionUserIdentityService } from './application/identities/ProvisionUserIdentityService';
 import { ManagePlatformOperatorService } from './application/identities/ManagePlatformOperatorService';
 import { ListPlatformOperatorsService } from './application/authorization/ListPlatformOperatorsService';
+import { ReadPermissionCatalogsService } from './application/authorization/ReadPermissionCatalogsService';
 import { ManageUserStatusService } from './application/identities/ManageUserStatusService';
 import { CatalogPlatformOperatorBindingAuditEventFactoryAdapter } from './adapters/outbound/audit/CatalogPlatformOperatorBindingAuditEventFactoryAdapter';
 import type { PlatformOperatorBindingAuditEventFactoryPort } from './application/ports/PlatformOperatorBindingAuditEventFactoryPort';
@@ -113,6 +114,7 @@ import { OperatorAuthController } from './adapters/inbound/http/OperatorAuthCont
 import { AdminMembershipsController } from './adapters/inbound/http/AdminMembershipsController';
 import { AdminRolesController } from './adapters/inbound/http/AdminRolesController';
 import { OperatorController } from './adapters/inbound/http/OperatorController';
+import { OperatorReadController } from './adapters/inbound/http/OperatorReadController';
 import { OperatorRoleController } from './adapters/inbound/http/OperatorRoleController';
 import { AuthorizePlatformOperatorService } from './application/authorization/AuthorizePlatformOperatorService';
 import { CustomerSelectionController } from './adapters/inbound/http/CustomerSelectionController';
@@ -629,6 +631,7 @@ const readSqliteDatabasePath = (): string => {
         AdminMembershipsController,
         OperatorController,
         OperatorRoleController,
+        OperatorReadController,
         OperatorAuthController,
     ],
     providers: [
@@ -823,6 +826,11 @@ const readSqliteDatabasePath = (): string => {
                 clock: ClockPort,
                 auditEvents: RoleManagementAuditEventFactoryPort
             ): RemoveUserRoleAssignmentService => new RemoveUserRoleAssignmentService(unitOfWork, clock, auditEvents),
+        },
+        {
+            provide: IAM_DI_TOKENS.PERMISSION_CATALOG_READER,
+            inject: [IAM_DI_TOKENS.SQLITE_RUNTIME],
+            useFactory: (unitOfWork: IamUnitOfWorkPort): ReadPermissionCatalogsService => new ReadPermissionCatalogsService(unitOfWork),
         },
         {
             provide: IAM_DI_TOKENS.PLATFORM_OPERATOR_LISTER,

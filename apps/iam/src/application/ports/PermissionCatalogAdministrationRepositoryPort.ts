@@ -27,9 +27,54 @@ export type CustomerPermissionCatalogApproval = Readonly<{
     permissionIds: readonly string[];
 }>;
 
+export type PermissionCatalogPageQuery = Readonly<{ offset: number; limit: number }>;
+
+/** One imported catalog without its PermissionIds, which are read as a separate bounded page. */
+export type PermissionCatalogSummary = Readonly<{
+    catalogNamespace: string;
+    resourceIdentifier: string;
+    revision: PermissionCatalogRevision;
+    permissionCount: number;
+    importedAtMs: number;
+    importedByOperatorUserId?: string;
+}>;
+
+/** One customer's availability approval of a catalog, without its scope PermissionIds. */
+export type CustomerPermissionCatalogApprovalSummary = Readonly<{
+    catalogNamespace: string;
+    /** Revision of the catalog as it is now, not as it was when the approval was recorded. */
+    currentRevision: PermissionCatalogRevision;
+    approvedPermissionCount: number;
+    approvedAtMs: number;
+    approvedByOperatorUserId?: string;
+}>;
+
 /** Transaction-scoped catalog administration; never exposed through the machine token read port. */
 export type PermissionCatalogAdministrationRepositoryPort = {
     findCatalog(catalogNamespace: string): PermissionCatalogSnapshot | undefined;
+    /** Catalogs ordered by namespace; count and page come from the same read. Read side only. */
+    listCatalogs(query: PermissionCatalogPageQuery): Readonly<{ items: readonly PermissionCatalogSummary[]; totalItems: number }>;
+    findCatalogSummary(catalogNamespace: string): PermissionCatalogSummary | undefined;
+    /** PermissionIds of one catalog ordered lexically; an unknown catalog is an empty page, so check existence first. */
+    listCatalogPermissionIds(
+        catalogNamespace: string,
+        query: PermissionCatalogPageQuery
+    ): Readonly<{ items: readonly string[]; totalItems: number }>;
+    /** One customer's approvals ordered by namespace. An unknown customer is an empty page. */
+    listCustomerApprovals(
+        customerId: CustomerId,
+        query: PermissionCatalogPageQuery
+    ): Readonly<{ items: readonly CustomerPermissionCatalogApprovalSummary[]; totalItems: number }>;
+    findCustomerApprovalSummary(
+        customerId: CustomerId,
+        catalogNamespace: string
+    ): CustomerPermissionCatalogApprovalSummary | undefined;
+    /** Approved scope PermissionIds of one customer approval ordered lexically; an absent approval is an empty page. */
+    listCustomerApprovalPermissionIds(
+        customerId: CustomerId,
+        catalogNamespace: string,
+        query: PermissionCatalogPageQuery
+    ): Readonly<{ items: readonly string[]; totalItems: number }>;
     /** Namespace that currently owns an exact resource identifier, if any. */
     findCatalogNamespaceByResourceIdentifier(resourceIdentifier: string): string | undefined;
     /**
