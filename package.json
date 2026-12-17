@@ -9,6 +9,7 @@
     "build": "pnpm --filter @ffs2/iam build && pnpm --filter @ffs2/admin-sample build",
     "typecheck": "pnpm --filter @ffs2/iam typecheck && pnpm --filter @ffs2/iam-browser-client typecheck && pnpm --filter @ffs2/admin-sample typecheck",
     "test": "pnpm --filter @ffs2/iam test && pnpm --filter @ffs2/iam-browser-client test && pnpm --filter @ffs2/admin-sample test",
+    "qualify:load": "pnpm --filter @ffs2/iam qualify:load",
     "check": "pnpm typecheck && pnpm test && pnpm build",
     "compose:up": "docker compose up --build -d",
     "compose:down": "docker compose down"

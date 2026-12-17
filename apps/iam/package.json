@@ -6,7 +6,8 @@
     "build": "vite build",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "qualify:load": "vitest run --config vitest.load.config.ts"
   },
   "dependencies": {
     "@nestjs/common": "12.6.3",

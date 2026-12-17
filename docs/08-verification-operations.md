@@ -118,6 +118,25 @@ These targets are not measured capacity results or automatically enforced provis
 - Broker disconnect/recovery and accumulated-outbox catch-up.
 - RSS/CPU, p50/p95/p99 latency, error rates, database contention, and sustained event throughput.
 
+### Local load qualification (ADR-082)
+
+`pnpm qualify:load` runs the scenarios above that need no provider, HTTP or broker, against the real SQLite adapters on disposable databases, and writes its tables to the console and to `ffs2-iam-load-report.md` in the load directory (`IAM_LOAD_DIRECTORY`, `IAM_LOAD_REPORT`, `IAM_LOAD_ONLY=<scenario>`). It is not part of `pnpm check`; a tiny-scale run of the same scenarios (`LoadScenarios.spec.ts`) is, and asserts integrity but never speed. The figures below are from one Intel Core Ultra 9 185H laptop with an ext4 NVMe disk, Node 26, WAL and `synchronous = FULL`; they are evidence for sizing, not capacity promises.
+
+| Scenario | Observed |
+| --- | --- |
+| Audited session creation / refresh rotation (signing stubbed) | about 430 / 470 per second, p95 3.5 / 2.8 ms |
+| Raw audit+outbox commits, 1 / 2 / 4 / 8 writer processes | about 590 / 610 / 380 / 320 per second in total; worst wait 5.7 ms / 1.6 s / 2.1 s / 2.3 s; no failure |
+| Access decision, 3 roles x 10 rules, catalog of 200 | allow 2.2 ms (a durable write), deny 0.4 ms |
+| Access decision, same caller, catalog of 5 000 | allow 5.9 ms, deny 4.2 ms |
+| Access decision, 200 roles x 20 rules, catalog of 5 000 | allow 10.8 ms, deny 8.2 ms |
+| Page of 100 members among 100 000 / label search | about 48 ms / 125 to 230 ms |
+| Page of 100 among 2 000 roles / 5 000 catalog PermissionIds | about 3 ms / 0.3 ms |
+| Audit (100 000) and session (5 000) cleanup while another process commits every 5 ms | 8.5 s in 21 bounded passes; the writer's p95 stays 5 ms, no failure |
+| Outbox relay of a 20 000-event backlog | about 600 events per second |
+| Organization events: new, replay, release of 2 000 quarantined tenants | about 530 per second, about 43 000 per second, 0.24 s |
+
+Findings that are observed and not fixed: a decision reads the whole imported catalog and approval of its namespace, so it costs more as catalogs grow; contention between writer processes lowers total throughput and lengthens the worst wait (SQLite's busy handler is not fair, and an unpaced writer starved a cleanup until its 5 s timeout while the suite was being built); the label search is a full scan; the relay's rate is close to the audited write rate. Request rates for the targets above are still undefined, so these numbers cannot yet be compared with a requirement.
+
 Do not infer production capacity from framework microbenchmarks. If comparing implementations, use the same cryptography, database, audit guarantees, resources, and workload.
 
 ## Compose deployment layout
