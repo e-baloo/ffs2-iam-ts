@@ -25,6 +25,12 @@ export type FakeOrganizationDataset = {
     readonly tenants: readonly TenantDirectoryRecord[];
 };
 
+/**
+ * Source revision of the default dataset below, applied as-is by the opt-in startup bootstrap. Any change to the
+ * default records must come with a higher number, otherwise the bootstrap treats the new data as already applied.
+ */
+export const FAKE_ORGANIZATION_SNAPSHOT_REVISION = 1;
+
 const DEFAULT_DATASET: FakeOrganizationDataset = Object.freeze({
     customers: Object.freeze([
         Object.freeze({ id: parseCustomerId('1000000001'), label: 'Customer Alpha', status: 'active' as const }),

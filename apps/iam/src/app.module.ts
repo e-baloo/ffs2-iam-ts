@@ -45,6 +45,7 @@ import { ListPlatformOperatorsService } from './application/authorization/ListPl
 import { ApplyOrganizationEventService } from './application/organization/ApplyOrganizationEventService';
 import { CatalogOrganizationAuditEventFactoryAdapter } from './adapters/outbound/audit/CatalogOrganizationAuditEventFactoryAdapter';
 import type { OrganizationAuditEventFactoryPort } from './application/ports/OrganizationAuditEventFactoryPort';
+import type { OrganizationDirectoryPort } from './application/ports/OrganizationDirectoryPort';
 import { ReadPermissionCatalogsService } from './application/authorization/ReadPermissionCatalogsService';
 import { ManageUserStatusService } from './application/identities/ManageUserStatusService';
 import { CatalogPlatformOperatorBindingAuditEventFactoryAdapter } from './adapters/outbound/audit/CatalogPlatformOperatorBindingAuditEventFactoryAdapter';
@@ -98,7 +99,10 @@ import {
     OpenTelemetryMetricsRuntime,
 } from './adapters/outbound/metrics/OpenTelemetryMetricsRuntime';
 import { LocalLoggingOutboxPublisherAdapter } from './adapters/outbound/fake/LocalLoggingOutboxPublisherAdapter';
-import { FakeOrganizationAdapter } from './adapters/outbound/fake/FakeOrganizationAdapter';
+import { FAKE_ORGANIZATION_SNAPSHOT_REVISION, FakeOrganizationAdapter } from './adapters/outbound/fake/FakeOrganizationAdapter';
+import { readOrganizationFakeBootstrapConfiguration } from './adapters/outbound/config/OrganizationFakeBootstrapConfiguration';
+import { OrganizationFakeSnapshotStartup } from './adapters/outbound/startup/OrganizationFakeSnapshotStartup';
+import { BootstrapOrganizationProjectionService } from './application/organization/BootstrapOrganizationProjectionService';
 import { SqliteApplicationRuntime } from './adapters/outbound/sqlite/SqliteApplicationRuntime';
 import { SqliteMachineTokenScopePolicyAdapter } from './adapters/outbound/sqlite/SqliteMachineTokenScopePolicyAdapter';
 import { InMemoryOidcLoginTransactionAdapter } from './adapters/outbound/oidc/InMemoryOidcLoginTransactionAdapter';
@@ -1535,6 +1539,15 @@ const readSqliteDatabasePath = (): string => {
                     clock,
                     // An out-of-policy retention fails startup rather than silently keeping or purging sessions.
                     resolveSessionCleanupRetentionMs(durationParser, clock.now(), readSessionCleanupConfiguration().retention)
+                ),
+        },
+        {
+            provide: OrganizationFakeSnapshotStartup,
+            inject: [IAM_DI_TOKENS.ORGANIZATION_DIRECTORY, IAM_DI_TOKENS.ORGANIZATION_EVENT_APPLIER],
+            useFactory: (directory: OrganizationDirectoryPort, applier: ApplyOrganizationEventService) =>
+                new OrganizationFakeSnapshotStartup(
+                    readOrganizationFakeBootstrapConfiguration().enabled,
+                    new BootstrapOrganizationProjectionService(directory, applier, FAKE_ORGANIZATION_SNAPSHOT_REVISION)
                 ),
         },
         { provide: IAM_DI_TOKENS.MAINTENANCE_LEASES, useExisting: IAM_DI_TOKENS.SQLITE_RUNTIME },

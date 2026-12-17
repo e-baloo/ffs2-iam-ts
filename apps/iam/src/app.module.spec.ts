@@ -45,6 +45,7 @@ import { KeycloakBootstrapController } from './adapters/inbound/http/KeycloakBoo
 import { KEYCLOAK_WEBAUTHN_UV_AMR } from './adapters/outbound/oidc/KeycloakAuthenticationEvidenceAdapter';
 import { SqliteUnitOfWorkAdapter } from './adapters/outbound/sqlite/SqliteUnitOfWorkAdapter';
 import { parseUnixTimestampSeconds } from './domain/durations';
+import type { IamTransactionPort } from './application/ports/IamTransactionPort';
 import { IAM_DI_TOKENS } from './application/ports/di/tokens';
 import { HealthController } from './health/HealthController';
 import type { CustomerAccessTokenPort } from './application/ports/CustomerAccessTokenPort';
@@ -68,6 +69,7 @@ const IAM_AUDIENCE = 'ffs2-api';
 const IAM_KEY_ID = 'synthetic-iam-signing-key';
 
 const CONFIGURATION_KEYS = [
+    'IAM_ORGANIZATION_FAKE_BOOTSTRAP',
     'IAM_KEYCLOAK_STATUS_ISSUER',
     'IAM_KEYCLOAK_STATUS_CLIENT_ID',
     'IAM_KEYCLOAK_STATUS_CLIENT_SECRET',
@@ -154,6 +156,31 @@ describe('AppModule human HTTP transport composition', () => {
     it('refuses to start with a partial account status synchronization configuration', async () => {
         await expect(composeWith({ IAM_KEYCLOAK_STATUS_ISSUER: 'https://keycloak.example.test/realms/iam' })).rejects.toThrow(
             'The Keycloak account status synchronization configuration is invalid.'
+        );
+    });
+
+    it('seeds the Organization projection from the fake snapshot only when explicitly enabled', async () => {
+        const seededCustomers = async (environment: Record<string, string>) => {
+            const testingModule = await composeWith(environment);
+
+            try {
+                await testingModule.init();
+
+                return testingModule
+                    .get(IAM_DI_TOKENS.SQLITE_RUNTIME)
+                    .runInTransaction((tx: IamTransactionPort) =>
+                        ['1000000001', '1000000002'].map(id => tx.organizationProjection.findCustomer(id as never)?.status)
+                    );
+            } finally {
+                await testingModule.close();
+            }
+        };
+
+        expect(await seededCustomers({})).toEqual([undefined, undefined]);
+        expect(await seededCustomers({ IAM_ORGANIZATION_FAKE_BOOTSTRAP: 'false' })).toEqual([undefined, undefined]);
+        expect(await seededCustomers({ IAM_ORGANIZATION_FAKE_BOOTSTRAP: 'true' })).toEqual(['active', 'active']);
+        await expect(composeWith({ IAM_ORGANIZATION_FAKE_BOOTSTRAP: 'yes' })).rejects.toThrow(
+            'The Organization fake bootstrap configuration is invalid.'
         );
     });
 

@@ -161,6 +161,12 @@ The local audit-retention cleanup runs by default and removes only audit evidenc
 
 When several IAM processes share one database, each periodic cleanup takes a lease stored in that database (term = its interval), so across processes it runs about once per interval.
 
+### Organization fake snapshot (opt-in)
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `IAM_ORGANIZATION_FAKE_BOOTSTRAP` | off | Exactly `true` seeds the local Organization projection at startup from the versioned fake snapshot (2 customers, 4 tenants), once and idempotently; `false` or absent does nothing and any other value fails startup. It creates no User, membership or role, and never overwrites a newer revision or a deleted entity. Fictitious data: leave it off for a durable database unless you want it. |
+
 ### Separate local tooling variables
 
 These are for the isolated Keycloak POC or its browser test helper, not the IAM service:
