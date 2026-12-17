@@ -188,6 +188,7 @@ describe('AppModule ordinary human-login composition', () => {
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.ROLE_PERMISSION_MANAGER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.ROLE_ASSIGNMENT_MANAGER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.CUSTOMER_IAM_ADMIN_PROVISIONER);
+        expect(exportedProviders).not.toContain(IAM_DI_TOKENS.USER_ROLE_ASSIGNMENT_REMOVER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.CUSTOMER_SESSION_SWITCHER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.CUSTOMER_SESSION_REFRESHER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.CUSTOMER_ROLE_LISTER);

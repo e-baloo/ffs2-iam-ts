@@ -25,6 +25,7 @@ import {
 import {
     NOT_FOUND_BODY,
     UNAVAILABLE_BODY,
+    USER_ID_PATTERN,
     hasJsonContentType,
     isPlainObject,
     readNumberedPageQuery,
@@ -169,8 +170,6 @@ const readMembershipQuery = (
 
     return Object.freeze({ ...page, q: q as string });
 };
-
-const USER_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
 
 /** `string | null` for exactly `{label}` with a valid label; `undefined` for any other body (reject, never coerce). */
 const readLabelBody = (body: unknown): string | null | undefined => {

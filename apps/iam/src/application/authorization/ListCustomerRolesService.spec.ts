@@ -52,7 +52,7 @@ describe('ListCustomerRolesService', () => {
             const service = new ListCustomerRolesService(runtime);
 
             expect(service.execute({ customerId: ALPHA })).toEqual({
-                items: [{ id: 'r-alpha-admin', name: 'customer-iam-admin', allow_count: 4, deny_count: 0 }],
+                items: [{ id: 'r-alpha-admin', name: 'customer-iam-admin', allow_count: 5, deny_count: 0 }],
                 pagination: { page: 1, page_size: 25, total_items: 1, total_pages: 1 },
             });
             expect(service.execute({ customerId: parseCustomerId('1000000009') }).pagination.total_items).toBe(0);

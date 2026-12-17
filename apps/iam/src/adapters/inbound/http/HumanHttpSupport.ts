@@ -141,6 +141,9 @@ export const UNAVAILABLE_BODY = Object.freeze({ error: 'unavailable' });
 /** One answer for "missing", "malformed id" and "belongs to someone else", so existence is never revealed. */
 export const NOT_FOUND_BODY = Object.freeze({ error: 'not-found' });
 
+/** Shape of an internal User id in a path; anything else cannot name a User and is a `404`. */
+export const USER_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
+
 export const isPlainObject = (value: unknown): value is Record<string, unknown> =>
     value !== null && typeof value === 'object' && !Array.isArray(value);
 

@@ -10,7 +10,8 @@
  * See LICENSE.md for the full license terms.
  */
 
-import { Controller, Get, Inject, Param, Req, Res, UseGuards } from '@nestjs/common';
+import { Controller, Delete, Get, Inject, Param, Req, Res, UseGuards } from '@nestjs/common';
+import type { RemoveUserRoleAssignmentService } from '../../../application/authorization/RemoveUserRoleAssignmentService';
 import type { ReadCustomerRoleService } from '../../../application/authorization/ReadCustomerRoleService';
 import type { ListRoleAssignmentsService } from '../../../application/authorization/ListRoleAssignmentsService';
 import type { ListCustomerRolesService } from '../../../application/authorization/ListCustomerRolesService';
@@ -25,6 +26,7 @@ import {
 import {
     NOT_FOUND_BODY,
     UNAVAILABLE_BODY,
+    USER_ID_PATTERN,
     readNumberedPageQuery,
     sendJson,
     type HttpReply,
@@ -42,7 +44,8 @@ export class AdminRolesController {
     constructor(
         @Inject(IAM_DI_TOKENS.CUSTOMER_ROLE_LISTER) private readonly roles: ListCustomerRolesService,
         @Inject(IAM_DI_TOKENS.ROLE_ASSIGNMENT_LISTER) private readonly assignments: ListRoleAssignmentsService,
-        @Inject(IAM_DI_TOKENS.CUSTOMER_ROLE_READER) private readonly roleReader: ReadCustomerRoleService
+        @Inject(IAM_DI_TOKENS.CUSTOMER_ROLE_READER) private readonly roleReader: ReadCustomerRoleService,
+        @Inject(IAM_DI_TOKENS.USER_ROLE_ASSIGNMENT_REMOVER) private readonly assignmentRemover: RemoveUserRoleAssignmentService
     ) {}
 
     /** Numbered page (ADR-029) of the customer-scoped roles of the caller's customer. */
@@ -158,6 +161,52 @@ export class AdminRolesController {
             const result = this.assignments.execute({ customerId: principal.customerId, roleId, ...page });
 
             return result === undefined ? sendJson(reply, 404, NOT_FOUND_BODY) : sendJson(reply, 200, result);
+        } catch {
+            return sendJson(reply, 503, UNAVAILABLE_BODY);
+        }
+    }
+
+    /**
+     * Removes one User from a role of the caller's customer. Assignment changes are a sensitive effect: the guard
+     * requires `bc-iam:assignment.write` and phishing-resistant proof younger than five minutes (otherwise
+     * `403 recent-proof-required`). Removing the customer's last active administrator is `409 last-administrator`;
+     * a role or assignment that is missing, malformed or owned by another customer is one and the same `404`.
+     */
+    @Delete(':roleId/assignments/users/:userId')
+    @RequireCustomerOperation({
+        permissionId: IAM_ADMINISTRATIVE_PERMISSIONS.assignmentWrite,
+        target: { kind: 'customer' },
+        requireRecentProof: true,
+    })
+    removeUserAssignment(
+        @Param('roleId') roleId: string,
+        @Param('userId') userId: string,
+        @AuthorizedCustomer() principal: AuthorizedCustomerPrincipal | undefined,
+        @Res() reply: HttpReply
+    ): HttpReply {
+        if (principal === undefined) {
+            return sendJson(reply, 403, { error: 'forbidden' });
+        }
+
+        if (!ROLE_ID_PATTERN.test(roleId) || !USER_ID_PATTERN.test(userId)) {
+            return sendJson(reply, 404, NOT_FOUND_BODY);
+        }
+
+        try {
+            const result = this.assignmentRemover.execute({
+                customerId: principal.customerId,
+                roleId,
+                userId,
+                auditContext: { origin: 'http', actor: { kind: 'user', id: principal.userId } },
+            });
+
+            if (result.status === 'completed') {
+                return reply.code(204).send();
+            }
+
+            return result.reasonCode === 'last-administrator'
+                ? sendJson(reply, 409, { error: 'last-administrator' })
+                : sendJson(reply, 404, NOT_FOUND_BODY);
         } catch {
             return sendJson(reply, 503, UNAVAILABLE_BODY);
         }

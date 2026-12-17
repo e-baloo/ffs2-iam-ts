@@ -223,6 +223,28 @@ export class SqliteRoleRepository implements RoleRepositoryPort {
         );
     }
 
+    countActiveUserRoleHolders(query: Readonly<{ roleId: string; customerId: string; excludingUserId: string }>): number {
+        if (
+            typeof query?.roleId !== 'string' ||
+            typeof query.customerId !== 'string' ||
+            typeof query.excludingUserId !== 'string'
+        ) {
+            throw new TypeError('Active role holder query is invalid.');
+        }
+
+        return (
+            this.connection
+                .prepare(
+                    `SELECT count(*) AS count
+                       FROM user_role_assignments a
+                       JOIN users u ON u.user_id = a.user_id AND u.status = 'active'
+                       JOIN customer_memberships m ON m.user_id = a.user_id AND m.customer_id = ? AND m.status = 'active'
+                      WHERE a.role_id = ? AND a.user_id <> ?`
+                )
+                .get(query.customerId, query.roleId, query.excludingUserId) as { count: number }
+        ).count;
+    }
+
     removeUserRoleAssignment(userId: string, roleId: string): boolean {
         return (
             this.connection

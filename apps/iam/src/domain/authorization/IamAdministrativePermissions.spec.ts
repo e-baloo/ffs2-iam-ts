@@ -26,6 +26,7 @@ describe('IAM administrative permissions', () => {
             membershipRead: 'bc-iam:membership.read',
             assignmentRead: 'bc-iam:assignment.read',
             membershipWrite: 'bc-iam:membership.write',
+            assignmentWrite: 'bc-iam:assignment.write',
         });
 
         for (const permissionId of Object.values(IAM_ADMINISTRATIVE_PERMISSIONS)) {

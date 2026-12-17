@@ -36,6 +36,7 @@ export type RoleAssignmentCreationDenialReason =
     | 'invalid-command';
 export type RoleAssignmentDeletionDenialReason =
     | 'role-not-found'
+    | 'last-administrator'
     | 'assignment-not-found'
     | 'actor-not-authorized'
     | 'invalid-command';
@@ -61,6 +62,14 @@ export type RoleAuditContext = Readonly<{
 /** Success events always attribute the change to the authorized platform operator. */
 export type PlatformOperatorRoleAuditContext = Readonly<
     Omit<RoleAuditContext, 'actor'> & { actor: Readonly<{ kind: 'platform-operator'; id: string }> }
+>;
+
+/**
+ * Removing an assignment is the one role change a customer administrator may also make (ADR-059), so its success
+ * event is attributed to either the authorized platform operator or that administrator (a `user`).
+ */
+export type RoleAssignmentRemovalAuditContext = Readonly<
+    Omit<RoleAuditContext, 'actor'> & { actor: NonNullable<RoleAuditContext['actor']> }
 >;
 
 /** The role and its immutable concrete owner scope, as resolved inside the transaction. */
@@ -90,7 +99,9 @@ export type RoleManagementAuditEventFactoryPort = {
     roleAssignmentCreationDenied(
         input: Denial<RoleAssignmentCreationDenialReason, { role?: RoleAuditTarget; principal?: PrincipalRef }>
     ): AuditEvent;
-    roleAssignmentDeleted(input: Success<PrincipalRef>): AuditEvent;
+    roleAssignmentDeleted(
+        input: Readonly<{ role: RoleAuditTarget; occurredAtMs: number; context: RoleAssignmentRemovalAuditContext } & PrincipalRef>
+    ): AuditEvent;
     roleAssignmentDeletionDenied(
         input: Denial<RoleAssignmentDeletionDenialReason, { role?: RoleAuditTarget; principal?: PrincipalRef }>
     ): AuditEvent;

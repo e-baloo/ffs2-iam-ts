@@ -81,7 +81,7 @@ describe('ProvisionCustomerIamAdminService', () => {
                 roleId: first.status === 'completed' ? first.value.roleId : '',
             });
             expect(f.roleCount()).toBe(1);
-            expect(f.audit().slice(6).map(e => [e.action, e.principalId])).toEqual([
+            expect(f.audit().slice(CUSTOMER_IAM_ADMIN_PERMISSION_IDS.length + 2).map(e => [e.action, e.principalId])).toEqual([
                 ['authorization.role.assignment_created', SECOND_ADMIN],
             ]);
 

@@ -26,6 +26,7 @@ import { CatalogMachinePrincipalAuditEventFactoryAdapter } from './adapters/outb
 import { CatalogPermissionCatalogAuditEventFactoryAdapter } from './adapters/outbound/audit/CatalogPermissionCatalogAuditEventFactoryAdapter';
 import { ApprovePermissionCatalogService } from './application/authorization/ApprovePermissionCatalogService';
 import { ManageRoleAssignmentsService } from './application/authorization/ManageRoleAssignmentsService';
+import { RemoveUserRoleAssignmentService } from './application/authorization/RemoveUserRoleAssignmentService';
 import { ProvisionCustomerIamAdminService } from './application/authorization/ProvisionCustomerIamAdminService';
 import { ManageRolePermissionsService } from './application/authorization/ManageRolePermissionsService';
 import { ManageRolesService } from './application/authorization/ManageRolesService';
@@ -666,6 +667,15 @@ const readSqliteDatabasePath = (): string => {
                           humanLoginConfiguration.clockUncertaintyMs
                       );
             },
+        },
+        {
+            provide: IAM_DI_TOKENS.USER_ROLE_ASSIGNMENT_REMOVER,
+            inject: [IAM_DI_TOKENS.SQLITE_RUNTIME, COMMON_DI_TOKENS.CLOCK, IAM_DI_TOKENS.ROLE_MANAGEMENT_AUDIT_EVENTS],
+            useFactory: (
+                unitOfWork: IamUnitOfWorkPort,
+                clock: ClockPort,
+                auditEvents: RoleManagementAuditEventFactoryPort
+            ): RemoveUserRoleAssignmentService => new RemoveUserRoleAssignmentService(unitOfWork, clock, auditEvents),
         },
         {
             provide: IAM_DI_TOKENS.CUSTOMER_IAM_ADMIN_PROVISIONER,

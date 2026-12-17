@@ -107,6 +107,11 @@ export type RoleRepositoryPort = {
     ): boolean;
     hasUserRoleAssignment(userId: string, roleId: string): boolean;
     hasServicePrincipalRoleAssignment(servicePrincipalId: string, roleId: string): boolean;
+    /**
+     * Users holding the role who are active and active members of `customerId`, other than `excludingUserId`.
+     * Used by the last-administrator rule, which must run in the same transaction as the removal.
+     */
+    countActiveUserRoleHolders(query: Readonly<{ roleId: string; customerId: string; excludingUserId: string }>): number;
     /** Returns whether an assignment row was removed. */
     removeUserRoleAssignment(userId: string, roleId: string): boolean;
     /** Returns whether an assignment row was removed. */

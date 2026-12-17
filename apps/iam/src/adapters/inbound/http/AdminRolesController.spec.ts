@@ -314,6 +314,98 @@ describe('AdminRolesController detail', () => {
     });
 });
 
+describe('AdminRolesController assignment removal', () => {
+    const remove = (app: Awaited<ReturnType<typeof createApp>>, url: string, headers: Record<string, string> = BEARER) =>
+        app.inject({ method: 'DELETE', url, headers });
+
+    it('requires bc-iam:assignment.write with recent proof and removes only as the principal, in their customer', async () => {
+        const authorizer = createAuthorizer();
+        const remover = createRemover();
+        const app = await createApp(authorizer, createLister(), createAssignmentLister(), createReader(), remover);
+
+        try {
+            const response = await remove(app, '/admin/roles/r-1/assignments/users/u-2');
+
+            expect(response.statusCode).toBe(204);
+            expect(response.body).toBe('');
+            expect(response.headers['cache-control']).toContain('no-store');
+            expect(authorizer.execute).toHaveBeenCalledExactlyOnceWith({
+                accessToken: 'header.payload.signature',
+                permissionId: 'bc-iam:assignment.write',
+                target: { kind: 'customer' },
+                requireRecentProof: true,
+            });
+            // The customer and the actor come from the guard's principal; the request names neither.
+            expect(remover.execute).toHaveBeenCalledExactlyOnceWith({
+                customerId: '1000000001',
+                roleId: 'r-1',
+                userId: 'u-2',
+                auditContext: { origin: 'http', actor: { kind: 'user', id: 'user-1' } },
+            });
+        } finally {
+            await app.close();
+        }
+    });
+
+    it('answers 409 for the last administrator and one 404 for every other refusal or malformed id', async () => {
+        const remover = createRemover();
+        const app = await createApp(createAuthorizer(), createLister(), createAssignmentLister(), createReader(), remover);
+
+        try {
+            remover.execute.mockReturnValueOnce({ status: 'denied', reasonCode: 'last-administrator', auditPersisted: true });
+            const last = await remove(app, '/admin/roles/r-1/assignments/users/u-2');
+            expect(last.statusCode).toBe(409);
+            expect(last.json()).toEqual({ error: 'last-administrator' });
+
+            for (const reasonCode of ['role-not-found', 'assignment-not-found', 'invalid-command']) {
+                remover.execute.mockReturnValueOnce({ status: 'denied', reasonCode, auditPersisted: true });
+                const refused = await remove(app, '/admin/roles/r-1/assignments/users/u-2');
+                expect(refused.statusCode, reasonCode).toBe(404);
+                expect(refused.json()).toEqual({ error: 'not-found' });
+            }
+
+            remover.execute.mockClear();
+
+            for (const url of ['/admin/roles/-bad/assignments/users/u-2', '/admin/roles/r-1/assignments/users/_bad']) {
+                expect((await remove(app, url)).statusCode, url).toBe(404);
+            }
+
+            expect(remover.execute).not.toHaveBeenCalled();
+        } finally {
+            await app.close();
+        }
+    });
+
+    it('is refused by the guard before any write, asks for step-up when the proof is stale, and fails closed', async () => {
+        const authorizer = createAuthorizer();
+        const remover = createRemover();
+        const app = await createApp(authorizer, createLister(), createAssignmentLister(), createReader(), remover);
+
+        try {
+            expect((await remove(app, '/admin/roles/r-1/assignments/users/u-2', {})).statusCode).toBe(401);
+
+            authorizer.execute.mockResolvedValueOnce({ status: 'denied', reason: 'no-role-assignment' });
+            expect((await remove(app, '/admin/roles/r-1/assignments/users/u-2')).statusCode).toBe(403);
+
+            authorizer.execute.mockResolvedValueOnce({ status: 'denied', reason: 'recent-proof-required' });
+            const stale = await remove(app, '/admin/roles/r-1/assignments/users/u-2');
+            expect(stale.statusCode).toBe(403);
+            expect(stale.json()).toEqual({ error: 'recent-proof-required' });
+
+            expect(remover.execute).not.toHaveBeenCalled();
+
+            remover.execute.mockImplementationOnce(() => {
+                throw new Error('database detail');
+            });
+            const outage = await remove(app, '/admin/roles/r-1/assignments/users/u-2');
+            expect(outage.statusCode).toBe(503);
+            expect(outage.body).not.toContain('database');
+        } finally {
+            await app.close();
+        }
+    });
+});
+
 const get = (app: Awaited<ReturnType<typeof createApp>>, url: string, headers: Record<string, string>) =>
     app.inject({ method: 'GET', url, headers });
 
@@ -342,6 +434,9 @@ const createReader = () => ({
     getRole: vi.fn((_command: unknown): unknown => DETAIL),
     listRolePermissions: vi.fn((_command: unknown): unknown => RULES),
 });
+const createRemover = () => ({
+    execute: vi.fn((_command: unknown): unknown => ({ status: 'completed', value: { roleId: 'r-1', userId: 'u-2' } })),
+});
 const createAssignmentLister = () => ({ execute: vi.fn((_command: unknown): unknown => ASSIGNMENTS) });
 
 const createLister = () => ({ execute: vi.fn((_command: unknown): unknown => PAGE) });
@@ -350,7 +445,8 @@ const createApp = async (
     authorizer: unknown,
     roles: unknown,
     assignments: unknown = createAssignmentLister(),
-    reader: unknown = createReader()
+    reader: unknown = createReader(),
+    remover: unknown = createRemover()
 ) => {
     const testingModule = await Test.createTestingModule({
         controllers: [AdminRolesController],
@@ -359,6 +455,7 @@ const createApp = async (
             { provide: IAM_DI_TOKENS.CUSTOMER_ROLE_LISTER, useValue: roles },
             { provide: IAM_DI_TOKENS.ROLE_ASSIGNMENT_LISTER, useValue: assignments },
             { provide: IAM_DI_TOKENS.CUSTOMER_ROLE_READER, useValue: reader },
+            { provide: IAM_DI_TOKENS.USER_ROLE_ASSIGNMENT_REMOVER, useValue: remover },
         ],
     }).compile();
     const app = testingModule.createNestApplication(new FastifyAdapter());
