@@ -11,6 +11,9 @@
  */
 
 import { Controller, Delete, Get, Inject, Param, Put, Req, Res, UseGuards } from '@nestjs/common';
+import { adminRoleContracts } from '../../../contracts/http/CustomerAdministrationHttpContract';
+import { ROLE_ID_PATTERN } from '../../../contracts/http/CommonHttpContract';
+import { ApiContract } from '../../../contracts/http/HttpOperationContract';
 import type { AssignUserRoleService } from '../../../application/authorization/AssignUserRoleService';
 import type { RemoveUserRoleAssignmentService } from '../../../application/authorization/RemoveUserRoleAssignmentService';
 import type { ReadCustomerRoleService } from '../../../application/authorization/ReadCustomerRoleService';
@@ -52,6 +55,7 @@ export class AdminRolesController {
 
     /** Numbered page (ADR-029) of the customer-scoped roles of the caller's customer. */
     @Get()
+    @ApiContract(adminRoleContracts.listRoles)
     @RequireCustomerOperation({ permissionId: IAM_ADMINISTRATIVE_PERMISSIONS.roleRead, target: { kind: 'customer' } })
     list(
         @Req() request: HttpRequest,
@@ -78,6 +82,7 @@ export class AdminRolesController {
 
     /** One role of the caller's customer with its owner scope and rule counts; its rules are a separate page. */
     @Get(':roleId')
+    @ApiContract(adminRoleContracts.getRole)
     @RequireCustomerOperation({ permissionId: IAM_ADMINISTRATIVE_PERMISSIONS.roleRead, target: { kind: 'customer' } })
     getRole(
         @Param('roleId') roleId: string,
@@ -103,6 +108,7 @@ export class AdminRolesController {
 
     /** Numbered page of a role's exact allow/deny rules, ordered by PermissionId; same ownership rule as the detail. */
     @Get(':roleId/permissions')
+    @ApiContract(adminRoleContracts.listRolePermissions)
     @RequireCustomerOperation({ permissionId: IAM_ADMINISTRATIVE_PERMISSIONS.roleRead, target: { kind: 'customer' } })
     listPermissions(
         @Param('roleId') roleId: string,
@@ -138,6 +144,7 @@ export class AdminRolesController {
      * by another customer (or the platform) is one and the same `404`, so role ids cannot be probed across customers.
      */
     @Get(':roleId/assignments')
+    @ApiContract(adminRoleContracts.listRoleAssignments)
     @RequireCustomerOperation({ permissionId: IAM_ADMINISTRATIVE_PERMISSIONS.assignmentRead, target: { kind: 'customer' } })
     listAssignments(
         @Param('roleId') roleId: string,
@@ -175,6 +182,7 @@ export class AdminRolesController {
      * a role or assignment that is missing, malformed or owned by another customer is one and the same `404`.
      */
     @Delete(':roleId/assignments/users/:userId')
+    @ApiContract(adminRoleContracts.removeUserAssignment)
     @RequireCustomerOperation({
         permissionId: IAM_ADMINISTRATIVE_PERMISSIONS.assignmentWrite,
         target: { kind: 'customer' },
@@ -223,6 +231,7 @@ export class AdminRolesController {
      * or tenant, or no tenant membership for a tenant role). The request has no body: nothing but the path decides.
      */
     @Put(':roleId/assignments/users/:userId')
+    @ApiContract(adminRoleContracts.assignUser)
     @RequireCustomerOperation({
         permissionId: IAM_ADMINISTRATIVE_PERMISSIONS.assignmentWrite,
         target: { kind: 'customer' },
@@ -263,4 +272,3 @@ export class AdminRolesController {
     }
 }
 
-const ROLE_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;

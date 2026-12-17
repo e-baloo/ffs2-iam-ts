@@ -10,6 +10,10 @@
  * See LICENSE.md for the full license terms.
  */
 
+import type {
+    CustomerMembershipListItem,
+    TenantMembershipListItem,
+} from '../../contracts/http/CustomerAdministrationHttpContract';
 import { parseCustomerId, parseTenantId } from '../../domain/identifiers';
 import { parseMembershipSearchQuery } from '../../domain/memberships';
 import { createTenantKey } from '../../domain/organization';
@@ -26,15 +30,7 @@ export type ListCustomerMembershipsCommand = NumberedPageRequest &
 
 export type ListTenantMembershipsCommand = ListCustomerMembershipsCommand & Readonly<{ tenantId: string }>;
 
-export type CustomerMembershipListItem = Readonly<{
-    user_id: string;
-    /** This customer's own display label for the member, or null when none was set. */
-    label: string | null;
-    status: 'active' | 'suspended';
-    created_at_ms: number;
-}>;
-
-export type TenantMembershipListItem = Readonly<{ user_id: string; label: string | null; created_at_ms: number }>;
+export type { CustomerMembershipListItem, TenantMembershipListItem };
 
 /**
  * Read-only numbered pages of one customer's memberships. It does not authorize: the caller must already hold

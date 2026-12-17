@@ -11,15 +11,19 @@
  */
 
 import { Controller, Get } from '@nestjs/common';
+import { ApiContract } from '../contracts/http/HttpOperationContract';
+import { healthContracts } from '../contracts/http/HealthHttpContract';
 
 @Controller('health')
 export class HealthController {
     @Get('live')
+    @ApiContract(healthContracts.live)
     live(): { status: 'ok' } {
         return { status: 'ok' };
     }
 
     @Get('ready')
+    @ApiContract(healthContracts.ready)
     ready(): { status: 'ready' } {
         return { status: 'ready' };
     }

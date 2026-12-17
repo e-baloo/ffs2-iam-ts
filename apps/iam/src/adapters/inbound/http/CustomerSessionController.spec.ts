@@ -18,6 +18,8 @@ import { COMMON_DI_TOKENS, IAM_DI_TOKENS } from '../../../application/ports/di/t
 import { LogoutCustomerSessionService } from '../../../application/sessions/LogoutCustomerSessionService';
 import type { HumanHttpConfiguration } from '../../outbound/config/HumanHttpConfiguration';
 import { CustomerSessionController } from './CustomerSessionController';
+import { SessionTokensSchema } from '../../../contracts/http/CommonHttpContract';
+import { SwitchCustomerResponseSchema } from '../../../contracts/http/SessionHttpContract';
 
 const ORIGIN = 'https://iam.example.test';
 const CONFIGURATION: HumanHttpConfiguration = Object.freeze({
@@ -45,6 +47,7 @@ describe('CustomerSessionController refresh', () => {
             const response = await post(app, '/auth/refresh', { ...JSON_HEADERS, ...REFRESH_COOKIE_HEADER }, {});
 
             expect(response.statusCode).toBe(200);
+            expect(SessionTokensSchema.safeParse(response.json()).success).toBe(true);
             expect(response.json()).toEqual({ accessToken: NEW_ACCESS_TOKEN, accessTokenExpiresAtMs: NOW_MS + 60_000 });
             expect(response.body).not.toContain(NEXT_REFRESH);
             expect(setCookies(response)).toEqual([NEW_REFRESH_COOKIE]);
@@ -211,6 +214,7 @@ describe('CustomerSessionController switch-customer', () => {
 
             expect(unchanged.statusCode).toBe(200);
             expect(unchanged.json()).toEqual({ status: 'unchanged' });
+            expect(SwitchCustomerResponseSchema.safeParse(unchanged.json()).success).toBe(true);
             expect(setCookies(unchanged)).toEqual([]);
         } finally {
             await app.close();

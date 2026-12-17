@@ -11,6 +11,8 @@
  */
 
 import { Body, Controller, Get, Inject, Post, Req, Res } from '@nestjs/common';
+import { ApiContract } from '../../../contracts/http/HttpOperationContract';
+import { ConfirmCustomerSelectionBodySchema, customerSelectionContracts } from '../../../contracts/http/SessionHttpContract';
 import type { CancelCustomerSelectionContextService } from '../../../application/customer-selection/CancelCustomerSelectionContextService';
 import type { ConfirmCustomerSelectionService } from '../../../application/customer-selection/ConfirmCustomerSelectionService';
 import type { ListCustomerSelectionOptionsService } from '../../../application/customer-selection/ListCustomerSelectionOptionsService';
@@ -27,7 +29,6 @@ import {
     cookieLifetimeSeconds,
     UNAVAILABLE_BODY,
     isEmptyObject,
-    isPlainObject,
     rejectUnsafeMutation,
     readNumberedPageQuery,
     readSingleOpaqueCookie,
@@ -59,6 +60,7 @@ export class CustomerSelectionController {
     ) {}
 
     @Get()
+    @ApiContract(customerSelectionContracts.listOptions)
     list(@Req() request: HttpRequest, @Res() reply: HttpReply): HttpReply {
         setNoStoreHeaders(reply);
 
@@ -92,6 +94,7 @@ export class CustomerSelectionController {
     }
 
     @Post('confirm')
+    @ApiContract(customerSelectionContracts.confirm)
     confirm(@Req() request: HttpRequest, @Body() body: unknown, @Res() reply: HttpReply): HttpReply | Promise<HttpReply> {
         setNoStoreHeaders(reply);
 
@@ -105,9 +108,9 @@ export class CustomerSelectionController {
             return sendJson(reply, 503, UNAVAILABLE);
         }
 
-        const customerId = readConfirmationBody(body);
+        const parsedBody = ConfirmCustomerSelectionBodySchema.safeParse(body);
 
-        if (customerId === null) {
+        if (!parsedBody.success) {
             return sendJson(reply, 400, { error: 'invalid-request' });
         }
 
@@ -117,10 +120,11 @@ export class CustomerSelectionController {
             return sendJson(reply, 401, SELECTION_UNAVAILABLE);
         }
 
-        return this.runConfirmation(this.confirmer, credentials, customerId, reply);
+        return this.runConfirmation(this.confirmer, credentials, parsedBody.data.customerId, reply);
     }
 
     @Post('cancel')
+    @ApiContract(customerSelectionContracts.cancel)
     cancel(@Req() request: HttpRequest, @Body() body: unknown, @Res() reply: HttpReply): HttpReply {
         setNoStoreHeaders(reply);
 
@@ -216,20 +220,3 @@ export class CustomerSelectionController {
         return ticket === undefined || browserBindingToken === undefined ? undefined : { ticket, browserBindingToken };
     }
 }
-
-/** `{}` or `{ customerId: string }`; anything else is `null`. `undefined` means automatic confirmation. */
-const readConfirmationBody = (body: unknown): string | undefined | null => {
-    if (!isPlainObject(body)) {
-        return null;
-    }
-
-    const keys = Object.keys(body);
-
-    if (keys.length === 0) {
-        return undefined;
-    }
-
-    return keys.length === 1 && keys[0] === 'customerId' && typeof body.customerId === 'string' && body.customerId.length > 0
-        ? body.customerId
-        : null;
-};

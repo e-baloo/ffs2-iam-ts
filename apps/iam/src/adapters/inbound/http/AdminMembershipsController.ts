@@ -11,6 +11,8 @@
  */
 
 import { Controller, Get, Inject, Param, Put, Req, Res, UseGuards } from '@nestjs/common';
+import { adminMembershipContracts, MembershipLabelBodySchema, MembershipStatusBodySchema } from '../../../contracts/http/CustomerAdministrationHttpContract';
+import { ApiContract } from '../../../contracts/http/HttpOperationContract';
 import type { ListMembershipsService } from '../../../application/authorization/ListMembershipsService';
 import type { SetMembershipStatusService } from '../../../application/memberships/SetMembershipStatusService';
 import type { SetMembershipDisplayLabelService } from '../../../application/memberships/SetMembershipDisplayLabelService';
@@ -28,10 +30,8 @@ import {
     UNAVAILABLE_BODY,
     USER_ID_PATTERN,
     hasJsonContentType,
-    isPlainObject,
     readNumberedPageQuery,
     readQuery,
-    readStatusBody,
     sendJson,
     type HttpReply,
     type HttpRequest,
@@ -53,6 +53,7 @@ export class AdminMembershipsController {
     ) {}
 
     @Get('memberships')
+    @ApiContract(adminMembershipContracts.listCustomerMemberships)
     @RequireCustomerOperation({ permissionId: IAM_ADMINISTRATIVE_PERMISSIONS.membershipRead, target: { kind: 'customer' } })
     listCustomerMemberships(
         @Req() request: HttpRequest,
@@ -77,6 +78,7 @@ export class AdminMembershipsController {
     }
 
     @Get('tenants/:tenantId/memberships')
+    @ApiContract(adminMembershipContracts.listTenantMemberships)
     @RequireCustomerOperation({ permissionId: IAM_ADMINISTRATIVE_PERMISSIONS.membershipRead, target: { kind: 'customer' } })
     listTenantMemberships(
         @Param('tenantId') tenantId: string,
@@ -110,6 +112,7 @@ export class AdminMembershipsController {
      * unknown one; an unchanged label is still `204`.
      */
     @Put('memberships/:userId/label')
+    @ApiContract(adminMembershipContracts.setMembershipLabel)
     @RequireCustomerOperation({ permissionId: IAM_ADMINISTRATIVE_PERMISSIONS.membershipWrite, target: { kind: 'customer' } })
     setMembershipLabel(
         @Param('userId') userId: string,
@@ -158,6 +161,7 @@ export class AdminMembershipsController {
      * `404` as an unknown one; a member already in the requested status is still `204`.
      */
     @Put('memberships/:userId/status')
+    @ApiContract(adminMembershipContracts.setMembershipStatus)
     @RequireCustomerOperation({
         permissionId: IAM_ADMINISTRATIVE_PERMISSIONS.membershipWrite,
         target: { kind: 'customer' },
@@ -173,9 +177,9 @@ export class AdminMembershipsController {
             return sendJson(reply, 415, { error: 'unsupported-media-type' });
         }
 
-        const status = readStatusBody(request.body);
+        const parsedStatus = MembershipStatusBodySchema.safeParse(request.body);
 
-        if (status === undefined) {
+        if (!parsedStatus.success) {
             return sendJson(reply, 400, { error: 'invalid-request' });
         }
 
@@ -191,7 +195,7 @@ export class AdminMembershipsController {
             const result = this.statuses.execute({
                 customerId: principal.customerId,
                 userId,
-                status,
+                status: parsedStatus.data.status,
                 auditContext: { origin: 'http', actor: { kind: 'user', id: principal.userId } },
             });
 
@@ -234,16 +238,18 @@ const readMembershipQuery = (
 
 /** `string | null` for exactly `{label}` with a valid label; `undefined` for any other body (reject, never coerce). */
 const readLabelBody = (body: unknown): string | null | undefined => {
-    if (!isPlainObject(body) || Object.keys(body).length !== 1 || !('label' in body)) {
+    const shape = MembershipLabelBodySchema.safeParse(body);
+
+    if (!shape.success) {
         return undefined;
     }
 
-    if (body.label === null) {
+    if (shape.data.label === null) {
         return null;
     }
 
     try {
-        return parseMembershipDisplayLabel(body.label);
+        return parseMembershipDisplayLabel(shape.data.label);
     } catch {
         return undefined;
     }

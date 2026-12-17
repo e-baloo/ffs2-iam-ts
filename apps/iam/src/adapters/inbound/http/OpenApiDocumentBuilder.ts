@@ -16,6 +16,12 @@ import { GUARDS_METADATA, METHOD_METADATA, PATH_METADATA } from '@nestjs/common/
 import { z, type ZodType } from 'zod';
 import { HTTP_OPERATION_CONTRACT_METADATA_KEY, type HttpOperationContract } from '../../../contracts/http/HttpOperationContract';
 import { CustomerOperationGuard, readCustomerOperationRequirement } from './CustomerOperationGuard';
+import {
+    OPERATOR_REFRESH_COOKIE,
+    REFRESH_COOKIE,
+    SELECTION_BINDING_COOKIE,
+    SELECTION_TICKET_COOKIE,
+} from './HumanHttpSupport';
 import { PlatformOperatorGuard, readPlatformOperatorRequirement } from './PlatformOperatorGuard';
 
 type Json = null | boolean | number | string | readonly Json[] | { readonly [key: string]: Json };
@@ -113,6 +119,30 @@ export const buildOpenApiDocument = (controllers: readonly Controller[], info: O
                     description:
                         'A customer-session IAM access token; the customer always comes from the token, never the request.',
                 },
+                refreshCookie: {
+                    type: 'apiKey',
+                    in: 'cookie',
+                    name: REFRESH_COOKIE,
+                    description: 'The opaque customer-session refresh credential (Strict, HttpOnly, Secure); set by IAM, never read by scripts.',
+                },
+                operatorRefreshCookie: {
+                    type: 'apiKey',
+                    in: 'cookie',
+                    name: OPERATOR_REFRESH_COOKIE,
+                    description: 'The opaque platform-operator refresh credential (Strict, HttpOnly, Secure); set by IAM, never read by scripts.',
+                },
+                selectionTicketCookie: {
+                    type: 'apiKey',
+                    in: 'cookie',
+                    name: SELECTION_TICKET_COOKIE,
+                    description: 'The pending customer-selection ticket (Strict, HttpOnly, Secure, at most five minutes); sent with its binding cookie.',
+                },
+                selectionBindingCookie: {
+                    type: 'apiKey',
+                    in: 'cookie',
+                    name: SELECTION_BINDING_COOKIE,
+                    description: 'The independent browser binding of the selection ticket; both cookies are required together.',
+                },
             },
         },
     };
@@ -171,6 +201,7 @@ const buildOperation = (input: {
         operationId: input.operationId,
         tags: [input.tag],
         ...(contract === undefined ? {} : { summary: contract.summary }),
+        ...(contract?.description === undefined ? {} : { description: contract.description }),
         ...(parameters.length === 0 ? {} : { parameters }),
         ...(contract?.body === undefined
             ? {}
@@ -185,6 +216,7 @@ const buildOperation = (input: {
                 ? { default: { description: 'Not yet described by a runtime schema.' } }
                 : buildResponses(contract),
         'x-iam-contract': contract === undefined ? 'metadata-only' : 'described',
+        ...(contract?.requiresAllowedOrigin === true ? { 'x-iam-requires-allowed-origin': true } : {}),
         ...describeAuthentication(input),
     };
 
@@ -215,6 +247,7 @@ const buildResponses = (contract: HttpOperationContract): JsonObject => {
             ...(response.schema === undefined
                 ? {}
                 : { content: { 'application/json': { schema: toJsonSchema(response.schema, 'output') } } }),
+            ...(response.plainText === true ? { content: { 'text/plain': { schema: { type: 'string' } } } } : {}),
         };
     }
 
@@ -222,7 +255,12 @@ const buildResponses = (contract: HttpOperationContract): JsonObject => {
 };
 
 /** Derived from the guards the controller declares; a route with no guard handles its own credentials. */
-const describeAuthentication = (input: { handler: unknown; controller: Controller; guards: readonly unknown[] }): JsonObject => {
+const describeAuthentication = (input: {
+    handler: unknown;
+    controller: Controller;
+    guards: readonly unknown[];
+    contract: HttpOperationContract | undefined;
+}): JsonObject => {
     const handler = input.handler as object;
 
     if (input.guards.includes(PlatformOperatorGuard)) {
@@ -248,7 +286,18 @@ const describeAuthentication = (input: { handler: unknown; controller: Controlle
         };
     }
 
-    return { 'x-iam-authentication': 'handled-in-controller' };
+    const authentication = input.contract?.authentication;
+
+    if (authentication === undefined) {
+        return { 'x-iam-authentication': 'handled-in-controller' };
+    }
+
+    return authentication.length === 0
+        ? { security: [], 'x-iam-authentication': 'public' }
+        : {
+              security: [Object.fromEntries([...authentication].sort().map(name => [name, [] as Json]))],
+              'x-iam-authentication': 'handled-in-controller',
+          };
 };
 
 const toJsonSchema = (schema: ZodType, io: 'input' | 'output'): Json => {

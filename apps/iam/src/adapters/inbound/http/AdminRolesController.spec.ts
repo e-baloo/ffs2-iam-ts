@@ -16,11 +16,19 @@ import { Test } from '@nestjs/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { IAM_DI_TOKENS } from '../../../application/ports/di/tokens';
 import { AdminRolesController } from './AdminRolesController';
+import { numberedPageSchema } from '../../../contracts/http/CommonHttpContract';
+import {
+    CustomerRoleDetailSchema,
+    CustomerRoleItemSchema,
+    RoleAssignmentItemSchema,
+    RolePermissionItemSchema,
+} from '../../../contracts/http/OperatorReadHttpContract';
 
 const BEARER = { authorization: 'Bearer header.payload.signature' };
 const PRINCIPAL = Object.freeze({ userId: 'user-1', sessionId: 'session-1', customerId: '1000000001' });
+const ROLE_ID = '018f47a2-7b3c-7def-8abc-00000000a001';
 const PAGE = Object.freeze({
-    items: [{ id: 'r-1', name: 'customer-iam-admin', allow_count: 3, deny_count: 0 }],
+    items: [{ id: ROLE_ID, name: 'customer-iam-admin', allow_count: 3, deny_count: 0 }],
     pagination: { page: 1, page_size: 25, total_items: 1, total_pages: 1 },
 });
 
@@ -35,6 +43,7 @@ describe('AdminRolesController', () => {
 
             expect(response.statusCode).toBe(200);
             expect(response.json()).toEqual(PAGE);
+            expect(numberedPageSchema(CustomerRoleItemSchema).safeParse(response.json()).success).toBe(true);
             expect(response.headers['cache-control']).toContain('no-store');
             expect(authorizer.execute).toHaveBeenCalledExactlyOnceWith({
                 accessToken: 'header.payload.signature',
@@ -142,6 +151,7 @@ describe('AdminRolesController assignments', () => {
 
             expect(response.statusCode).toBe(200);
             expect(response.json()).toEqual(ASSIGNMENTS);
+            expect(numberedPageSchema(RoleAssignmentItemSchema).safeParse(response.json()).success).toBe(true);
             expect(authorizer.execute).toHaveBeenCalledExactlyOnceWith({
                 accessToken: 'header.payload.signature',
                 permissionId: 'bc-iam:assignment.read',
@@ -221,6 +231,7 @@ describe('AdminRolesController detail', () => {
 
             expect(detail.statusCode).toBe(200);
             expect(detail.json()).toEqual(DETAIL);
+            expect(CustomerRoleDetailSchema.safeParse(detail.json()).success).toBe(true);
             expect(detail.headers['cache-control']).toContain('no-store');
             expect(reader.getRole).toHaveBeenCalledExactlyOnceWith({ customerId: '1000000001', roleId: 'r-1' });
 
@@ -228,6 +239,7 @@ describe('AdminRolesController detail', () => {
 
             expect(rules.statusCode).toBe(200);
             expect(rules.json()).toEqual(RULES);
+            expect(numberedPageSchema(RolePermissionItemSchema).safeParse(rules.json()).success).toBe(true);
             expect(reader.listRolePermissions).toHaveBeenCalledExactlyOnceWith({
                 customerId: '1000000001',
                 roleId: 'r-1',
@@ -513,11 +525,11 @@ const createAuthorizer = () => ({
 });
 
 const ASSIGNMENTS = Object.freeze({
-    items: [{ principal_kind: 'user', principal_id: 'user-a', created_at_ms: 20 }],
+    items: [{ principal_kind: 'user', principal_id: 'user-a', label: null, created_at_ms: 20 }],
     pagination: { page: 1, page_size: 25, total_items: 1, total_pages: 1 },
 });
 const DETAIL = Object.freeze({
-    id: 'r-1',
+    id: ROLE_ID,
     name: 'customer-iam-admin',
     scope: { kind: 'customer' },
     allow_count: 3,

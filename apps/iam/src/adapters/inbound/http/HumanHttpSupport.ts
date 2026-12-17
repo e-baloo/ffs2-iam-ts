@@ -11,10 +11,10 @@
  */
 
 import type { ClockPort } from '../../../application/ports/ClockPort';
+import { OPAQUE_VALUE_PATTERN } from '../../../contracts/http/CommonHttpContract';
 import type { HumanHttpConfiguration } from '../../outbound/config/HumanHttpConfiguration';
 
-/** Opaque 256-bit values produced by the credential adapters (base64url, no padding). */
-export const OPAQUE_VALUE_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+export { OPAQUE_VALUE_PATTERN };
 
 export const LOGIN_BINDING_COOKIE_PREFIX = '__Host-iam_login_';
 export const SELECTION_TICKET_COOKIE = '__Host-iam_selection_ticket';

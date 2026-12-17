@@ -16,15 +16,17 @@ import { Test } from '@nestjs/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { IAM_DI_TOKENS } from '../../../application/ports/di/tokens';
 import { AdminMembershipsController } from './AdminMembershipsController';
+import { numberedPageSchema } from '../../../contracts/http/CommonHttpContract';
+import { CustomerMembershipItemSchema, TenantMembershipItemSchema } from '../../../contracts/http/CustomerAdministrationHttpContract';
 
 const BEARER = { authorization: 'Bearer header.payload.signature' };
 const PRINCIPAL = Object.freeze({ userId: 'user-1', sessionId: 'session-1', customerId: '1000000001' });
 const PAGE = Object.freeze({
-    items: [{ user_id: 'user-a', status: 'active', created_at_ms: 10 }],
+    items: [{ user_id: 'user-a', label: 'Ada', status: 'active', created_at_ms: 10 }],
     pagination: { page: 1, page_size: 25, total_items: 1, total_pages: 1 },
 });
 const TENANT_PAGE = Object.freeze({
-    items: [{ user_id: 'user-a', created_at_ms: 12 }],
+    items: [{ user_id: 'user-a', label: null, created_at_ms: 12 }],
     pagination: { page: 1, page_size: 25, total_items: 1, total_pages: 1 },
 });
 
@@ -39,6 +41,7 @@ describe('AdminMembershipsController', () => {
 
             expect(response.statusCode).toBe(200);
             expect(response.json()).toEqual(PAGE);
+            expect(numberedPageSchema(CustomerMembershipItemSchema).safeParse(response.json()).success).toBe(true);
             expect(response.headers['cache-control']).toContain('no-store');
             expect(authorizer.execute).toHaveBeenCalledExactlyOnceWith({
                 accessToken: 'header.payload.signature',
@@ -66,6 +69,7 @@ describe('AdminMembershipsController', () => {
 
             expect(response.statusCode).toBe(200);
             expect(response.json()).toEqual(TENANT_PAGE);
+            expect(numberedPageSchema(TenantMembershipItemSchema).safeParse(response.json()).success).toBe(true);
             // The tenant never changes the decision target: authorization stays at customer scope.
             expect(authorizer.execute).toHaveBeenCalledWith(
                 expect.objectContaining({ permissionId: 'bc-iam:membership.read', target: { kind: 'customer' } })

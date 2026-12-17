@@ -11,6 +11,8 @@
  */
 
 import { Controller, Get, Inject, Req, Res } from '@nestjs/common';
+import { authenticationContracts } from '../../../contracts/http/AuthenticationHttpContract';
+import { ApiContract } from '../../../contracts/http/HttpOperationContract';
 import { KeycloakHumanLoginCallbackError } from '../../../application/authentication/CompleteKeycloakHumanLoginCallbackService';
 import type { KeycloakHumanLoginFlowPort } from '../../../application/authentication/KeycloakHumanLoginFlowPort';
 import type { ClockPort } from '../../../application/ports/ClockPort';
@@ -57,6 +59,7 @@ export class HumanLoginController {
     ) {}
 
     @Get('start')
+    @ApiContract(authenticationContracts.humanLoginStart)
     start(@Res() reply: HttpReply): HttpReply {
         setNoStoreHeaders(reply);
 
@@ -84,6 +87,7 @@ export class HumanLoginController {
     }
 
     @Get('callback')
+    @ApiContract(authenticationContracts.humanLoginCallback)
     async callback(@Req() request: HttpRequest, @Res() reply: HttpReply): Promise<HttpReply> {
         setNoStoreHeaders(reply);
 

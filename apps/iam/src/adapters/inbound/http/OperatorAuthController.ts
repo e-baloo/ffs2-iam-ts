@@ -11,6 +11,9 @@
  */
 
 import { Body, Controller, Get, Inject, Post, Req, Res } from '@nestjs/common';
+import { authenticationContracts } from '../../../contracts/http/AuthenticationHttpContract';
+import { ApiContract } from '../../../contracts/http/HttpOperationContract';
+import { operatorSessionContracts } from '../../../contracts/http/SessionHttpContract';
 import { KeycloakHumanLoginCallbackError } from '../../../application/authentication/CompleteKeycloakHumanLoginCallbackService';
 import type { KeycloakOperatorLoginFlowPort } from '../../../application/operator-sessions/CompleteKeycloakOperatorLoginFlowService';
 import type { LogoutOperatorSessionService } from '../../../application/operator-sessions/LogoutOperatorSessionService';
@@ -69,6 +72,7 @@ export class OperatorAuthController {
     ) {}
 
     @Get('login/start')
+    @ApiContract(authenticationContracts.operatorLoginStart)
     start(@Res() reply: HttpReply): HttpReply {
         setNoStoreHeaders(reply);
 
@@ -96,6 +100,7 @@ export class OperatorAuthController {
     }
 
     @Get('login/callback')
+    @ApiContract(authenticationContracts.operatorLoginCallback)
     async callback(@Req() request: HttpRequest, @Res() reply: HttpReply): Promise<HttpReply> {
         setNoStoreHeaders(reply);
 
@@ -173,6 +178,7 @@ export class OperatorAuthController {
     }
 
     @Post('refresh')
+    @ApiContract(operatorSessionContracts.refresh)
     async refresh(@Req() request: HttpRequest, @Body() body: unknown, @Res() reply: HttpReply): Promise<HttpReply> {
         setNoStoreHeaders(reply);
 
@@ -226,6 +232,7 @@ export class OperatorAuthController {
     }
 
     @Post('logout')
+    @ApiContract(operatorSessionContracts.logout)
     async logout(@Req() request: HttpRequest, @Body() body: unknown, @Res() reply: HttpReply): Promise<HttpReply> {
         setNoStoreHeaders(reply);
 

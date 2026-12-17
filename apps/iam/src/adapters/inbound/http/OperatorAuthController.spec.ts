@@ -19,6 +19,7 @@ import type { KeycloakOperatorLoginFlowPort } from '../../../application/operato
 import { COMMON_DI_TOKENS, IAM_DI_TOKENS } from '../../../application/ports/di/tokens';
 import type { HumanHttpConfiguration } from '../../outbound/config/HumanHttpConfiguration';
 import { OperatorAuthController } from './OperatorAuthController';
+import { SessionTokensSchema } from '../../../contracts/http/CommonHttpContract';
 
 const ORIGIN = 'https://iam.example.test';
 const CONFIGURATION: HumanHttpConfiguration = Object.freeze({
@@ -211,6 +212,7 @@ describe('OperatorAuthController refresh and logout', () => {
 
             expect(response.statusCode).toBe(200);
             expect(response.json()).toEqual({ accessToken: ACCESS_TOKEN, accessTokenExpiresAtMs: NOW_MS + 60_000 });
+            expect(SessionTokensSchema.safeParse(response.json()).success).toBe(true);
             expect(setCookies(response)).toEqual([
                 `__Host-iam_operator_refresh=${NEXT_REFRESH}; Path=/; Max-Age=3600; HttpOnly; Secure; SameSite=Strict`,
             ]);

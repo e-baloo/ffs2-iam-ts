@@ -21,6 +21,7 @@ import { parseCustomerId } from '../../../domain/identifiers';
 import type { HumanHttpConfiguration } from '../../outbound/config/HumanHttpConfiguration';
 import { CustomerSelectionController } from './CustomerSelectionController';
 import { HumanLoginController } from './HumanLoginController';
+import { ConfirmCustomerSelectionResponseSchema, CustomerSelectionPageSchema } from '../../../contracts/http/SessionHttpContract';
 
 const ORIGIN = 'https://iam.example.test';
 const CONFIGURATION: HumanHttpConfiguration = Object.freeze({
@@ -246,6 +247,7 @@ describe('CustomerSelectionController', () => {
 
             expect(response.statusCode).toBe(200);
             expect(response.json()).toEqual(PAGE);
+            expect(CustomerSelectionPageSchema.safeParse(response.json()).success).toBe(true);
             expect(response.headers['cache-control']).toContain('no-store');
             expect(services.lister.execute).toHaveBeenCalledExactlyOnceWith({
                 ticket: TICKET,
@@ -346,6 +348,7 @@ describe('CustomerSelectionController', () => {
 
             expect(response.statusCode).toBe(200);
             expect(response.json()).toEqual({ accessToken: ACCESS_TOKEN, accessTokenExpiresAtMs: NOW_MS + 60_000 });
+            expect(ConfirmCustomerSelectionResponseSchema.safeParse(response.json()).success).toBe(true);
             expect(response.body).not.toContain(REFRESH);
             expect(setCookies(response)).toEqual([
                 `__Host-iam_refresh=${REFRESH}; Path=/; Max-Age=3600; HttpOnly; Secure; SameSite=Strict`,
@@ -403,6 +406,7 @@ describe('CustomerSelectionController', () => {
             const required = await confirm();
             expect(required.statusCode).toBe(200);
             expect(required.json()).toEqual({ status: 'selection-required', options: PAGE });
+            expect(ConfirmCustomerSelectionResponseSchema.safeParse(required.json()).success).toBe(true);
             expect(setCookies(required)).toEqual([]); // the context stays pending
 
             services.confirmer.execute.mockResolvedValueOnce({ status: 'denied', reasonCode: 'selection-context-unavailable', auditPersisted: true });

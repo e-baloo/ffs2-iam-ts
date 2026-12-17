@@ -12,12 +12,222 @@
         "tags": [
           "AdminMemberships"
         ],
+        "summary": "List the members of the caller’s customer, with an optional label search.",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "description": "1-based page number, 1 to 1000000; default 1. Out-of-range values are rejected with 400, never clamped.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,8}$"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "description": "Items per page, 10 to 100; default 25. Out-of-range values are rejected with 400, never clamped.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,8}$"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Plain-text label search, 2 to 100 characters, matched case- and accent-insensitively. An invalid term is rejected with 400, never repaired.",
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 100
+            }
+          }
+        ],
         "responses": {
-          "default": {
-            "description": "Not yet described by a runtime schema."
+          "200": {
+            "description": "One numbered page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "user_id": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$"
+                          },
+                          "label": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "This customer’s own display label for the member, or null when none was set."
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "active",
+                              "suspended"
+                            ]
+                          },
+                          "created_at_ms": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "user_id",
+                          "label",
+                          "status",
+                          "created_at_ms"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "pagination": {
+                      "type": "object",
+                      "properties": {
+                        "page": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 9007199254740991
+                        },
+                        "page_size": {
+                          "type": "integer",
+                          "minimum": 10,
+                          "maximum": 100
+                        },
+                        "total_items": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "total_pages": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "page",
+                        "page_size",
+                        "total_items",
+                        "total_pages"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "pagination"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "An unknown or invalid query parameter (`invalid-request`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid customer access token.",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Always `Bearer`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed (`forbidden`): the caller lacks the permission, or the session is no longer valid for it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A use case failed or is not configured; no detail is given.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
           }
         },
-        "x-iam-contract": "metadata-only",
+        "x-iam-contract": "described",
         "security": [
           {
             "customerAccessToken": []
@@ -33,22 +243,180 @@
         "tags": [
           "AdminMemberships"
         ],
+        "summary": "Replace, or with `null` clear, the display label this customer gives one of its members.",
         "parameters": [
           {
             "name": "userId",
             "in": "path",
             "required": true,
             "schema": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$"
             }
           }
         ],
-        "responses": {
-          "default": {
-            "description": "Not yet described by a runtime schema."
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "label"
+                ],
+                "additionalProperties": false
+              }
+            }
           }
         },
-        "x-iam-contract": "metadata-only",
+        "responses": {
+          "204": {
+            "description": "Done (also when the label is unchanged)."
+          },
+          "400": {
+            "description": "The body is not exactly the documented shape; no detail is given.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid customer access token.",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Always `Bearer`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed (`forbidden`): the caller lacks the permission, or the session is no longer valid for it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The User is unknown, malformed or not a member of the caller’s customer; one and the same answer, so ids cannot be probed (`not-found`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The request is not `application/json`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A use case failed or is not configured; no detail is given.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "x-iam-contract": "described",
         "security": [
           {
             "customerAccessToken": []
@@ -64,22 +432,196 @@
         "tags": [
           "AdminMemberships"
         ],
+        "summary": "Suspend or reactivate a member of the caller’s customer.",
+        "description": "Suspending an administrator is an effective administrator removal, so both directions require proof younger than five minutes. Suspension revokes that User’s sessions in this customer.",
         "parameters": [
           {
             "name": "userId",
             "in": "path",
             "required": true,
             "schema": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$"
             }
           }
         ],
-        "responses": {
-          "default": {
-            "description": "Not yet described by a runtime schema."
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "active",
+                      "suspended"
+                    ]
+                  }
+                },
+                "required": [
+                  "status"
+                ],
+                "additionalProperties": false
+              }
+            }
           }
         },
-        "x-iam-contract": "metadata-only",
+        "responses": {
+          "204": {
+            "description": "Done (also when the member already had this status)."
+          },
+          "400": {
+            "description": "The body is not exactly the documented shape; no detail is given.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid customer access token.",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Always `Bearer`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed (`forbidden`), or the passkey proof is older than five minutes (`recent-proof-required`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The User is unknown, malformed or not a member of the caller’s customer; one and the same answer, so ids cannot be probed (`not-found`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`last-administrator`: suspending would leave the customer without an active administrator.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The request is not `application/json`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A use case failed or is not configured; no detail is given.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "x-iam-contract": "described",
         "security": [
           {
             "customerAccessToken": []
@@ -95,12 +637,201 @@
         "tags": [
           "AdminRoles"
         ],
+        "summary": "List the customer-scoped roles of the caller’s customer.",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "description": "1-based page number, 1 to 1000000; default 1. Out-of-range values are rejected with 400, never clamped.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,8}$"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "description": "Items per page, 10 to 100; default 25. Out-of-range values are rejected with 400, never clamped.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,8}$"
+            }
+          }
+        ],
         "responses": {
-          "default": {
-            "description": "Not yet described by a runtime schema."
+          "200": {
+            "description": "One numbered page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}(?![\\s\\S])"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "allow_count": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "deny_count": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "allow_count",
+                          "deny_count"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "pagination": {
+                      "type": "object",
+                      "properties": {
+                        "page": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 9007199254740991
+                        },
+                        "page_size": {
+                          "type": "integer",
+                          "minimum": 10,
+                          "maximum": 100
+                        },
+                        "total_items": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "total_pages": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "page",
+                        "page_size",
+                        "total_items",
+                        "total_pages"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "pagination"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "An unknown or invalid query parameter (`invalid-request`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid customer access token.",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Always `Bearer`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed (`forbidden`): the caller lacks the permission, or the session is no longer valid for it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A use case failed or is not configured; no detail is given.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
           }
         },
-        "x-iam-contract": "metadata-only",
+        "x-iam-contract": "described",
         "security": [
           {
             "customerAccessToken": []
@@ -116,22 +847,213 @@
         "tags": [
           "AdminRoles"
         ],
+        "summary": "Read one role of the caller’s customer with its owner scope and rule counts.",
         "parameters": [
           {
             "name": "roleId",
             "in": "path",
             "required": true,
             "schema": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$"
             }
           }
         ],
         "responses": {
-          "default": {
-            "description": "Not yet described by a runtime schema."
+          "200": {
+            "description": "The role.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}(?![\\s\\S])"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "scope": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "const": "customer"
+                            }
+                          },
+                          "required": [
+                            "kind"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "const": "tenant"
+                            },
+                            "tenant_id": {
+                              "type": "string",
+                              "minLength": 1
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "tenant_id"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    },
+                    "allow_count": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "deny_count": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "created_at_ms": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "updated_at_ms": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "scope",
+                    "allow_count",
+                    "deny_count",
+                    "created_at_ms",
+                    "updated_at_ms"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed (`invalid-request`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid customer access token.",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Always `Bearer`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed (`forbidden`): the caller lacks the permission, or the session is no longer valid for it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The role is missing, malformed, owned by another customer, or the platform’s; one and the same answer, so ids cannot be probed (`not-found`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A use case failed or is not configured; no detail is given.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
           }
         },
-        "x-iam-contract": "metadata-only",
+        "x-iam-contract": "described",
         "security": [
           {
             "customerAccessToken": []
@@ -147,22 +1069,240 @@
         "tags": [
           "AdminRoles"
         ],
+        "summary": "List the Users and machine principals holding a role.",
         "parameters": [
           {
             "name": "roleId",
             "in": "path",
             "required": true,
             "schema": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "description": "1-based page number, 1 to 1000000; default 1. Out-of-range values are rejected with 400, never clamped.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,8}$"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "description": "Items per page, 10 to 100; default 25. Out-of-range values are rejected with 400, never clamped.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,8}$"
             }
           }
         ],
         "responses": {
-          "default": {
-            "description": "Not yet described by a runtime schema."
+          "200": {
+            "description": "One numbered page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "principal_kind": {
+                            "type": "string",
+                            "enum": [
+                              "user",
+                              "machine-principal"
+                            ]
+                          },
+                          "principal_id": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "label": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "The owning customer’s display label for a User holder; always null for a machine principal."
+                          },
+                          "created_at_ms": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "principal_kind",
+                          "principal_id",
+                          "label",
+                          "created_at_ms"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "pagination": {
+                      "type": "object",
+                      "properties": {
+                        "page": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 9007199254740991
+                        },
+                        "page_size": {
+                          "type": "integer",
+                          "minimum": 10,
+                          "maximum": 100
+                        },
+                        "total_items": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "total_pages": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "page",
+                        "page_size",
+                        "total_items",
+                        "total_pages"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "pagination"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "An unknown or invalid query parameter (`invalid-request`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid customer access token.",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Always `Bearer`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed (`forbidden`): the caller lacks the permission, or the session is no longer valid for it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The role is missing, malformed, owned by another customer, or the platform’s; one and the same answer, so ids cannot be probed (`not-found`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A use case failed or is not configured; no detail is given.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
           }
         },
-        "x-iam-contract": "metadata-only",
+        "x-iam-contract": "described",
         "security": [
           {
             "customerAccessToken": []
@@ -178,13 +1318,16 @@
         "tags": [
           "AdminRoles"
         ],
+        "summary": "Give one User of the caller’s customer a role of that customer; idempotent.",
+        "description": "Requires phishing-resistant proof younger than five minutes. The request has no body: nothing but the path decides.",
         "parameters": [
           {
             "name": "roleId",
             "in": "path",
             "required": true,
             "schema": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$"
             }
           },
           {
@@ -192,16 +1335,145 @@
             "in": "path",
             "required": true,
             "schema": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$"
             }
           }
         ],
         "responses": {
-          "default": {
-            "description": "Not yet described by a runtime schema."
+          "204": {
+            "description": "Done (also when the User already held the role)."
+          },
+          "400": {
+            "description": "The request is malformed (`invalid-request`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid customer access token.",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Always `Bearer`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed (`forbidden`), or the passkey proof is older than five minutes (`recent-proof-required`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The role or the User is missing, malformed, foreign, or the User is not a member of the customer; one and the same answer, so ids cannot be probed (`not-found`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A reason code: `principal-unavailable` (suspended User) or `scope-unavailable` (suspended membership, inactive customer or tenant, or no tenant membership for a tenant role).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A use case failed or is not configured; no detail is given.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
           }
         },
-        "x-iam-contract": "metadata-only",
+        "x-iam-contract": "described",
         "security": [
           {
             "customerAccessToken": []
@@ -215,13 +1487,16 @@
         "tags": [
           "AdminRoles"
         ],
+        "summary": "Remove one User from a role of the caller’s customer.",
+        "description": "Requires phishing-resistant proof younger than five minutes. Removing the customer’s last active administrator is refused.",
         "parameters": [
           {
             "name": "roleId",
             "in": "path",
             "required": true,
             "schema": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$"
             }
           },
           {
@@ -229,16 +1504,145 @@
             "in": "path",
             "required": true,
             "schema": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$"
             }
           }
         ],
         "responses": {
-          "default": {
-            "description": "Not yet described by a runtime schema."
+          "204": {
+            "description": "Done."
+          },
+          "400": {
+            "description": "The request is malformed (`invalid-request`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid customer access token.",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Always `Bearer`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed (`forbidden`), or the passkey proof is older than five minutes (`recent-proof-required`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The role or the assignment is missing, malformed or owned by another customer; one and the same answer, so ids cannot be probed (`not-found`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`last-administrator`: the customer would be left without an active administrator.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A use case failed or is not configured; no detail is given.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
           }
         },
-        "x-iam-contract": "metadata-only",
+        "x-iam-contract": "described",
         "security": [
           {
             "customerAccessToken": []
@@ -254,22 +1658,222 @@
         "tags": [
           "AdminRoles"
         ],
+        "summary": "List the exact allow and deny rules of a role, ordered by PermissionId.",
         "parameters": [
           {
             "name": "roleId",
             "in": "path",
             "required": true,
             "schema": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "description": "1-based page number, 1 to 1000000; default 1. Out-of-range values are rejected with 400, never clamped.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,8}$"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "description": "Items per page, 10 to 100; default 25. Out-of-range values are rejected with 400, never clamped.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,8}$"
             }
           }
         ],
         "responses": {
-          "default": {
-            "description": "Not yet described by a runtime schema."
+          "200": {
+            "description": "One numbered page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "permission_id": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?:[:.][a-z0-9]+(?:-[a-z0-9]+)*)*(?![\\s\\S])"
+                          },
+                          "effect": {
+                            "type": "string",
+                            "enum": [
+                              "allow",
+                              "deny"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "permission_id",
+                          "effect"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "pagination": {
+                      "type": "object",
+                      "properties": {
+                        "page": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 9007199254740991
+                        },
+                        "page_size": {
+                          "type": "integer",
+                          "minimum": 10,
+                          "maximum": 100
+                        },
+                        "total_items": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "total_pages": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "page",
+                        "page_size",
+                        "total_items",
+                        "total_pages"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "pagination"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "An unknown or invalid query parameter (`invalid-request`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid customer access token.",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Always `Bearer`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed (`forbidden`): the caller lacks the permission, or the session is no longer valid for it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The role is missing, malformed, owned by another customer, or the platform’s; one and the same answer, so ids cannot be probed (`not-found`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A use case failed or is not configured; no detail is given.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
           }
         },
-        "x-iam-contract": "metadata-only",
+        "x-iam-contract": "described",
         "security": [
           {
             "customerAccessToken": []
@@ -285,22 +1889,244 @@
         "tags": [
           "AdminMemberships"
         ],
+        "summary": "List the members of one tenant of the caller’s customer, with an optional label search.",
         "parameters": [
           {
             "name": "tenantId",
             "in": "path",
             "required": true,
             "schema": {
-              "type": "string"
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 63,
+              "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "description": "1-based page number, 1 to 1000000; default 1. Out-of-range values are rejected with 400, never clamped.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,8}$"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "description": "Items per page, 10 to 100; default 25. Out-of-range values are rejected with 400, never clamped.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,8}$"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Plain-text label search, 2 to 100 characters, matched case- and accent-insensitively. An invalid term is rejected with 400, never repaired.",
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 100
             }
           }
         ],
         "responses": {
-          "default": {
-            "description": "Not yet described by a runtime schema."
+          "200": {
+            "description": "One numbered page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "user_id": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$"
+                          },
+                          "label": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "created_at_ms": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "user_id",
+                          "label",
+                          "created_at_ms"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "pagination": {
+                      "type": "object",
+                      "properties": {
+                        "page": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 9007199254740991
+                        },
+                        "page_size": {
+                          "type": "integer",
+                          "minimum": 10,
+                          "maximum": 100
+                        },
+                        "total_items": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "total_pages": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "page",
+                        "page_size",
+                        "total_items",
+                        "total_pages"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "pagination"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "An unknown or invalid query parameter (`invalid-request`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid customer access token.",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Always `Bearer`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed (`forbidden`): the caller lacks the permission, or the session is no longer valid for it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The tenant is missing, malformed or belongs to another customer; one and the same answer, so ids cannot be probed (`not-found`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A use case failed or is not configured; no detail is given.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
           }
         },
-        "x-iam-contract": "metadata-only",
+        "x-iam-contract": "described",
         "security": [
           {
             "customerAccessToken": []
@@ -316,12 +2142,176 @@
         "tags": [
           "CustomerSelection"
         ],
+        "summary": "List the customers the pending sign-in may select.",
+        "description": "Authenticated by the selection ticket and its independent browser binding, both Strict cookies.",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "description": "1-based page number, 1 to 1000000; default 1. Out-of-range values are rejected with 400, never clamped.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,8}$"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "description": "Items per page, 10 to 100; default 25. Out-of-range values are rejected with 400, never clamped.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,8}$"
+            }
+          }
+        ],
         "responses": {
-          "default": {
-            "description": "Not yet described by a runtime schema."
+          "200": {
+            "description": "One numbered page of eligible customers.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "pattern": "^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9]{10})(?![\\s\\S])"
+                          },
+                          "label": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "label"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "pagination": {
+                      "type": "object",
+                      "properties": {
+                        "page": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 9007199254740991
+                        },
+                        "page_size": {
+                          "type": "integer",
+                          "minimum": 10,
+                          "maximum": 100
+                        },
+                        "total_items": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "total_pages": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "page",
+                        "page_size",
+                        "total_items",
+                        "total_pages"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "pagination"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "An unknown or invalid query parameter (`invalid-request`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The selection ticket or its browser binding is absent or no longer usable (`selection-unavailable`).",
+            "headers": {
+              "Set-Cookie": {
+                "description": "Expires the selection cookies when the context is gone.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A use case failed or is not configured; no detail is given.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
           }
         },
-        "x-iam-contract": "metadata-only",
+        "x-iam-contract": "described",
+        "security": [
+          {
+            "selectionBindingCookie": [],
+            "selectionTicketCookie": []
+          }
+        ],
         "x-iam-authentication": "handled-in-controller"
       }
     },
@@ -331,12 +2321,149 @@
         "tags": [
           "CustomerSelection"
         ],
-        "responses": {
-          "default": {
-            "description": "Not yet described by a runtime schema."
+        "summary": "Abandon the pending sign-in.",
+        "description": "The body is exactly `{}`. The selection cookies are expired.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              }
+            }
           }
         },
-        "x-iam-contract": "metadata-only",
+        "responses": {
+          "204": {
+            "description": "Cancelled.",
+            "headers": {
+              "Set-Cookie": {
+                "description": "Expires the selection cookies.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is not exactly the documented shape (`invalid-request`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The selection ticket or its browser binding is absent or no longer usable (`selection-unavailable`).",
+            "headers": {
+              "Set-Cookie": {
+                "description": "Expires the selection cookies when the context is gone.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The `Origin` is not the configured one (`origin-not-allowed`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The request is not `application/json`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A use case failed or is not configured; no detail is given.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "x-iam-contract": "described",
+        "x-iam-requires-allowed-origin": true,
+        "security": [
+          {
+            "selectionBindingCookie": [],
+            "selectionTicketCookie": []
+          }
+        ],
         "x-iam-authentication": "handled-in-controller"
       }
     },
@@ -346,12 +2473,257 @@
         "tags": [
           "CustomerSelection"
         ],
-        "responses": {
-          "default": {
-            "description": "Not yet described by a runtime schema."
+        "summary": "Confirm the customer of the pending sign-in and create the session.",
+        "description": "With `{}` the only eligible customer is chosen; when several are eligible and none is named the answer is the first page of options. The final transaction revalidates eligibility.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "customerId": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
           }
         },
-        "x-iam-contract": "metadata-only",
+        "responses": {
+          "200": {
+            "description": "The session is created (refresh cookie set, selection cookies cleared), or a selection is still required.",
+            "headers": {
+              "Set-Cookie": {
+                "description": "Sets the refresh cookie and expires the selection cookies when the session is created.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "accessToken": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "accessTokenExpiresAtMs": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "accessToken",
+                        "accessTokenExpiresAtMs"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "status": {
+                          "type": "string",
+                          "const": "selection-required"
+                        },
+                        "options": {
+                          "type": "object",
+                          "properties": {
+                            "items": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "pattern": "^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9]{10})(?![\\s\\S])"
+                                  },
+                                  "label": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "label"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "pagination": {
+                              "type": "object",
+                              "properties": {
+                                "page": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 9007199254740991
+                                },
+                                "page_size": {
+                                  "type": "integer",
+                                  "minimum": 10,
+                                  "maximum": 100
+                                },
+                                "total_items": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "total_pages": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "page",
+                                "page_size",
+                                "total_items",
+                                "total_pages"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "items",
+                            "pagination"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "status",
+                        "options"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is not exactly the documented shape (`invalid-request`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The selection ticket or its browser binding is absent or no longer usable (`selection-unavailable`).",
+            "headers": {
+              "Set-Cookie": {
+                "description": "Expires the selection cookies when the context is gone.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The `Origin` is not the configured one (`origin-not-allowed`), or the choice is refused (`selection-denied`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The request is not `application/json`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A use case failed or is not configured; no detail is given.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "x-iam-contract": "described",
+        "x-iam-requires-allowed-origin": true,
+        "security": [
+          {
+            "selectionBindingCookie": [],
+            "selectionTicketCookie": []
+          }
+        ],
         "x-iam-authentication": "handled-in-controller"
       }
     },
@@ -361,13 +2733,100 @@
         "tags": [
           "HumanLogin"
         ],
+        "summary": "Complete the ordinary human sign-in.",
+        "description": "Sets the Strict refresh cookie and redirects to the signed-in path, or sets the customer-selection cookies and redirects to the selection path when several customers are eligible. The access token is never returned here: the SPA obtains it through `POST /auth/refresh`. The browser binding is the cookie `__Host-iam_login_<state>` (Lax, HttpOnly, Secure, Path=/, five minutes), named after the `state` it belongs to; it is single use and always cleared.",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "query",
+            "required": false,
+            "description": "The authorization code; exactly one of `code` and `error` is required.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "error",
+            "in": "query",
+            "required": false,
+            "description": "The provider error code; its value is never reflected.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "iss",
+            "in": "query",
+            "required": true,
+            "description": "The authorization response issuer (RFC 9207); it must be the expected provider.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": true,
+            "description": "The single-use state issued at the start of the flow.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{43}$"
+            }
+          }
+        ],
         "responses": {
-          "default": {
-            "description": "Not yet described by a runtime schema."
+          "302": {
+            "description": "Signed in, or a customer must be selected.",
+            "headers": {
+              "Location": {
+                "description": "The configured SPA path (signed-in or customer selection).",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Set-Cookie": {
+                "description": "Clears the binding cookie and sets the refresh cookie, or the selection ticket and binding cookies.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Authentication could not be completed; one generic answer for every cause (bad state, binding, issuer, code, provider error, refused identity). The single-use binding cookie is cleared.",
+            "headers": {
+              "Set-Cookie": {
+                "description": "Expires the login binding cookie.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Authentication is unavailable (not configured, or a dependency failed); no provider output is reflected.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         },
-        "x-iam-contract": "metadata-only",
-        "x-iam-authentication": "handled-in-controller"
+        "x-iam-contract": "described",
+        "security": [],
+        "x-iam-authentication": "public"
       }
     },
     "/auth/login/start": {
@@ -376,13 +2835,40 @@
         "tags": [
           "HumanLogin"
         ],
+        "summary": "Start the ordinary human sign-in with the provider.",
+        "description": "Customer users sign in with a passkey; the session is created by the callback. The browser binding is the cookie `__Host-iam_login_<state>` (Lax, HttpOnly, Secure, Path=/, five minutes), named after the `state` it belongs to; it is single use and always cleared.",
         "responses": {
-          "default": {
-            "description": "Not yet described by a runtime schema."
+          "302": {
+            "description": "Redirect to the provider authorization endpoint (PKCE, `state`, `nonce`).",
+            "headers": {
+              "Location": {
+                "description": "The provider authorization URL.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Set-Cookie": {
+                "description": "Sets the login binding cookie.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Authentication is unavailable (not configured, or a dependency failed); no provider output is reflected.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         },
-        "x-iam-contract": "metadata-only",
-        "x-iam-authentication": "handled-in-controller"
+        "x-iam-contract": "described",
+        "security": [],
+        "x-iam-authentication": "public"
       }
     },
     "/auth/logout": {
@@ -391,12 +2877,154 @@
         "tags": [
           "CustomerSession"
         ],
-        "responses": {
-          "default": {
-            "description": "Not yet described by a runtime schema."
+        "summary": "Log out the current customer session.",
+        "description": "Revokes the session and its refresh family and audits it. The browser forgets its refresh cookie whatever the server could confirm. The body is exactly `{}`.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              }
+            }
           }
         },
-        "x-iam-contract": "metadata-only",
+        "responses": {
+          "204": {
+            "description": "Logged out.",
+            "headers": {
+              "Set-Cookie": {
+                "description": "Expires the refresh cookie.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is not exactly the documented shape (`invalid-request`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid access token (`unauthenticated`).",
+            "headers": {
+              "Set-Cookie": {
+                "description": "Expires the refresh cookie when a token was presented.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "WWW-Authenticate": {
+                "description": "Always `Bearer`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The `Origin` is not the configured one (`origin-not-allowed`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The request is not `application/json`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A use case failed or is not configured; no detail is given.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "x-iam-contract": "described",
+        "x-iam-requires-allowed-origin": true,
+        "security": [
+          {
+            "customerAccessToken": []
+          }
+        ],
         "x-iam-authentication": "handled-in-controller"
       }
     },
@@ -406,13 +3034,101 @@
         "tags": [
           "KeycloakBootstrap"
         ],
+        "summary": "Complete the initial IAM operator bootstrap.",
+        "description": "One-time bootstrap of the first platform operator: it needs fresh verified passkey evidence, cannot replay after completion or once an operator is bound, creates no session and returns no credential.",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "query",
+            "required": false,
+            "description": "The authorization code; exactly one of `code` and `error` is required.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "error",
+            "in": "query",
+            "required": false,
+            "description": "The provider error code; its value is never reflected.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "iss",
+            "in": "query",
+            "required": true,
+            "description": "The authorization response issuer (RFC 9207); it must be the expected provider.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": true,
+            "description": "The single-use state issued at the start of the flow.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{43}$"
+            }
+          }
+        ],
         "responses": {
-          "default": {
-            "description": "Not yet described by a runtime schema."
+          "200": {
+            "description": "The bootstrap completed.",
+            "headers": {
+              "Set-Cookie": {
+                "description": "Expires the bootstrap binding cookie.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Authentication could not be completed; one generic answer for every cause (bad state, binding, issuer, code, provider error, refused identity). The single-use binding cookie is cleared.",
+            "headers": {
+              "Set-Cookie": {
+                "description": "Expires the login binding cookie.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Authentication is unavailable (not configured, or a dependency failed); no provider output is reflected.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         },
-        "x-iam-contract": "metadata-only",
-        "x-iam-authentication": "handled-in-controller"
+        "x-iam-contract": "described",
+        "security": [],
+        "x-iam-authentication": "public"
       }
     },
     "/auth/oidc/start": {
@@ -421,13 +3137,40 @@
         "tags": [
           "KeycloakBootstrap"
         ],
+        "summary": "Start the initial IAM operator bootstrap sign-in.",
+        "description": "Bootstrap only: it binds the very first platform operator and is not the ordinary sign-in. The binding cookie is `__Host-iam_oidc_<state>` (Lax, HttpOnly, Secure, five minutes). The browser binding is the cookie `__Host-iam_login_<state>` (Lax, HttpOnly, Secure, Path=/, five minutes), named after the `state` it belongs to; it is single use and always cleared.",
         "responses": {
-          "default": {
-            "description": "Not yet described by a runtime schema."
+          "302": {
+            "description": "Redirect to the provider authorization endpoint (PKCE, `state`, `nonce`).",
+            "headers": {
+              "Location": {
+                "description": "The provider authorization URL.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Set-Cookie": {
+                "description": "Sets the login binding cookie.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Authentication is unavailable (not configured, or a dependency failed); no provider output is reflected.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         },
-        "x-iam-contract": "metadata-only",
-        "x-iam-authentication": "handled-in-controller"
+        "x-iam-contract": "described",
+        "security": [],
+        "x-iam-authentication": "public"
       }
     },
     "/auth/refresh": {
@@ -436,12 +3179,163 @@
         "tags": [
           "CustomerSession"
         ],
-        "responses": {
-          "default": {
-            "description": "Not yet described by a runtime schema."
+        "summary": "Rotate the refresh credential and issue a new customer access token.",
+        "description": "Authenticated by the Strict refresh cookie; the body is exactly `{}`. A replayed credential revokes its whole family. An ordinary successful rotation is not audited (docs/16 §3).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              }
+            }
           }
         },
-        "x-iam-contract": "metadata-only",
+        "responses": {
+          "200": {
+            "description": "A new access token; the new refresh credential replaces the cookie.",
+            "headers": {
+              "Set-Cookie": {
+                "description": "Sets the rotated refresh cookie.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "accessToken": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "accessTokenExpiresAtMs": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "accessToken",
+                    "accessTokenExpiresAtMs"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is not exactly the documented shape (`invalid-request`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The refresh credential is absent, malformed, unknown, expired, replayed or the store failed (`refresh-unavailable`); one answer, and the cookie is left alone.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The `Origin` is not the configured one (`origin-not-allowed`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The request is not `application/json`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A use case failed or is not configured; no detail is given.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "x-iam-contract": "described",
+        "x-iam-requires-allowed-origin": true,
+        "security": [
+          {
+            "refreshCookie": []
+          }
+        ],
         "x-iam-authentication": "handled-in-controller"
       }
     },
@@ -451,12 +3345,197 @@
         "tags": [
           "CustomerSession"
         ],
-        "responses": {
-          "default": {
-            "description": "Not yet described by a runtime schema."
+        "summary": "Switch the session to another customer the User belongs to.",
+        "description": "Needs a fresh passkey proof, an active membership and the OIDC connection bound to the session. A real switch bumps the epoch, revokes every earlier session and refresh family, and issues new tokens; switching to the active customer is a no-op.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "customerId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  }
+                },
+                "required": [
+                  "customerId"
+                ],
+                "additionalProperties": false
+              }
+            }
           }
         },
-        "x-iam-contract": "metadata-only",
+        "responses": {
+          "200": {
+            "description": "New tokens (the refresh cookie is replaced), or `{ \"status\": \"unchanged\" }` when the customer is already active.",
+            "headers": {
+              "Set-Cookie": {
+                "description": "Sets the new refresh cookie (not set when unchanged).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "accessToken": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "accessTokenExpiresAtMs": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "accessToken",
+                        "accessTokenExpiresAtMs"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "status": {
+                          "type": "string",
+                          "const": "unchanged"
+                        }
+                      },
+                      "required": [
+                        "status"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is not exactly the documented shape (`invalid-request`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid access token (`unauthenticated`).",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Always `Bearer`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The `Origin` is not the configured one (`origin-not-allowed`), or the switch is refused (`switch-denied`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The request is not `application/json`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A use case failed or is not configured; no detail is given.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "x-iam-contract": "described",
+        "x-iam-requires-allowed-origin": true,
+        "security": [
+          {
+            "customerAccessToken": []
+          }
+        ],
         "x-iam-authentication": "handled-in-controller"
       }
     },
@@ -466,13 +3545,32 @@
         "tags": [
           "Health"
         ],
+        "summary": "The process is up.",
         "responses": {
-          "default": {
-            "description": "Not yet described by a runtime schema."
+          "200": {
+            "description": "Alive.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "const": "ok"
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
           }
         },
-        "x-iam-contract": "metadata-only",
-        "x-iam-authentication": "handled-in-controller"
+        "x-iam-contract": "described",
+        "security": [],
+        "x-iam-authentication": "public"
       }
     },
     "/health/ready": {
@@ -481,13 +3579,33 @@
         "tags": [
           "Health"
         ],
+        "summary": "The process accepts traffic.",
+        "description": "Currently constant: it does not probe the database or the provider.",
         "responses": {
-          "default": {
-            "description": "Not yet described by a runtime schema."
+          "200": {
+            "description": "Ready.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "const": "ready"
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
           }
         },
-        "x-iam-contract": "metadata-only",
-        "x-iam-authentication": "handled-in-controller"
+        "x-iam-contract": "described",
+        "security": [],
+        "x-iam-authentication": "public"
       }
     },
     "/operator/auth/login/callback": {
@@ -496,13 +3614,100 @@
         "tags": [
           "OperatorAuth"
         ],
+        "summary": "Complete the platform-operator sign-in.",
+        "description": "Sets the Strict operator refresh cookie and redirects to the operator console. A caller who authenticates but holds no active operator binding gets the same generic 400 as any other failure, so the route reveals nothing about who is an operator. The browser binding is the cookie `__Host-iam_login_<state>` (Lax, HttpOnly, Secure, Path=/, five minutes), named after the `state` it belongs to; it is single use and always cleared.",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "query",
+            "required": false,
+            "description": "The authorization code; exactly one of `code` and `error` is required.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "error",
+            "in": "query",
+            "required": false,
+            "description": "The provider error code; its value is never reflected.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "iss",
+            "in": "query",
+            "required": true,
+            "description": "The authorization response issuer (RFC 9207); it must be the expected provider.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": true,
+            "description": "The single-use state issued at the start of the flow.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{43}$"
+            }
+          }
+        ],
         "responses": {
-          "default": {
-            "description": "Not yet described by a runtime schema."
+          "302": {
+            "description": "Signed in as operator.",
+            "headers": {
+              "Location": {
+                "description": "The configured operator console path.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Set-Cookie": {
+                "description": "Clears the binding cookie and sets the operator refresh cookie.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Authentication could not be completed; one generic answer for every cause (bad state, binding, issuer, code, provider error, refused identity). The single-use binding cookie is cleared.",
+            "headers": {
+              "Set-Cookie": {
+                "description": "Expires the login binding cookie.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Authentication is unavailable (not configured, or a dependency failed); no provider output is reflected.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         },
-        "x-iam-contract": "metadata-only",
-        "x-iam-authentication": "handled-in-controller"
+        "x-iam-contract": "described",
+        "security": [],
+        "x-iam-authentication": "public"
       }
     },
     "/operator/auth/login/start": {
@@ -511,13 +3716,40 @@
         "tags": [
           "OperatorAuth"
         ],
+        "summary": "Start the platform-operator sign-in on the operator provider connection.",
+        "description": "The operator connection is distinct from the customer one. The browser binding is the cookie `__Host-iam_login_<state>` (Lax, HttpOnly, Secure, Path=/, five minutes), named after the `state` it belongs to; it is single use and always cleared.",
         "responses": {
-          "default": {
-            "description": "Not yet described by a runtime schema."
+          "302": {
+            "description": "Redirect to the provider authorization endpoint (PKCE, `state`, `nonce`).",
+            "headers": {
+              "Location": {
+                "description": "The provider authorization URL.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Set-Cookie": {
+                "description": "Sets the login binding cookie.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Authentication is unavailable (not configured, or a dependency failed); no provider output is reflected.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         },
-        "x-iam-contract": "metadata-only",
-        "x-iam-authentication": "handled-in-controller"
+        "x-iam-contract": "described",
+        "security": [],
+        "x-iam-authentication": "public"
       }
     },
     "/operator/auth/logout": {
@@ -526,12 +3758,154 @@
         "tags": [
           "OperatorAuth"
         ],
-        "responses": {
-          "default": {
-            "description": "Not yet described by a runtime schema."
+        "summary": "Log out the current platform-operator session.",
+        "description": "Revokes the operator session and its refresh family. The browser forgets its operator refresh cookie. The body is exactly `{}`.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              }
+            }
           }
         },
-        "x-iam-contract": "metadata-only",
+        "responses": {
+          "204": {
+            "description": "Logged out.",
+            "headers": {
+              "Set-Cookie": {
+                "description": "Expires the operator refresh cookie.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is not exactly the documented shape (`invalid-request`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid access token (`unauthenticated`).",
+            "headers": {
+              "Set-Cookie": {
+                "description": "Expires the operator refresh cookie when a token was presented.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "WWW-Authenticate": {
+                "description": "Always `Bearer`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The `Origin` is not the configured one (`origin-not-allowed`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The request is not `application/json`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A use case failed or is not configured; no detail is given.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "x-iam-contract": "described",
+        "x-iam-requires-allowed-origin": true,
+        "security": [
+          {
+            "operatorAccessToken": []
+          }
+        ],
         "x-iam-authentication": "handled-in-controller"
       }
     },
@@ -541,12 +3915,163 @@
         "tags": [
           "OperatorAuth"
         ],
-        "responses": {
-          "default": {
-            "description": "Not yet described by a runtime schema."
+        "summary": "Rotate the operator refresh credential and issue a new operator access token.",
+        "description": "Authenticated by the Strict operator refresh cookie; the body is exactly `{}`.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              }
+            }
           }
         },
-        "x-iam-contract": "metadata-only",
+        "responses": {
+          "200": {
+            "description": "A new operator access token; the new refresh credential replaces the cookie.",
+            "headers": {
+              "Set-Cookie": {
+                "description": "Sets the rotated operator refresh cookie.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "accessToken": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "accessTokenExpiresAtMs": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "accessToken",
+                    "accessTokenExpiresAtMs"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is not exactly the documented shape (`invalid-request`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The refresh credential is absent, malformed, unknown, expired, replayed or the store failed (`refresh-unavailable`); one answer, and the cookie is left alone.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The `Origin` is not the configured one (`origin-not-allowed`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The request is not `application/json`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A use case failed or is not configured; no detail is given.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "x-iam-contract": "described",
+        "x-iam-requires-allowed-origin": true,
+        "security": [
+          {
+            "operatorRefreshCookie": []
+          }
+        ],
         "x-iam-authentication": "handled-in-controller"
       }
     },
@@ -7677,6 +11202,30 @@
         "scheme": "bearer",
         "bearerFormat": "JWT",
         "description": "A customer-session IAM access token; the customer always comes from the token, never the request."
+      },
+      "refreshCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Host-iam_refresh",
+        "description": "The opaque customer-session refresh credential (Strict, HttpOnly, Secure); set by IAM, never read by scripts."
+      },
+      "operatorRefreshCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Host-iam_operator_refresh",
+        "description": "The opaque platform-operator refresh credential (Strict, HttpOnly, Secure); set by IAM, never read by scripts."
+      },
+      "selectionTicketCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Host-iam_selection_ticket",
+        "description": "The pending customer-selection ticket (Strict, HttpOnly, Secure, at most five minutes); sent with its binding cookie."
+      },
+      "selectionBindingCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Host-iam_selection_binding",
+        "description": "The independent browser binding of the selection ticket; both cookies are required together."
       }
     }
   }

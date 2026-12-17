@@ -65,6 +65,24 @@ class OpenController {
     @Get('start')
     start(): void {}
 
+    @Get('page')
+    @ApiContract({
+        summary: 'A public page.',
+        description: 'Plain text.',
+        authentication: [],
+        responses: { 200: { description: 'Text.', plainText: true } },
+    })
+    page(): void {}
+
+    @Post('cookie')
+    @ApiContract({
+        summary: 'A cookie route.',
+        authentication: ['selectionTicketCookie', 'refreshCookie'],
+        requiresAllowedOrigin: true,
+        responses: { 204: { description: 'Done.' } },
+    })
+    cookie(): void {}
+
     @Get()
     root(): void {}
 }
@@ -75,7 +93,7 @@ describe('buildOpenApiDocument', () => {
     };
 
     it('turns Nest paths into OpenAPI paths, skips non-route methods and orders paths and methods deterministically', () => {
-        expect(Object.keys(document.paths)).toEqual(['/admin/roles', '/auth', '/auth/start', '/things', '/things/{thingId}']);
+        expect(Object.keys(document.paths)).toEqual(['/admin/roles', '/auth', '/auth/cookie', '/auth/page', '/auth/start', '/things', '/things/{thingId}']);
         expect(Object.keys(document.paths['/things'] ?? {})).toEqual(['post']);
         expect(JSON.stringify(Object.values(document.paths))).not.toContain('notARoute');
         expect(JSON.stringify(buildOpenApiDocument([OpenController, RolesController, ThingsController], info))).toBe(
@@ -95,6 +113,21 @@ describe('buildOpenApiDocument', () => {
         });
         expect(document.paths['/auth/start']?.get).toMatchObject({ 'x-iam-authentication': 'handled-in-controller' });
         expect(document.paths['/auth/start']?.get?.security).toBeUndefined();
+    });
+
+    it('records the authentication a described route without guard declares: public, or every credential it needs', () => {
+        expect(document.paths['/auth/page']?.get).toMatchObject({
+            security: [],
+            'x-iam-authentication': 'public',
+            description: 'Plain text.',
+            responses: { 200: { content: { 'text/plain': { schema: { type: 'string' } } } } },
+        });
+        expect(document.paths['/auth/cookie']?.post).toMatchObject({
+            security: [{ refreshCookie: [], selectionTicketCookie: [] }],
+            'x-iam-authentication': 'handled-in-controller',
+            'x-iam-requires-allowed-origin': true,
+        });
+        expect(document.paths['/auth/page']?.get?.['x-iam-requires-allowed-origin']).toBeUndefined();
     });
 
     it('describes a contracted operation from its Zod schemas and nothing more', () => {

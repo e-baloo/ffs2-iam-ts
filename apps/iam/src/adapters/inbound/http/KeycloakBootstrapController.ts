@@ -11,6 +11,8 @@
  */
 
 import { Controller, Get, Inject, Req, Res } from '@nestjs/common';
+import { authenticationContracts } from '../../../contracts/http/AuthenticationHttpContract';
+import { ApiContract } from '../../../contracts/http/HttpOperationContract';
 import { IAM_DI_TOKENS } from '../../../application/ports/di/tokens';
 import {
     KeycloakBootstrapFlowUnavailableError,
@@ -40,6 +42,7 @@ export class KeycloakBootstrapController {
     constructor(@Inject(IAM_DI_TOKENS.KEYCLOAK_BOOTSTRAP_FLOW) private readonly flow: KeycloakBootstrapFlowPort) {}
 
     @Get('start')
+    @ApiContract(authenticationContracts.bootstrapStart)
     start(@Res() reply: HttpReply): HttpReply {
         setNoStoreHeaders(reply);
 
@@ -68,6 +71,7 @@ export class KeycloakBootstrapController {
     }
 
     @Get('callback')
+    @ApiContract(authenticationContracts.bootstrapCallback)
     async callback(@Req() request: HttpRequest, @Res() reply: HttpReply): Promise<HttpReply> {
         setNoStoreHeaders(reply);
 

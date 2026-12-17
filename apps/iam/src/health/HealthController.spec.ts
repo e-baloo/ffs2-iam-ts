@@ -20,6 +20,7 @@ import { FastifyAdapter } from '@nestjs/platform-fastify';
 import { describe, expect, it } from 'vitest';
 import { AppModule } from '../app.module';
 import { COMMON_DI_TOKENS, IAM_DI_TOKENS } from '../application/ports/di/tokens';
+import { HealthLiveResponseSchema, HealthReadyResponseSchema } from '../contracts/http/HealthHttpContract';
 
 const createTestingModule = async () => {
     const directory = mkdtempSync(join(tmpdir(), 'ffs2-iam-health-test-'));
@@ -58,6 +59,7 @@ describe('IAM HTTP bootstrap', () => {
 
             expect(response.statusCode).toBe(200);
             expect(response.json()).toEqual({ status: 'ok' });
+            expect(HealthLiveResponseSchema.safeParse(response.json()).success).toBe(true);
         } finally {
             await app.close();
             cleanup();
@@ -75,6 +77,7 @@ describe('IAM HTTP bootstrap', () => {
 
             expect(response.statusCode).toBe(200);
             expect(response.json()).toEqual({ status: 'ready' });
+            expect(HealthReadyResponseSchema.safeParse(response.json()).success).toBe(true);
         } finally {
             await app.close();
             cleanup();

@@ -11,6 +11,8 @@
  */
 
 import { Body, Controller, Inject, Post, Req, Res } from '@nestjs/common';
+import { ApiContract } from '../../../contracts/http/HttpOperationContract';
+import { customerSessionContracts, SwitchCustomerBodySchema } from '../../../contracts/http/SessionHttpContract';
 import type { ClockPort } from '../../../application/ports/ClockPort';
 import { COMMON_DI_TOKENS, IAM_DI_TOKENS } from '../../../application/ports/di/tokens';
 import { LogoutCustomerSessionService } from '../../../application/sessions/LogoutCustomerSessionService';
@@ -24,7 +26,6 @@ import {
     buildExpiredCookie,
     cookieLifetimeSeconds,
     isEmptyObject,
-    isPlainObject,
     readBearerToken,
     readSingleOpaqueCookie,
     OPAQUE_VALUE_PATTERN,
@@ -37,7 +38,6 @@ import {
 } from './HumanHttpSupport';
 
 const REFRESH_COOKIE_MAX_AGE_CAP_SECONDS = 400 * 24 * 60 * 60;
-const MAX_CUSTOMER_ID_LENGTH = 64;
 
 const INVALID_REQUEST = Object.freeze({ error: 'invalid-request' });
 const REFRESH_UNAVAILABLE = Object.freeze({ error: 'refresh-unavailable' });
@@ -59,6 +59,7 @@ export class CustomerSessionController {
     ) {}
 
     @Post('refresh')
+    @ApiContract(customerSessionContracts.refresh)
     async refresh(@Req() request: HttpRequest, @Body() body: unknown, @Res() reply: HttpReply): Promise<HttpReply> {
         setNoStoreHeaders(reply);
 
@@ -97,6 +98,7 @@ export class CustomerSessionController {
     }
 
     @Post('logout')
+    @ApiContract(customerSessionContracts.logout)
     async logout(@Req() request: HttpRequest, @Body() body: unknown, @Res() reply: HttpReply): Promise<HttpReply> {
         setNoStoreHeaders(reply);
 
@@ -133,6 +135,7 @@ export class CustomerSessionController {
     }
 
     @Post('switch-customer')
+    @ApiContract(customerSessionContracts.switchCustomer)
     async switchCustomer(@Req() request: HttpRequest, @Body() body: unknown, @Res() reply: HttpReply): Promise<HttpReply> {
         setNoStoreHeaders(reply);
 
@@ -146,9 +149,9 @@ export class CustomerSessionController {
             return sendJson(reply, 503, UNAVAILABLE_BODY);
         }
 
-        const targetCustomerId = readSwitchBody(body);
+        const parsedBody = SwitchCustomerBodySchema.safeParse(body);
 
-        if (targetCustomerId === undefined) {
+        if (!parsedBody.success) {
             return sendJson(reply, 400, INVALID_REQUEST);
         }
 
@@ -161,7 +164,7 @@ export class CustomerSessionController {
         try {
             const result = await this.switcher.execute({
                 accessToken,
-                targetCustomerId,
+                targetCustomerId: parsedBody.data.customerId,
                 auditContext: { origin: 'http' },
             });
 
@@ -213,20 +216,3 @@ export class CustomerSessionController {
         });
     }
 }
-
-/** Exactly `{ customerId: string }`; anything else is `undefined`. */
-const readSwitchBody = (body: unknown): string | undefined => {
-    if (!isPlainObject(body)) {
-        return undefined;
-    }
-
-    const keys = Object.keys(body);
-
-    return keys.length === 1 &&
-        keys[0] === 'customerId' &&
-        typeof body.customerId === 'string' &&
-        body.customerId.length > 0 &&
-        body.customerId.length <= MAX_CUSTOMER_ID_LENGTH
-        ? body.customerId
-        : undefined;
-};
