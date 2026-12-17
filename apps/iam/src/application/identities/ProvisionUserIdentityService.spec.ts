@@ -157,6 +157,15 @@ describe('ProvisionUserIdentityService', () => {
 const createService = (runtime: SqliteApplicationRuntime): ProvisionUserIdentityService => {
     let eventNumber = 0;
     const auditEvents: UserIdentityAuditEventFactoryPort = {
+        userSuspended: () => {
+            throw new Error('Status audit factory is not used by this test.');
+        },
+        userReactivated: () => {
+            throw new Error('Status audit factory is not used by this test.');
+        },
+        userStatusChangeDenied: () => {
+            throw new Error('Status audit factory is not used by this test.');
+        },
         userIdentityProvisioned: input =>
             buildEvent(`user-identity-event-${++eventNumber}`, 'user.identity.provisioned', 'completed', input),
         userIdentityProvisioningDenied: input =>

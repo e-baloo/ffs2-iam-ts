@@ -17,6 +17,7 @@ import {
     isValidMachinePrincipalAuditMetadata,
     isValidPermissionCatalogAuditMetadata,
     isValidRoleManagementAuditMetadata,
+    isValidUserStatusAuditMetadata,
 } from '../../../application/ports/AuditEventCatalog';
 import type { UuidV7Port } from '../../../application/ports/UuidV7Port';
 import { UuidV7Schema } from '../../../types/UuidV7';
@@ -37,7 +38,8 @@ export const createCatalogAuditEvent = (uuidV7: UuidV7Port, input: CatalogAuditE
         !hasValidCustomerSwitchFields(input) ||
         !isValidMachinePrincipalAuditMetadata(input) ||
         !isValidPermissionCatalogAuditMetadata(input) ||
-        !isValidRoleManagementAuditMetadata(input)
+        !isValidRoleManagementAuditMetadata(input) ||
+        !isValidUserStatusAuditMetadata(input)
     ) {
         throw new TypeError('Catalog audit event is invalid.');
     }

@@ -18,6 +18,39 @@ import { createCatalogAuditEvent } from './CatalogAuditEventFactorySupport';
 export class CatalogUserIdentityAuditEventFactoryAdapter implements UserIdentityAuditEventFactoryPort {
     constructor(private readonly uuidV7: UuidV7Port) {}
 
+    userSuspended(input: Parameters<UserIdentityAuditEventFactoryPort['userSuspended']>[0]) {
+        return this.statusEvent('user.identity.suspended', 'completed', input);
+    }
+
+    userReactivated(input: Parameters<UserIdentityAuditEventFactoryPort['userReactivated']>[0]) {
+        return this.statusEvent('user.identity.reactivated', 'completed', input);
+    }
+
+    userStatusChangeDenied(input: Parameters<UserIdentityAuditEventFactoryPort['userStatusChangeDenied']>[0]) {
+        return this.statusEvent('user.identity.status_change_denied', input.reasonCode, input);
+    }
+
+    private statusEvent(
+        action: string,
+        reasonCode: string,
+        input: Readonly<{
+            userId?: string;
+            occurredAtMs: number;
+            context: Parameters<UserIdentityAuditEventFactoryPort['userSuspended']>[0]['context'];
+        }>
+    ) {
+        return createCatalogAuditEvent(this.uuidV7, {
+            occurredAtMs: input.occurredAtMs,
+            action,
+            reasonCode,
+            origin: input.context.origin,
+            ...(input.context.actor === undefined ? {} : { actor: input.context.actor }),
+            ...(input.userId === undefined ? {} : { subject: { type: 'user', id: input.userId } }),
+            ...(input.context.correlationId === undefined ? {} : { correlationId: input.context.correlationId }),
+            ...(input.context.coordinationId === undefined ? {} : { coordinationId: input.context.coordinationId }),
+        });
+    }
+
     userIdentityProvisioned(input: Parameters<UserIdentityAuditEventFactoryPort['userIdentityProvisioned']>[0]) {
         return createCatalogAuditEvent(this.uuidV7, {
             occurredAtMs: input.occurredAtMs,

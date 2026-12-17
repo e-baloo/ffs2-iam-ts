@@ -95,6 +95,13 @@ export type UserIdentityRepositoryPort = {
         expectedEpoch: UserSecurityEpoch,
         updatedAtMs: number
     ): UserSecurityEpoch | undefined;
+    /**
+     * Compare-and-set of a User's status between `active` and `suspended` only (a `deleted` User never changes
+     * here). Returns whether the row changed. Epoch and sessions are the caller's business, in its transaction.
+     */
+    changeUserStatus(
+        query: Readonly<{ userId: string; from: 'active' | 'suspended'; to: 'active' | 'suspended'; updatedAtMs: number }>
+    ): boolean;
     findUserIdByExternalIdentity(issuer: string, subject: string): string | undefined;
     createUser(userId: string, status: UserStatus, createdAtMs: number): void;
     bindExternalIdentity(identity: ExternalIdentityReference, createdAtMs: number): void;

@@ -40,6 +40,7 @@ import { ImportPermissionCatalogService } from './application/authorization/Impo
 import { PreparePermissionCatalogImportService } from './application/permissions/PreparePermissionCatalogImportService';
 import { NodePermissionCatalogManifestDigestAdapter } from './adapters/outbound/crypto/NodePermissionCatalogManifestDigestAdapter';
 import { ProvisionUserIdentityService } from './application/identities/ProvisionUserIdentityService';
+import { ManageUserStatusService } from './application/identities/ManageUserStatusService';
 import { SetMembershipStatusService } from './application/memberships/SetMembershipStatusService';
 import { SetMembershipDisplayLabelService } from './application/memberships/SetMembershipDisplayLabelService';
 import { CreateCustomerMembershipService } from './application/memberships/CreateCustomerMembershipService';
@@ -687,6 +688,34 @@ const readSqliteDatabasePath = (): string => {
                 clock: ClockPort,
                 auditEvents: RoleManagementAuditEventFactoryPort
             ): RemoveUserRoleAssignmentService => new RemoveUserRoleAssignmentService(unitOfWork, clock, auditEvents),
+        },
+        {
+            provide: IAM_DI_TOKENS.USER_STATUS_MANAGER,
+            inject: [
+                IAM_DI_TOKENS.SQLITE_RUNTIME,
+                COMMON_DI_TOKENS.CLOCK,
+                IAM_DI_TOKENS.USER_IDENTITY_AUDIT_EVENTS,
+                IAM_DI_TOKENS.CUSTOMER_SESSION_AUDIT_EVENTS,
+            ],
+            useFactory: (
+                unitOfWork: IamUnitOfWorkPort,
+                clock: ClockPort,
+                auditEvents: UserIdentityAuditEventFactoryPort,
+                sessionAuditEvents: CustomerSessionAuditEventFactoryPort
+            ) => {
+                // Operator proof freshness needs the configured provider clock bound, like the other operator use cases.
+                const humanLoginConfiguration = readKeycloakHumanLoginConfiguration();
+
+                return humanLoginConfiguration === undefined
+                    ? null
+                    : new ManageUserStatusService(
+                          unitOfWork,
+                          clock,
+                          auditEvents,
+                          sessionAuditEvents,
+                          humanLoginConfiguration.clockUncertaintyMs
+                      );
+            },
         },
         {
             provide: IAM_DI_TOKENS.CUSTOMER_IAM_ADMIN_PROVISIONER,

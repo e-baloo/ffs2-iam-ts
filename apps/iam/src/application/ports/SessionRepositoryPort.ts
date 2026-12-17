@@ -117,6 +117,12 @@ export type SessionRepositoryPort = {
     revokeActiveCustomerSessionsForUserInCustomer(
         query: Readonly<{ userId: string; customerId: string; revokedAtMs: number }>
     ): number;
+    /**
+     * Revokes every not-yet-revoked session of one User in every customer, with its refresh families, and returns
+     * the customer of each session that changed (the caller appends one revocation event per entry). The User's
+     * security epoch is the caller's business.
+     */
+    revokeActiveSessionsForUser(query: Readonly<{ userId: string; revokedAtMs: number }>): readonly string[];
     /** Revokes all sessions and refresh families at or before a User epoch in the caller's transaction. */
     revokePriorCustomerSessionsForUser(userId: string, throughSecurityEpoch: number, revokedAtMs: number): void;
     /** Creates the first digest-only refresh family for a newly-created session. */

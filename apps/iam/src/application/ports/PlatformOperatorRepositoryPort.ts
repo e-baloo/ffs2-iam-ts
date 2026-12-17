@@ -27,6 +27,11 @@ export type InitialPlatformOperatorBootstrapOutcome =
 export type PlatformOperatorRepositoryPort = {
     findBootstrapCompletion(): PlatformOperatorBootstrapCompletion | undefined;
     findPlatformOperatorStatus(userId: string): PlatformOperatorBindingStatus | undefined;
+    /**
+     * Operators other than `excludingUserId` who are usable: an active binding of an active User. Used by the
+     * last-operator rule, which must run in the same transaction as the change it guards.
+     */
+    countActivePlatformOperators(query: Readonly<{ excludingUserId: string }>): number;
     createInitialPlatformOperatorBinding(
         userId: string,
         createdAtMs: number

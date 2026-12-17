@@ -81,6 +81,27 @@ export class SqliteUserIdentityRepository implements UserIdentityRepositoryPort 
         return row?.security_epoch;
     }
 
+    changeUserStatus(
+        query: Readonly<{ userId: string; from: 'active' | 'suspended'; to: 'active' | 'suspended'; updatedAtMs: number }>
+    ): boolean {
+        validateTimestamp(query.updatedAtMs);
+
+        if (
+            query.userId.length === 0 ||
+            (query.from !== 'active' && query.from !== 'suspended') ||
+            (query.to !== 'active' && query.to !== 'suspended') ||
+            query.from === query.to
+        ) {
+            throw new TypeError('User status transition is invalid.');
+        }
+
+        return (
+            this.connection
+                .prepare('UPDATE users SET status = ?, updated_at_ms = max(updated_at_ms, ?) WHERE user_id = ? AND status = ?')
+                .run(query.to, query.updatedAtMs, query.userId, query.from).changes === 1
+        );
+    }
+
     findUserIdByExternalIdentity(issuer: string, subject: string): string | undefined {
         const row = this.connection
             .prepare('SELECT user_id FROM external_identities WHERE issuer = ? AND subject = ?')

@@ -44,6 +44,15 @@ export const AUDIT_EVENT_CATALOG = Object.freeze({
         'external-identity-already-bound',
         'invalid-command',
     ] as const),
+    'user.identity.suspended': Object.freeze(['completed'] as const),
+    'user.identity.reactivated': Object.freeze(['completed'] as const),
+    'user.identity.status_change_denied': Object.freeze([
+        'actor-not-authorized',
+        'user-not-found',
+        'user-unavailable',
+        'last-platform-operator',
+        'invalid-command',
+    ] as const),
     'membership.customer.created': Object.freeze(['completed'] as const),
     'membership.customer.creation_denied': Object.freeze([
         'user-unavailable',
@@ -221,6 +230,37 @@ export const isApprovedAuditEvent = (action: string, reasonCode: string): boolea
 };
 
 /** Enforces the fixed subject/scope/link shape for the approved machine lifecycle events. */
+/**
+ * User status events name the User as subject and carry no scope or other explicit field. A success is made by
+ * the authorized platform operator, or later by the system itself for an authoritative provider disablement;
+ * a denial may omit the subject when the actor or the User could not be resolved.
+ */
+export const isValidUserStatusAuditMetadata = (
+    event: Pick<AuditEvent, 'action' | 'actor' | 'scope' | 'subject' | 'permissionId' | 'principalKind' | 'principalId'>
+): boolean => {
+    const isSuccess = event.action === 'user.identity.suspended' || event.action === 'user.identity.reactivated';
+
+    if (!isSuccess && event.action !== 'user.identity.status_change_denied') {
+        return true;
+    }
+
+    const subjectIsValid =
+        event.subject === undefined
+            ? !isSuccess
+            : event.subject.type === 'user' && event.subject.id.length > 0 && event.subject.id.length <= 128;
+
+    return (
+        subjectIsValid &&
+        event.scope === undefined &&
+        event.permissionId === undefined &&
+        event.principalKind === undefined &&
+        event.principalId === undefined &&
+        (isSuccess
+            ? event.actor?.kind === 'platform-operator' || event.actor?.kind === 'system'
+            : isAllowedCatalogDenialActor(event.actor))
+    );
+};
+
 export const isValidMachinePrincipalAuditMetadata = (
     event: Pick<AuditEvent, 'action' | 'machinePrincipalId' | 'scope' | 'subject'>
 ): boolean => {

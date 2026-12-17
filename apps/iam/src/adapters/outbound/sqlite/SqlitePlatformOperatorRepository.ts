@@ -49,6 +49,23 @@ export class SqlitePlatformOperatorRepository implements PlatformOperatorReposit
         return row?.status;
     }
 
+    countActivePlatformOperators(query: Readonly<{ excludingUserId: string }>): number {
+        if (typeof query?.excludingUserId !== 'string') {
+            throw new TypeError('Active platform operator query is invalid.');
+        }
+
+        return (
+            this.connection
+                .prepare(
+                    `SELECT count(*) AS count
+                       FROM platform_operator_bindings b
+                       JOIN users u ON u.user_id = b.user_id AND u.status = 'active'
+                      WHERE b.status = 'active' AND b.user_id <> ?`
+                )
+                .get(query.excludingUserId) as { count: number }
+        ).count;
+    }
+
     createInitialPlatformOperatorBinding(userId: string, createdAtMs: number): InitialPlatformOperatorBootstrapOutcome {
         validateBindingInput(userId, createdAtMs);
 

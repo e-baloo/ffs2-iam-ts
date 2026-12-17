@@ -18,6 +18,13 @@ export type UserIdentityProvisioningDenialReason =
     | 'external-identity-already-bound'
     | 'invalid-command';
 
+export type UserStatusDenialReason =
+    | 'actor-not-authorized'
+    | 'user-not-found'
+    | 'user-unavailable'
+    | 'last-platform-operator'
+    | 'invalid-command';
+
 export type UserIdentityProvisioningAuditContext = {
     readonly origin: AuditOrigin;
     readonly actor?: AuditEvent['actor'];
@@ -32,7 +39,25 @@ export type UserIdentityProvisioningAuditInput = {
     readonly context: UserIdentityProvisioningAuditContext;
 };
 
+/** A status change names the User only; the actor is the operator (or later the system) in `context`. */
+export type UserStatusAuditInput = {
+    readonly userId: string;
+    readonly occurredAtMs: number;
+    readonly context: UserIdentityProvisioningAuditContext;
+};
+
+export type UserStatusDenialAuditInput = {
+    /** Present only once the caller is authorized and the User resolved; otherwise nothing attempted is recorded. */
+    readonly userId?: string;
+    readonly occurredAtMs: number;
+    readonly context: UserIdentityProvisioningAuditContext;
+    readonly reasonCode: UserStatusDenialReason;
+};
+
 export type UserIdentityAuditEventFactoryPort = {
+    userSuspended(input: UserStatusAuditInput): AuditEvent;
+    userReactivated(input: UserStatusAuditInput): AuditEvent;
+    userStatusChangeDenied(input: UserStatusDenialAuditInput): AuditEvent;
     userIdentityProvisioned(input: UserIdentityProvisioningAuditInput): AuditEvent;
     userIdentityProvisioningDenied(
         input: UserIdentityProvisioningAuditInput & { readonly reasonCode: UserIdentityProvisioningDenialReason }
