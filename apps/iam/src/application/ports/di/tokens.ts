@@ -49,7 +49,9 @@ import type { OperatorAccessTokenPort, OperatorAccessTokenVerifierPort } from '.
 import type { KeycloakBootstrapFlowPort } from '../../authentication/KeycloakBootstrapFlowPort';
 import type { AuthenticateCustomerAccessTokenService } from '../../authentication/AuthenticateCustomerAccessTokenService';
 import type { AuthorizeCustomerOperationService } from '../../authorization/AuthorizeCustomerOperationService';
+import type { ManagePlatformOperatorService } from '../../identities/ManagePlatformOperatorService';
 import type { ManageUserStatusService } from '../../identities/ManageUserStatusService';
+import type { PlatformOperatorBindingAuditEventFactoryPort } from '../PlatformOperatorBindingAuditEventFactoryPort';
 import type { AuthorizePlatformOperatorService } from '../../authorization/AuthorizePlatformOperatorService';
 import type { SynchronizeProviderAccountStatusService } from '../../maintenance/SynchronizeProviderAccountStatusService';
 import type { SetMembershipStatusService } from '../../memberships/SetMembershipStatusService';
@@ -141,6 +143,14 @@ export const IAM_DI_TOKENS = Object.freeze({
     PLATFORM_OPERATOR_AUTHORIZER: createDiToken<AuthorizePlatformOperatorService | null>({
         bc: 'iam',
         binding: 'platform-operator-authorizer',
+    }),
+    PLATFORM_OPERATOR_BINDING_AUDIT_EVENTS: createDiToken<PlatformOperatorBindingAuditEventFactoryPort>({
+        bc: 'iam',
+        binding: 'platform-operator-binding-audit-events',
+    }),
+    PLATFORM_OPERATOR_MANAGER: createDiToken<ManagePlatformOperatorService | null>({
+        bc: 'iam',
+        binding: 'platform-operator-manager',
     }),
     USER_STATUS_MANAGER: createDiToken<ManageUserStatusService | null>({ bc: 'iam', binding: 'user-status-manager' }),
     PROVIDER_ACCOUNT_STATUS_SYNCHRONIZER: createDiToken<SynchronizeProviderAccountStatusService | null>({

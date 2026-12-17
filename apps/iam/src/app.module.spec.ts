@@ -161,6 +161,7 @@ describe('AppModule human HTTP transport composition', () => {
             expect(testingModule.get(IAM_DI_TOKENS.OPERATOR_ACCESS_TOKEN_VERIFIER)).toBeNull();
             expect(testingModule.get(IAM_DI_TOKENS.KEYCLOAK_OPERATOR_LOGIN_FLOW)).toBeNull();
             expect(testingModule.get(IAM_DI_TOKENS.OPERATOR_LOGIN_SIGNED_IN_PATH)).toBeNull();
+            expect(testingModule.get(IAM_DI_TOKENS.PLATFORM_OPERATOR_MANAGER)).toBeNull();
             expect(testingModule.get(IAM_DI_TOKENS.OPERATOR_SESSION_CREATOR)).toBeNull();
             expect(testingModule.get(IAM_DI_TOKENS.OPERATOR_SESSION_REFRESHER)).toBeNull();
             expect(testingModule.get(IAM_DI_TOKENS.OPERATOR_SESSION_LOGOUT)).toBeNull();
@@ -258,6 +259,8 @@ describe('AppModule ordinary human-login composition', () => {
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.OPERATOR_ACCESS_TOKEN_VERIFIER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.KEYCLOAK_OPERATOR_LOGIN_FLOW);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.OPERATOR_LOGIN_SIGNED_IN_PATH);
+        expect(exportedProviders).not.toContain(IAM_DI_TOKENS.PLATFORM_OPERATOR_MANAGER);
+        expect(exportedProviders).not.toContain(IAM_DI_TOKENS.PLATFORM_OPERATOR_BINDING_AUDIT_EVENTS);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.OPERATOR_SESSION_CREATOR);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.OPERATOR_SESSION_REFRESHER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.OPERATOR_SESSION_LOGOUT);

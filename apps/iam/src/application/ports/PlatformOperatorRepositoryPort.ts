@@ -23,6 +23,9 @@ export type InitialPlatformOperatorBootstrapOutcome =
     | { readonly status: 'assignment-already-exists' }
     | { readonly status: 'operator-not-found' };
 
+export type PlatformOperatorBindingGrantOutcome = 'created' | 'reactivated' | 'unchanged';
+export type PlatformOperatorBindingRevocationOutcome = 'revoked' | 'unchanged' | 'not-found';
+
 /** Local bootstrap state and operator binding, transaction-scoped with identity and audit. */
 export type PlatformOperatorRepositoryPort = {
     findBootstrapCompletion(): PlatformOperatorBootstrapCompletion | undefined;
@@ -32,6 +35,14 @@ export type PlatformOperatorRepositoryPort = {
      * last-operator rule, which must run in the same transaction as the change it guards.
      */
     countActivePlatformOperators(query: Readonly<{ excludingUserId: string }>): number;
+    /**
+     * Makes the User's binding active: a first grant inserts the row, a revoked row is reactivated (its
+     * `created_at_ms` is kept and `revoked_at_ms` cleared), an already active one is `unchanged`. The caller has
+     * already checked that the User exists and is active, in this same transaction.
+     */
+    grantPlatformOperatorBinding(userId: string, grantedAtMs: number): PlatformOperatorBindingGrantOutcome;
+    /** Revokes an active binding; a revoked one is `unchanged` and a User that never had one is `not-found`. */
+    revokePlatformOperatorBinding(userId: string, revokedAtMs: number): PlatformOperatorBindingRevocationOutcome;
     createInitialPlatformOperatorBinding(
         userId: string,
         createdAtMs: number

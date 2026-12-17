@@ -53,6 +53,15 @@ export const AUDIT_EVENT_CATALOG = Object.freeze({
         'last-platform-operator',
         'invalid-command',
     ] as const),
+    'iam.operator.granted': Object.freeze(['completed'] as const),
+    'iam.operator.revoked': Object.freeze(['completed'] as const),
+    'iam.operator.change_denied': Object.freeze([
+        'actor-not-authorized',
+        'user-not-found',
+        'user-unavailable',
+        'last-platform-operator',
+        'invalid-command',
+    ] as const),
     'membership.customer.created': Object.freeze(['completed'] as const),
     'membership.customer.creation_denied': Object.freeze([
         'user-unavailable',
@@ -269,6 +278,35 @@ export const isValidUserStatusAuditMetadata = (
         (isSuccess
             ? event.actor?.kind === 'platform-operator' || event.actor?.kind === 'system'
             : isAllowedCatalogDenialActor(event.actor))
+    );
+};
+
+/**
+ * Platform-operator binding events name the User whose binding changed as the subject and carry no scope or other
+ * explicit field. A success is made by the authorized platform operator; a denial may omit the subject when the
+ * actor or the User could not be resolved.
+ */
+export const isValidPlatformOperatorBindingAuditMetadata = (
+    event: Pick<AuditEvent, 'action' | 'actor' | 'scope' | 'subject' | 'permissionId' | 'principalKind' | 'principalId'>
+): boolean => {
+    const isSuccess = event.action === 'iam.operator.granted' || event.action === 'iam.operator.revoked';
+
+    if (!isSuccess && event.action !== 'iam.operator.change_denied') {
+        return true;
+    }
+
+    const subjectIsValid =
+        event.subject === undefined
+            ? !isSuccess
+            : event.subject.type === 'user' && event.subject.id.length > 0 && event.subject.id.length <= 128;
+
+    return (
+        subjectIsValid &&
+        event.scope === undefined &&
+        event.permissionId === undefined &&
+        event.principalKind === undefined &&
+        event.principalId === undefined &&
+        (isSuccess ? event.actor?.kind === 'platform-operator' : isAllowedCatalogDenialActor(event.actor))
     );
 };
 

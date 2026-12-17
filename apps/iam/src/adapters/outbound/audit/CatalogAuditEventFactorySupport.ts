@@ -16,6 +16,7 @@ import {
     isAuditOrigin,
     isValidMachinePrincipalAuditMetadata,
     isValidPermissionCatalogAuditMetadata,
+    isValidPlatformOperatorBindingAuditMetadata,
     isValidRoleManagementAuditMetadata,
     isValidUserStatusAuditMetadata,
 } from '../../../application/ports/AuditEventCatalog';
@@ -39,7 +40,8 @@ export const createCatalogAuditEvent = (uuidV7: UuidV7Port, input: CatalogAuditE
         !isValidMachinePrincipalAuditMetadata(input) ||
         !isValidPermissionCatalogAuditMetadata(input) ||
         !isValidRoleManagementAuditMetadata(input) ||
-        !isValidUserStatusAuditMetadata(input)
+        !isValidUserStatusAuditMetadata(input) ||
+        !isValidPlatformOperatorBindingAuditMetadata(input)
     ) {
         throw new TypeError('Catalog audit event is invalid.');
     }

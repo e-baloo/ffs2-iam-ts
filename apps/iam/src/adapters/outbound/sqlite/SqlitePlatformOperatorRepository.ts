@@ -13,6 +13,8 @@
 import type Database from 'better-sqlite3';
 import type {
     PlatformOperatorBootstrapCompletion,
+    PlatformOperatorBindingGrantOutcome,
+    PlatformOperatorBindingRevocationOutcome,
     PlatformOperatorBindingStatus,
     PlatformOperatorRepositoryPort,
     InitialPlatformOperatorBootstrapOutcome,
@@ -64,6 +66,52 @@ export class SqlitePlatformOperatorRepository implements PlatformOperatorReposit
                 )
                 .get(query.excludingUserId) as { count: number }
         ).count;
+    }
+
+    grantPlatformOperatorBinding(userId: string, grantedAtMs: number): PlatformOperatorBindingGrantOutcome {
+        validateBindingInput(userId, grantedAtMs);
+
+        const status = this.findPlatformOperatorStatus(userId);
+
+        if (status === 'active') {
+            return 'unchanged';
+        }
+
+        if (status === undefined) {
+            this.connection
+                .prepare(
+                    "INSERT INTO platform_operator_bindings (user_id, status, created_at_ms, revoked_at_ms) VALUES (?, 'active', ?, NULL)"
+                )
+                .run(userId, grantedAtMs);
+
+            return 'created';
+        }
+
+        this.connection
+            .prepare("UPDATE platform_operator_bindings SET status = 'active', revoked_at_ms = NULL WHERE user_id = ? AND status = 'revoked'")
+            .run(userId);
+
+        return 'reactivated';
+    }
+
+    revokePlatformOperatorBinding(userId: string, revokedAtMs: number): PlatformOperatorBindingRevocationOutcome {
+        validateBindingInput(userId, revokedAtMs);
+
+        const status = this.findPlatformOperatorStatus(userId);
+
+        if (status === undefined) {
+            return 'not-found';
+        }
+
+        if (status === 'revoked') {
+            return 'unchanged';
+        }
+
+        this.connection
+            .prepare("UPDATE platform_operator_bindings SET status = 'revoked', revoked_at_ms = ? WHERE user_id = ? AND status = 'active'")
+            .run(revokedAtMs, userId);
+
+        return 'revoked';
     }
 
     createInitialPlatformOperatorBinding(userId: string, createdAtMs: number): InitialPlatformOperatorBootstrapOutcome {
