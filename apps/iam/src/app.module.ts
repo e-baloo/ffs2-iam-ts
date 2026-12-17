@@ -153,6 +153,10 @@ import { SessionRetentionCleanupService } from './application/maintenance/Sessio
 import type { SessionRetentionMaintenancePort } from './application/ports/SessionRetentionMaintenancePort';
 import { SessionRetentionCleanupScheduler } from './adapters/outbound/scheduling/SessionRetentionCleanupScheduler';
 import { readSessionCleanupConfiguration } from './adapters/outbound/config/SessionCleanupConfiguration';
+import { readAuditCleanupConfiguration } from './adapters/outbound/config/AuditCleanupConfiguration';
+import { AuditRetentionCleanupScheduler } from './adapters/outbound/scheduling/AuditRetentionCleanupScheduler';
+import { MaintenanceLease } from './application/maintenance/MaintenanceLease';
+import type { MaintenanceLeasePort } from './application/ports/MaintenanceLeasePort';
 import type { AuditRetentionMaintenancePort } from './application/ports/AuditRetentionMaintenancePort';
 import type { AuditWriteMetricsPort } from './application/ports/AuditWriteMetricsPort';
 import type { ClockPort } from './application/ports/ClockPort';
@@ -1500,11 +1504,59 @@ const readSqliteDatabasePath = (): string => {
                     resolveSessionCleanupRetentionMs(durationParser, clock.now(), readSessionCleanupConfiguration().retention)
                 ),
         },
+        { provide: IAM_DI_TOKENS.MAINTENANCE_LEASES, useExisting: IAM_DI_TOKENS.SQLITE_RUNTIME },
+        {
+            provide: IAM_DI_TOKENS.MAINTENANCE_WORKER_ID,
+            inject: [COMMON_DI_TOKENS.UUID_V7],
+            useFactory: (uuidV7: UuidV7Port): string => uuidV7.generate(),
+        },
         {
             provide: SessionRetentionCleanupScheduler,
-            inject: [IAM_DI_TOKENS.SESSION_RETENTION_CLEANUP],
-            useFactory: (cleanup: SessionRetentionCleanupService) =>
-                new SessionRetentionCleanupScheduler(cleanup, readSessionCleanupConfiguration().intervalSeconds * 1_000),
+            inject: [
+                IAM_DI_TOKENS.SESSION_RETENTION_CLEANUP,
+                IAM_DI_TOKENS.MAINTENANCE_LEASES,
+                IAM_DI_TOKENS.MAINTENANCE_WORKER_ID,
+                COMMON_DI_TOKENS.CLOCK,
+            ],
+            useFactory: (
+                cleanup: SessionRetentionCleanupService,
+                leases: MaintenanceLeasePort,
+                workerId: string,
+                clock: ClockPort
+            ) => {
+                const intervalMs = readSessionCleanupConfiguration().intervalSeconds * 1_000;
+
+                return new SessionRetentionCleanupScheduler(
+                    cleanup,
+                    intervalMs,
+                    undefined,
+                    new MaintenanceLease(leases, clock, 'session-retention-cleanup', workerId, intervalMs)
+                );
+            },
+        },
+        {
+            provide: AuditRetentionCleanupScheduler,
+            inject: [
+                IAM_DI_TOKENS.AUDIT_RETENTION_CLEANUP,
+                IAM_DI_TOKENS.MAINTENANCE_LEASES,
+                IAM_DI_TOKENS.MAINTENANCE_WORKER_ID,
+                COMMON_DI_TOKENS.CLOCK,
+            ],
+            useFactory: (
+                cleanup: AuditRetentionCleanupService,
+                leases: MaintenanceLeasePort,
+                workerId: string,
+                clock: ClockPort
+            ) => {
+                const intervalMs = readAuditCleanupConfiguration().intervalSeconds * 1_000;
+
+                return new AuditRetentionCleanupScheduler(
+                    cleanup,
+                    intervalMs,
+                    undefined,
+                    new MaintenanceLease(leases, clock, 'audit-retention-cleanup', workerId, intervalMs)
+                );
+            },
         },
         {
             provide: OpenTelemetryMetricsBinding,

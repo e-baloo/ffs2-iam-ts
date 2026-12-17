@@ -88,6 +88,23 @@ describe('SessionRetentionCleanupScheduler', () => {
         expect(lines.join('')).not.toContain('user-42');
     });
 
+    it('skips a pass it does not hold the lease for', async () => {
+        vi.useFakeTimers();
+        const won = [false, true];
+        let attempts = 0;
+        const runOnce = vi.fn(async () => NOTHING);
+        const scheduler = new SessionRetentionCleanupScheduler({ runOnce }, 10, () => undefined, {
+            tryAcquire: () => won[attempts++] ?? true,
+        });
+
+        scheduler.onModuleInit();
+        await vi.advanceTimersByTimeAsync(10);
+        expect(runOnce).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(10);
+        expect(runOnce).toHaveBeenCalledTimes(1);
+        await scheduler.onModuleDestroy();
+    });
+
     it('rejects an invalid interval', () => {
         expect(() => new SessionRetentionCleanupScheduler({ runOnce: () => Promise.resolve(NOTHING) }, 0)).toThrow(RangeError);
     });

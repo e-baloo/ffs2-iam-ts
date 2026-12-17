@@ -38,6 +38,7 @@ import { CustomerSelectionController } from './adapters/inbound/http/CustomerSel
 import { CustomerSessionController } from './adapters/inbound/http/CustomerSessionController';
 import { HumanLoginController } from './adapters/inbound/http/HumanLoginController';
 import { SessionRetentionCleanupScheduler } from './adapters/outbound/scheduling/SessionRetentionCleanupScheduler';
+import { AuditRetentionCleanupScheduler } from './adapters/outbound/scheduling/AuditRetentionCleanupScheduler';
 import { KeycloakBootstrapController } from './adapters/inbound/http/KeycloakBootstrapController';
 import { KEYCLOAK_WEBAUTHN_UV_AMR } from './adapters/outbound/oidc/KeycloakAuthenticationEvidenceAdapter';
 import { SqliteUnitOfWorkAdapter } from './adapters/outbound/sqlite/SqliteUnitOfWorkAdapter';
@@ -118,6 +119,7 @@ const CONFIGURATION_KEYS = [
     'IAM_OPERATOR_ACCESS_TOKEN_AUDIENCE',
     'IAM_SESSION_CLEANUP_INTERVAL_SECONDS',
     'IAM_SESSION_CLEANUP_RETENTION',
+    'IAM_AUDIT_CLEANUP_INTERVAL_SECONDS',
 ] as const;
 
 describe('AppModule human HTTP transport composition', () => {
@@ -163,6 +165,19 @@ describe('AppModule human HTTP transport composition', () => {
             await testingModule.close();
         }
 
+        const audit = await composeWith({});
+
+        try {
+            expect(audit.get(AuditRetentionCleanupScheduler)).toBeInstanceOf(AuditRetentionCleanupScheduler);
+            expect(audit.get(IAM_DI_TOKENS.MAINTENANCE_WORKER_ID)).toMatch(/^[0-9a-f-]{36}$/);
+            expect(audit.get(IAM_DI_TOKENS.MAINTENANCE_LEASES).tryAcquire('probe', 'worker', 1_000, 10)).toBe(true);
+        } finally {
+            await audit.close();
+        }
+
+        await expect(composeWith({ IAM_AUDIT_CLEANUP_INTERVAL_SECONDS: '5' })).rejects.toThrow(
+            'The audit cleanup configuration is invalid.'
+        );
         await expect(composeWith({ IAM_SESSION_CLEANUP_RETENTION: 'PT1H' })).rejects.toThrow('SESSION_CLEANUP_RETENTION');
         await expect(composeWith({ IAM_SESSION_CLEANUP_RETENTION: 'P1M' })).rejects.toThrow('SESSION_CLEANUP_RETENTION');
         await expect(composeWith({ IAM_SESSION_CLEANUP_INTERVAL_SECONDS: '5' })).rejects.toThrow(
@@ -282,6 +297,8 @@ describe('AppModule ordinary human-login composition', () => {
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.PLATFORM_OPERATOR_MANAGER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.PLATFORM_OPERATOR_BINDING_AUDIT_EVENTS);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.SESSION_RETENTION_CLEANUP);
+        expect(exportedProviders).not.toContain(IAM_DI_TOKENS.MAINTENANCE_LEASES);
+        expect(exportedProviders).not.toContain(IAM_DI_TOKENS.MAINTENANCE_WORKER_ID);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.SESSION_RETENTION_MAINTENANCE);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.OPERATOR_SESSION_CREATOR);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.OPERATOR_SESSION_REFRESHER);

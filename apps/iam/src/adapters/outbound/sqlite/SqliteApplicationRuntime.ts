@@ -44,6 +44,8 @@ import type { AuditFailureLoggerPort } from '../../../application/ports/AuditFai
 import { UuidV7Schema } from '../../../types/UuidV7';
 import { SqliteAuditRetentionMaintenanceAdapter } from './SqliteAuditRetentionMaintenanceAdapter';
 import { SqliteSessionRetentionMaintenanceAdapter } from './SqliteSessionRetentionMaintenanceAdapter';
+import { SqliteMaintenanceLeaseAdapter } from './SqliteMaintenanceLeaseAdapter';
+import type { MaintenanceLeasePort } from '../../../application/ports/MaintenanceLeasePort';
 import type { SessionRetentionMaintenancePort } from '../../../application/ports/SessionRetentionMaintenancePort';
 import { ConsoleAuditFailureLoggerAdapter } from '../logging/ConsoleAuditFailureLoggerAdapter';
 import type {
@@ -58,12 +60,14 @@ export class SqliteApplicationRuntime
         OutboxDeliveryPort,
         OutboxMetricsPort,
         AuditRetentionMaintenancePort,
-        SessionRetentionMaintenancePort
+        SessionRetentionMaintenancePort,
+        MaintenanceLeasePort
 {
     private readonly unitOfWork: SqliteUnitOfWorkAdapter<IamTransactionPort>;
     private readonly outboxDelivery: SqliteOutboxDeliveryAdapter;
     private readonly auditRetention: SqliteAuditRetentionMaintenanceAdapter;
     private readonly sessionRetention: SqliteSessionRetentionMaintenanceAdapter;
+    private readonly maintenanceLeases: SqliteMaintenanceLeaseAdapter;
     private readonly auditFailureLogger: AuditFailureLoggerPort;
     readonly auditWriteMetrics: AuditWriteMetricsPort;
 
@@ -104,6 +108,7 @@ export class SqliteApplicationRuntime
         this.outboxDelivery = new SqliteOutboxDeliveryAdapter(unitOfWork.connectionForInfrastructure);
         this.auditRetention = new SqliteAuditRetentionMaintenanceAdapter(unitOfWork.connectionForInfrastructure);
         this.sessionRetention = new SqliteSessionRetentionMaintenanceAdapter(unitOfWork.connectionForInfrastructure);
+        this.maintenanceLeases = new SqliteMaintenanceLeaseAdapter(unitOfWork.connectionForInfrastructure);
     }
 
     runInTransaction<T>(
@@ -166,6 +171,10 @@ export class SqliteApplicationRuntime
 
     deletePublishedEvidence(eventIds: readonly string[]): number {
         return this.auditRetention.deletePublishedEvidence(eventIds);
+    }
+
+    tryAcquire(task: string, owner: string, nowMs: number, ttlMs: number): boolean {
+        return this.maintenanceLeases.tryAcquire(task, owner, nowMs, ttlMs);
     }
 
     purgeEndedCustomerSessions(notAfterMs: number, limit: number): number {

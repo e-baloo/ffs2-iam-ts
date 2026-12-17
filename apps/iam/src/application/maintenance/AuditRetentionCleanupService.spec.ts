@@ -150,3 +150,47 @@ const candidate = (eventId: string, occurredAtMs: number): PublishedAuditCandida
     eventId,
     occurredAtMs,
 });
+
+describe('audit retention cleanup drain', () => {
+    const old = (index: number) => candidate(`old-${index}`, nowMs - 40 * 86_400_000 + index);
+
+    class StatefulMaintenance implements AuditRetentionMaintenancePort {
+        calls = 0;
+
+        constructor(private remaining: PublishedAuditCandidate[]) {}
+
+        listPublishedCandidates(notAfterMs: number, limit: number): readonly PublishedAuditCandidate[] {
+            this.calls += 1;
+
+            return this.remaining.filter(entry => entry.occurredAtMs <= notAfterMs).slice(0, limit);
+        }
+
+        deletePublishedEvidence(eventIds: readonly string[]): number {
+            this.remaining = this.remaining.filter(entry => !eventIds.includes(entry.eventId));
+
+            return eventIds.length;
+        }
+    }
+
+    const service = (maintenance: AuditRetentionMaintenancePort, batchSize: number) =>
+        new AuditRetentionCleanupService(new DefaultConfigAdapter(), new Iso8601DurationParserAdapter(), maintenance, clock, batchSize);
+
+    it('keeps passing while a batch is full of eligible evidence and sums the counts', async () => {
+        const maintenance = new StatefulMaintenance(Array.from({ length: 25 }, (_, index) => old(index)));
+
+        await expect(service(maintenance, 10).drain()).resolves.toEqual({ scanned: 25, eligible: 25, deleted: 25 });
+        expect(maintenance.calls).toBe(3);
+    });
+
+    it('stops after one pass when nothing is eligible and bounds the number of rounds', async () => {
+        const young = new StatefulMaintenance([candidate('young', nowMs - 2 * 86_400_000)]);
+
+        await expect(service(young, 10).drain()).resolves.toEqual({ scanned: 1, eligible: 0, deleted: 0 });
+        expect(young.calls).toBe(1);
+
+        const huge = new StatefulMaintenance(Array.from({ length: 500 }, (_, index) => old(index)));
+
+        await expect(service(huge, 10).drain()).resolves.toMatchObject({ deleted: 200 });
+        expect(huge.calls).toBe(20);
+    });
+});

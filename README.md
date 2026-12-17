@@ -151,6 +151,16 @@ IAM removes ended sessions (revoked, or past their idle deadline) with their ref
 | `IAM_SESSION_CLEANUP_RETENTION` | `P7D` | ISO 8601 elapsed duration an ended session is kept before removal; minimum `P1D`, maximum `P30D`, no years or months. Audit and outbox events are never removed by it. |
 | `IAM_SESSION_CLEANUP_INTERVAL_SECONDS` | `3600` | Integer `60`–`86400` seconds between cleanup passes. |
 
+#### Audit cleanup and worker coordination
+
+The local audit-retention cleanup runs by default and removes only audit evidence already published in the outbox once it is older than the global `bc-audit` retention (`P30D`). It never removes anything in production until an outbox publisher is wired.
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `IAM_AUDIT_CLEANUP_INTERVAL_SECONDS` | `3600` | Integer `60`–`86400` seconds between audit cleanup passes; an out-of-range value stops startup. |
+
+When several IAM processes share one database, each periodic cleanup takes a lease stored in that database (term = its interval), so across processes it runs about once per interval.
+
 ### Separate local tooling variables
 
 These are for the isolated Keycloak POC or its browser test helper, not the IAM service:

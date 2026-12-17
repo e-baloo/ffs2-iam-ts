@@ -26,7 +26,9 @@ export class SessionRetentionCleanupScheduler implements OnModuleInit, OnModuleD
     constructor(
         private readonly cleanup: Readonly<{ runOnce(): Promise<SessionRetentionCleanupResult> }>,
         private readonly intervalMs: number,
-        private readonly write: (line: string) => void = line => process.stderr.write(`${line}\n`)
+        private readonly write: (line: string) => void = line => process.stderr.write(`${line}\n`),
+        /** When set, a pass runs only if this worker wins the shared lease (several workers, one run per interval). */
+        private readonly lease?: Readonly<{ tryAcquire(): boolean }>
     ) {
         if (!Number.isSafeInteger(intervalMs) || intervalMs < 1) {
             throw new RangeError('Session cleanup interval is invalid.');
@@ -62,6 +64,10 @@ export class SessionRetentionCleanupScheduler implements OnModuleInit, OnModuleD
 
     private async cycle(): Promise<void> {
         try {
+            if (this.lease !== undefined && !this.lease.tryAcquire()) {
+                return;
+            }
+
             const result = await this.cleanup.runOnce();
 
             if (result.customerSessions > 0 || result.operatorSessions > 0 || result.selectionContexts > 0) {

@@ -15,6 +15,7 @@ import type { ClockPort } from '../ClockPort';
 import type { AuditWriteMetricsPort } from '../AuditWriteMetricsPort';
 import type { AuditRetentionMaintenancePort } from '../AuditRetentionMaintenancePort';
 import type { SessionRetentionMaintenancePort } from '../SessionRetentionMaintenancePort';
+import type { MaintenanceLeasePort } from '../MaintenanceLeasePort';
 import type { SessionRetentionCleanupService } from '../../maintenance/SessionRetentionCleanupService';
 import type { AuditRetentionCleanupService } from '../../maintenance/AuditRetentionCleanupService';
 import type { CustomerConfigPort } from '../CustomerConfigPort';
@@ -97,6 +98,9 @@ export const IAM_DI_TOKENS = Object.freeze({
     CUSTOMER_CONFIG: createDiToken<CustomerConfigPort>({ bc: 'iam', binding: 'customer-config' }),
     AUDIT_WRITE_METRICS: createDiToken<AuditWriteMetricsPort>({ bc: 'iam', binding: 'audit-write-metrics' }),
     AUDIT_FAILURE_LOGGER: createDiToken<AuditFailureLoggerPort>({ bc: 'iam', binding: 'audit-failure-logger' }),
+    MAINTENANCE_LEASES: createDiToken<MaintenanceLeasePort>({ bc: 'iam', binding: 'maintenance-leases' }),
+    /** Random identity of this process for maintenance leases; never reused across restarts. */
+    MAINTENANCE_WORKER_ID: createDiToken<string>({ bc: 'iam', binding: 'maintenance-worker-id' }),
     SESSION_RETENTION_MAINTENANCE: createDiToken<SessionRetentionMaintenancePort>({
         bc: 'iam',
         binding: 'session-retention-maintenance',
