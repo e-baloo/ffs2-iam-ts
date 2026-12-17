@@ -86,6 +86,12 @@ export type ExternalIdentityReference = {
 };
 
 /** Transaction-scoped persistence for IAM Users and exact external identities. */
+export type ActiveExternalIdentity = Readonly<{
+    userId: string;
+    subject: string;
+    securityEpoch: UserSecurityEpoch;
+}>;
+
 export type UserIdentityRepositoryPort = {
     findUserStatus(userId: string): UserStatus | undefined;
     findUserSecurityEpoch(userId: string): UserSecurityEpoch | undefined;
@@ -103,6 +109,13 @@ export type UserIdentityRepositoryPort = {
         query: Readonly<{ userId: string; from: 'active' | 'suspended'; to: 'active' | 'suspended'; updatedAtMs: number }>
     ): boolean;
     findUserIdByExternalIdentity(issuer: string, subject: string): string | undefined;
+    /**
+     * Pages the identities of one issuer bound to an `active` User, ordered by `userId` (keyset pagination), with
+     * the epoch each was read at so a later write can fence against a concurrent change.
+     */
+    listActiveExternalIdentities(
+        query: Readonly<{ issuer: string; afterUserId?: string; limit: number }>
+    ): readonly ActiveExternalIdentity[];
     createUser(userId: string, status: UserStatus, createdAtMs: number): void;
     bindExternalIdentity(identity: ExternalIdentityReference, createdAtMs: number): void;
 };

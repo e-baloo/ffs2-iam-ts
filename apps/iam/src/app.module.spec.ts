@@ -26,6 +26,7 @@ import type { ManageRolesService } from './application/authorization/ManageRoles
 import type { AuthorizeMachineOperationService } from './application/machines/AuthorizeMachineOperationService';
 import { AuthorizeCustomerOperationService } from './application/authorization/AuthorizeCustomerOperationService';
 import { LogoutCustomerSessionService } from './application/sessions/LogoutCustomerSessionService';
+import { ProviderAccountStatusSynchronizationScheduler } from './adapters/outbound/scheduling/ProviderAccountStatusSynchronizationScheduler';
 import { ReloadCustomerAccessTokenRuntimeConfigurationService } from './application/configuration/ReloadCustomerAccessTokenRuntimeConfigurationService';
 import { AppModule } from './app.module';
 import type { KeycloakHumanLoginFlowPort } from './application/authentication/KeycloakHumanLoginFlowPort';
@@ -61,6 +62,12 @@ const IAM_AUDIENCE = 'ffs2-api';
 const IAM_KEY_ID = 'synthetic-iam-signing-key';
 
 const CONFIGURATION_KEYS = [
+    'IAM_KEYCLOAK_STATUS_ISSUER',
+    'IAM_KEYCLOAK_STATUS_CLIENT_ID',
+    'IAM_KEYCLOAK_STATUS_CLIENT_SECRET',
+    'IAM_KEYCLOAK_STATUS_ALLOW_INSECURE_LOCALHOST',
+    'IAM_KEYCLOAK_STATUS_SYNC_INTERVAL_SECONDS',
+    'IAM_KEYCLOAK_STATUS_SYNC_MAX_SUSPENSIONS_PER_CYCLE',
     'IAM_KEYCLOAK_CONNECTION_ID',
     'IAM_KEYCLOAK_ISSUER',
     'IAM_KEYCLOAK_CLIENT_ID',
@@ -124,11 +131,19 @@ describe('AppModule human HTTP transport composition', () => {
         }
     };
 
+    it('refuses to start with a partial account status synchronization configuration', async () => {
+        await expect(composeWith({ IAM_KEYCLOAK_STATUS_ISSUER: 'https://keycloak.example.test/realms/iam' })).rejects.toThrow(
+            'The Keycloak account status synchronization configuration is invalid.'
+        );
+    });
+
     it('leaves the HTTP configuration and every selection service unset without configuration', async () => {
         const testingModule = await composeWith({});
 
         try {
             expect(testingModule.get(IAM_DI_TOKENS.HUMAN_HTTP_CONFIGURATION)).toBeNull();
+            expect(testingModule.get(IAM_DI_TOKENS.PROVIDER_ACCOUNT_STATUS_SYNCHRONIZER)).toBeNull();
+            expect(testingModule.get(ProviderAccountStatusSynchronizationScheduler)).toBeNull();
             expect(testingModule.get(IAM_DI_TOKENS.CUSTOMER_SELECTION_LISTER)).toBeNull();
             expect(testingModule.get(IAM_DI_TOKENS.CUSTOMER_SELECTION_CONFIRMER)).toBeNull();
             expect(testingModule.get(IAM_DI_TOKENS.CUSTOMER_SELECTION_CANCELLER)).toBeNull();
@@ -199,6 +214,8 @@ describe('AppModule ordinary human-login composition', () => {
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.MEMBERSHIP_LABEL_SETTER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.MEMBERSHIP_STATUS_SETTER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.USER_STATUS_MANAGER);
+        expect(exportedProviders).not.toContain(IAM_DI_TOKENS.PROVIDER_ACCOUNT_STATUS_SYNCHRONIZER);
+        expect(exportedProviders).not.toContain(ProviderAccountStatusSynchronizationScheduler);
         expect(exportedProviders).not.toContain(LogoutCustomerSessionService);
         expect(exportedProviders).not.toContain(ReloadCustomerAccessTokenRuntimeConfigurationService);
         expect(exportedProviders).not.toContain(ResolveMachinePrincipalService);
@@ -344,6 +361,9 @@ describe('AppModule ordinary human-login composition', () => {
                 IAM_KEYCLOAK_HUMAN_LOGIN_REDIRECT_URI: HUMAN_REDIRECT_URI,
                 IAM_KEYCLOAK_HUMAN_LOGIN_CLOCK_UNCERTAINTY_MS: '1000',
                 IAM_CUSTOMER_ACCESS_TOKEN_RUNTIME_CONFIGURATION_FILE: runtimeConfigurationFile,
+                IAM_KEYCLOAK_STATUS_ISSUER: 'https://keycloak.example.test/realms/iam',
+                IAM_KEYCLOAK_STATUS_CLIENT_ID: 'synthetic-status-reader',
+                IAM_KEYCLOAK_STATUS_CLIENT_SECRET: 'synthetic-status-reader-secret',
             });
 
             globalThis.fetch = syntheticFetch;
@@ -402,6 +422,8 @@ describe('AppModule ordinary human-login composition', () => {
             expect(roleAssignmentManager).not.toBeNull();
             expect(adminProvisioner).not.toBeNull();
             expect(userStatusManager).not.toBeNull();
+            expect(testingModule.get(IAM_DI_TOKENS.PROVIDER_ACCOUNT_STATUS_SYNCHRONIZER)).not.toBeNull();
+            expect(testingModule.get(ProviderAccountStatusSynchronizationScheduler)).not.toBeNull();
             expect(machineSigner).not.toBeNull();
             expect(machineVerifier).not.toBeNull();
             expect(machineTokenIssuance).toBeNull();

@@ -44,7 +44,7 @@ export const AUDIT_EVENT_CATALOG = Object.freeze({
         'external-identity-already-bound',
         'invalid-command',
     ] as const),
-    'user.identity.suspended': Object.freeze(['completed'] as const),
+    'user.identity.suspended': Object.freeze(['completed', 'provider-account-disabled'] as const),
     'user.identity.reactivated': Object.freeze(['completed'] as const),
     'user.identity.status_change_denied': Object.freeze([
         'actor-not-authorized',

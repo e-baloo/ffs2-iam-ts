@@ -12,6 +12,7 @@
 
 import type Database from 'better-sqlite3';
 import type {
+    ActiveExternalIdentity,
     ExternalIdentityReference,
     UserIdentityRepositoryPort,
     UserSecurityEpoch,
@@ -23,6 +24,12 @@ type UserStatusRow = {
 };
 
 type UserSecurityEpochRow = {
+    readonly security_epoch: number;
+};
+
+type ActiveExternalIdentityRow = {
+    readonly user_id: string;
+    readonly subject: string;
     readonly security_epoch: number;
 };
 
@@ -108,6 +115,33 @@ export class SqliteUserIdentityRepository implements UserIdentityRepositoryPort 
             .get(issuer, subject) as ExternalIdentityRow | undefined;
 
         return row?.user_id;
+    }
+
+    listActiveExternalIdentities(
+        query: Readonly<{ issuer: string; afterUserId?: string; limit: number }>
+    ): readonly ActiveExternalIdentity[] {
+        if (query.issuer.length === 0 || !Number.isSafeInteger(query.limit) || query.limit < 1 || query.limit > 500) {
+            throw new TypeError('Active external identity listing query is invalid.');
+        }
+
+        const rows = this.connection
+            .prepare(`
+                SELECT external_identities.user_id, external_identities.subject, users.security_epoch
+                FROM external_identities
+                INNER JOIN users ON users.user_id = external_identities.user_id
+                WHERE external_identities.issuer = ?
+                    AND users.status = 'active'
+                    AND external_identities.user_id > ?
+                ORDER BY external_identities.user_id
+                LIMIT ?
+            `)
+            .all(query.issuer, query.afterUserId ?? '', query.limit) as ActiveExternalIdentityRow[];
+
+        return Object.freeze(
+            rows.map(row =>
+                Object.freeze({ userId: row.user_id, subject: row.subject, securityEpoch: row.security_epoch })
+            )
+        );
     }
 
     createUser(userId: string, status: UserStatus, createdAtMs: number): void {

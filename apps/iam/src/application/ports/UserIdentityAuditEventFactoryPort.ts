@@ -42,6 +42,8 @@ export type UserIdentityProvisioningAuditInput = {
 /** A status change names the User only; the actor is the operator (or later the system) in `context`. */
 export type UserStatusAuditInput = {
     readonly userId: string;
+    /** Only a suspension can carry `provider-account-disabled`; the default is `completed`. */
+    readonly reasonCode?: 'provider-account-disabled';
     readonly occurredAtMs: number;
     readonly context: UserIdentityProvisioningAuditContext;
 };

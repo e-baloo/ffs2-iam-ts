@@ -19,7 +19,7 @@ export class CatalogUserIdentityAuditEventFactoryAdapter implements UserIdentity
     constructor(private readonly uuidV7: UuidV7Port) {}
 
     userSuspended(input: Parameters<UserIdentityAuditEventFactoryPort['userSuspended']>[0]) {
-        return this.statusEvent('user.identity.suspended', 'completed', input);
+        return this.statusEvent('user.identity.suspended', input.reasonCode ?? 'completed', input);
     }
 
     userReactivated(input: Parameters<UserIdentityAuditEventFactoryPort['userReactivated']>[0]) {

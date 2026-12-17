@@ -17,11 +17,11 @@ import {
     readNowMs,
 } from '../authorization/RoleManagementSupport';
 import { executeAuditedCommand, IamCommandDenied } from '../commands/executeAuditedCommand';
-import type { AuditEvent } from '../ports/AuditOutboxPort';
 import type { ClockPort } from '../ports/ClockPort';
 import type { CustomerSessionAuditEventFactoryPort } from '../ports/CustomerSessionAuditEventFactoryPort';
 import type { IamTransactionPort, IamUnitOfWorkPort } from '../ports/IamTransactionPort';
 import type { UserIdentityAuditEventFactoryPort, UserStatusDenialReason } from '../ports/UserIdentityAuditEventFactoryPort';
+import { suspendActiveUserInTransaction } from './SuspendActiveUserInTransaction';
 
 export type UserStatusCommand = Readonly<{
     userId: string;
@@ -128,24 +128,15 @@ export class ManageUserStatusService {
                 return deny('last-platform-operator', userId);
             }
 
-            const epoch = transaction.identities.findUserSecurityEpoch(userId);
-
-            // Only an active User's epoch can advance, so this precedes the status change.
-            if (epoch === undefined || transaction.identities.advanceUserSecurityEpoch(userId, epoch, nowMs) === undefined) {
-                throw new Error('User security epoch could not be advanced inside its transaction.');
-            }
-
-            const revokedCustomers = transaction.sessions.revokeActiveSessionsForUser({ userId, revokedAtMs: nowMs });
-
-            this.changeStatus(transaction, userId, 'active', 'suspended', nowMs);
-
-            const events: AuditEvent[] = [this.auditEvents.userSuspended(input)];
-
-            for (const customerId of revokedCustomers) {
-                events.push(this.sessionAuditEvents.customerSessionRevoked({ userId, customerId, occurredAtMs: nowMs, context }));
-            }
-
-            return { value: Object.freeze({ userId, outcome: 'changed' as const }), auditEvents: Object.freeze(events) };
+            return {
+                value: Object.freeze({ userId, outcome: 'changed' as const }),
+                auditEvents: suspendActiveUserInTransaction(
+                    transaction,
+                    { userId, nowMs, context },
+                    this.auditEvents,
+                    this.sessionAuditEvents
+                ),
+            };
         });
     }
 

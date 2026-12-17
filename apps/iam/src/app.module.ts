@@ -102,6 +102,10 @@ import { CustomerSelectionController } from './adapters/inbound/http/CustomerSel
 import { CustomerSessionController } from './adapters/inbound/http/CustomerSessionController';
 import { readKeycloakHumanLoginConfiguration } from './adapters/outbound/config/KeycloakHumanLoginConfiguration';
 import { readKeycloakMachineClientCredentialsConfiguration } from './adapters/outbound/config/KeycloakMachineClientCredentialsConfiguration';
+import { readKeycloakAccountStatusSyncConfiguration } from './adapters/outbound/config/KeycloakAccountStatusSyncConfiguration';
+import { KeycloakAccountStatusReaderAdapter } from './adapters/outbound/oidc/KeycloakAccountStatusReaderAdapter';
+import { ProviderAccountStatusSynchronizationScheduler } from './adapters/outbound/scheduling/ProviderAccountStatusSynchronizationScheduler';
+import { SynchronizeProviderAccountStatusService } from './application/maintenance/SynchronizeProviderAccountStatusService';
 import { KeycloakMachineClientCredentialsAuthenticatorAdapter } from './adapters/outbound/oidc/KeycloakMachineClientCredentialsAuthenticatorAdapter';
 import { COMMON_DI_TOKENS, IAM_DI_TOKENS } from './application/ports/di/tokens';
 import { HealthController } from './health/HealthController';
@@ -715,6 +719,46 @@ const readSqliteDatabasePath = (): string => {
                           sessionAuditEvents,
                           humanLoginConfiguration.clockUncertaintyMs
                       );
+            },
+        },
+        {
+            provide: IAM_DI_TOKENS.PROVIDER_ACCOUNT_STATUS_SYNCHRONIZER,
+            inject: [
+                IAM_DI_TOKENS.SQLITE_RUNTIME,
+                COMMON_DI_TOKENS.CLOCK,
+                IAM_DI_TOKENS.USER_IDENTITY_AUDIT_EVENTS,
+                IAM_DI_TOKENS.CUSTOMER_SESSION_AUDIT_EVENTS,
+            ],
+            useFactory: (
+                unitOfWork: IamUnitOfWorkPort,
+                clock: ClockPort,
+                auditEvents: UserIdentityAuditEventFactoryPort,
+                sessionAuditEvents: CustomerSessionAuditEventFactoryPort
+            ): SynchronizeProviderAccountStatusService | null => {
+                // Absent reader configuration disables detection entirely; a partial one fails startup.
+                const configuration = readKeycloakAccountStatusSyncConfiguration();
+
+                return configuration === undefined
+                    ? null
+                    : new SynchronizeProviderAccountStatusService(
+                          unitOfWork,
+                          new KeycloakAccountStatusReaderAdapter(configuration),
+                          clock,
+                          auditEvents,
+                          sessionAuditEvents,
+                          configuration.maxSuspensionsPerCycle
+                      );
+            },
+        },
+        {
+            provide: ProviderAccountStatusSynchronizationScheduler,
+            inject: [IAM_DI_TOKENS.PROVIDER_ACCOUNT_STATUS_SYNCHRONIZER],
+            useFactory: (synchronizer: SynchronizeProviderAccountStatusService | null) => {
+                const configuration = readKeycloakAccountStatusSyncConfiguration();
+
+                return synchronizer === null || configuration === undefined
+                    ? null
+                    : new ProviderAccountStatusSynchronizationScheduler(synchronizer, configuration.intervalSeconds * 1_000);
             },
         },
         {
