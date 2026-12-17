@@ -15,11 +15,20 @@ import { FastifyAdapter } from '@nestjs/platform-fastify';
 import { Test } from '@nestjs/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { IAM_DI_TOKENS } from '../../../application/ports/di/tokens';
+import { numberedPageSchema } from '../../../contracts/http/CommonHttpContract';
+import {
+    ApprovePermissionCatalogResponseSchema,
+    ImportPermissionCatalogResponseSchema,
+    PlatformOperatorItemSchema,
+    ProvisionCustomerAdministratorResponseSchema,
+    RevokePermissionCatalogApprovalResponseSchema,
+} from '../../../contracts/http/OperatorAdministrationHttpContract';
 import { OperatorController } from './OperatorController';
 
 const BEARER = { authorization: 'Bearer header.payload.signature' };
 const JSON_HEADERS = { ...BEARER, 'content-type': 'application/json' };
 const OPERATOR = Object.freeze({ userId: 'operator-1', sessionId: 'session-1', customerId: '1000000009' });
+const ROLE_ID = '018f47a2-7b3c-7def-8abc-00000000a001';
 
 describe('OperatorController', () => {
     describe('guard', () => {
@@ -233,7 +242,8 @@ describe('OperatorController', () => {
                 const response = await f.provision('1000000001', 'user-a');
 
                 expect(response.statusCode).toBe(201);
-                expect(response.json()).toEqual({ role_id: 'role-1', user_id: 'user-a', role_created: true });
+                expect(response.json()).toEqual({ role_id: ROLE_ID, user_id: 'user-a', role_created: true });
+                expect(ProvisionCustomerAdministratorResponseSchema.safeParse(response.json()).success).toBe(true);
             } finally {
                 await f.close();
             }
@@ -449,6 +459,7 @@ describe('OperatorController', () => {
 
                 expect(response.statusCode).toBe(200);
                 expect(response.json().items[0]).toMatchObject({ user_id: 'op-a', binding_status: 'active' });
+                expect(numberedPageSchema(PlatformOperatorItemSchema).safeParse(response.json()).success).toBe(true);
                 expect(f.lister.execute).toHaveBeenCalledExactlyOnceWith({ page: 2, page_size: 10 });
                 expect(f.authorizer.execute).toHaveBeenLastCalledWith({
                     accessToken: 'header.payload.signature',
@@ -530,6 +541,7 @@ describe('OperatorController', () => {
                     added_permission_ids: ['crm:contact.read'],
                     removed_permission_ids: [],
                 });
+                expect(ImportPermissionCatalogResponseSchema.safeParse(created.json()).success).toBe(true);
                 expect(f.importer.execute).toHaveBeenCalledExactlyOnceWith({
                     manifest: MANIFEST,
                     authenticatedOperator: OPERATOR,
@@ -593,6 +605,7 @@ describe('OperatorController', () => {
                 const created = await f.approveCatalog(PATH, APPROVAL);
 
                 expect(created.statusCode).toBe(201);
+                expect(ApprovePermissionCatalogResponseSchema.safeParse(created.json()).success).toBe(true);
                 expect(created.json()).toEqual({
                     catalog_namespace: 'crm',
                     customer_id: '1000000001',
@@ -690,6 +703,7 @@ describe('OperatorController', () => {
                 const revoked = await f.revokeCatalog(PATH);
 
                 expect(revoked.statusCode).toBe(200);
+                expect(RevokePermissionCatalogApprovalResponseSchema.safeParse(revoked.json()).success).toBe(true);
                 expect(revoked.json()).toEqual({
                     catalog_namespace: 'crm',
                     customer_id: '1000000001',
@@ -766,7 +780,7 @@ const fixture = async (overrides: Overrides = {}) => {
     const provisioner = {
         provision: vi.fn((_command: unknown): unknown => ({
             status: 'completed',
-            value: { roleId: 'role-1', userId: 'user-a', roleCreated: true },
+            value: { roleId: ROLE_ID, userId: 'user-a', roleCreated: true },
         })),
     };
     const operators = {

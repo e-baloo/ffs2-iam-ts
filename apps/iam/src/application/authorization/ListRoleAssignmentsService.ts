@@ -12,6 +12,9 @@
 
 import { buildNumberedPage, normalizeNumberedPageRequest, type NumberedPage, type NumberedPageRequest } from '../pagination/NumberedPage';
 import type { IamUnitOfWorkPort } from '../ports/IamTransactionPort';
+import type { RoleAssignmentListItem } from '../../contracts/http/OperatorReadHttpContract';
+
+export type { RoleAssignmentListItem };
 
 export type ListRoleAssignmentsCommand = NumberedPageRequest &
     Readonly<{
@@ -19,14 +22,6 @@ export type ListRoleAssignmentsCommand = NumberedPageRequest &
         customerId: string;
         roleId: string;
     }>;
-
-export type RoleAssignmentListItem = Readonly<{
-    principal_kind: 'user' | 'machine-principal';
-    principal_id: string;
-    /** The owning customer's display label for a User holder; always null for a machine principal. */
-    label: string | null;
-    created_at_ms: number;
-}>;
 
 /**
  * Read-only numbered page of who holds one role. It does not authorize: the caller must already hold

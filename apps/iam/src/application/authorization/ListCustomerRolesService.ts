@@ -12,20 +12,15 @@
 
 import { buildNumberedPage, normalizeNumberedPageRequest, type NumberedPage, type NumberedPageRequest } from '../pagination/NumberedPage';
 import type { IamUnitOfWorkPort } from '../ports/IamTransactionPort';
+import type { CustomerRoleListItem } from '../../contracts/http/OperatorReadHttpContract';
+
+export type { CustomerRoleListItem };
 
 export type ListCustomerRolesCommand = NumberedPageRequest &
     Readonly<{
         /** The session customer from an already authorized principal; a request can never name another one. */
         customerId: string;
     }>;
-
-/** One role as administrators see it. Its rules are read per role by a later, separately authorized route. */
-export type CustomerRoleListItem = Readonly<{
-    id: string;
-    name: string;
-    allow_count: number;
-    deny_count: number;
-}>;
 
 /**
  * Read-only, numbered-page list of one customer's customer-scoped roles. It does not authorize: the caller must

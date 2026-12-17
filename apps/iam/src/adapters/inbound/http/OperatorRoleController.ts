@@ -22,6 +22,8 @@ import { IAM_DI_TOKENS } from '../../../application/ports/di/tokens';
 import { isValidPermissionId } from '../../../domain/authorization/PermissionSelector';
 import { CustomerIdSchema, ServicePrincipalIdSchema, TenantIdSchema } from '../../../domain/identifiers';
 import { UuidV7Schema } from '../../../types/UuidV7';
+import { ApiContract } from '../../../contracts/http/HttpOperationContract';
+import { CreateRoleBodySchema, operatorRoleContracts } from '../../../contracts/http/OperatorRoleHttpContract';
 import {
     AuthorizedPlatformOperator,
     PlatformOperatorGuard,
@@ -33,7 +35,6 @@ import {
     UNAVAILABLE_BODY,
     USER_ID_PATTERN,
     hasJsonContentType,
-    isPlainObject,
     sendJson,
     type HttpReply,
     type HttpRequest,
@@ -66,6 +67,7 @@ export class OperatorRoleController {
     /** Creates an empty customer-owned role; the body is exactly `{"name": string}`. `201 {role_id}`. */
     @Post('customers/:customerId/roles')
     @RequirePlatformOperator({ requireRecentProof: true })
+    @ApiContract(operatorRoleContracts.createCustomerRole)
     createCustomerRole(
         @Param('customerId') customerId: string,
         @Req() request: HttpRequest,
@@ -80,6 +82,7 @@ export class OperatorRoleController {
     /** Creates an empty tenant-owned role (same body and answers as the customer-owned one). */
     @Post('customers/:customerId/tenants/:tenantId/roles')
     @RequirePlatformOperator({ requireRecentProof: true })
+    @ApiContract(operatorRoleContracts.createTenantRole)
     createTenantRole(
         @Param('customerId') customerId: string,
         @Param('tenantId') tenantId: string,
@@ -95,6 +98,7 @@ export class OperatorRoleController {
     /** Deletes an empty role (no permission, deny or assignment left): `204`; a role that is not empty is `409`. */
     @Delete('roles/:roleId')
     @RequirePlatformOperator({ requireRecentProof: true })
+    @ApiContract(operatorRoleContracts.deleteRole)
     deleteRole(
         @Param('roleId') roleId: string,
         @AuthorizedPlatformOperator() operator: Operator,
@@ -108,6 +112,7 @@ export class OperatorRoleController {
     /** Allows one exact PermissionId on a role (imported and approved for its customer): `204`. */
     @Put('roles/:roleId/permissions/:permissionId')
     @RequirePlatformOperator({ requireRecentProof: true })
+    @ApiContract(operatorRoleContracts.addPermission)
     addPermission(
         @Param('roleId') roleId: string,
         @Param('permissionId') permissionId: string,
@@ -132,6 +137,7 @@ export class OperatorRoleController {
 
     @Delete('roles/:roleId/permissions/:permissionId')
     @RequirePlatformOperator({ requireRecentProof: true })
+    @ApiContract(operatorRoleContracts.removePermission)
     removePermission(
         @Param('roleId') roleId: string,
         @Param('permissionId') permissionId: string,
@@ -157,6 +163,7 @@ export class OperatorRoleController {
     /** Attaches an exact Deny rule to a role (the PermissionId only has to be imported): `204`. */
     @Put('roles/:roleId/denies/:permissionId')
     @RequirePlatformOperator({ requireRecentProof: true })
+    @ApiContract(operatorRoleContracts.addDeny)
     addDeny(
         @Param('roleId') roleId: string,
         @Param('permissionId') permissionId: string,
@@ -181,6 +188,7 @@ export class OperatorRoleController {
 
     @Delete('roles/:roleId/denies/:permissionId')
     @RequirePlatformOperator({ requireRecentProof: true })
+    @ApiContract(operatorRoleContracts.removeDeny)
     removeDeny(
         @Param('roleId') roleId: string,
         @Param('permissionId') permissionId: string,
@@ -206,6 +214,7 @@ export class OperatorRoleController {
     /** Assigns a role to an active User inside the role's owner scope: `204`; a repeat is `409 assignment-already-exists`. */
     @Put('roles/:roleId/users/:userId')
     @RequirePlatformOperator({ requireRecentProof: true })
+    @ApiContract(operatorRoleContracts.assignRoleToUser)
     assignRoleToUser(
         @Param('roleId') roleId: string,
         @Param('userId') userId: string,
@@ -223,6 +232,7 @@ export class OperatorRoleController {
 
     @Delete('roles/:roleId/users/:userId')
     @RequirePlatformOperator({ requireRecentProof: true })
+    @ApiContract(operatorRoleContracts.unassignRoleFromUser)
     unassignRoleFromUser(
         @Param('roleId') roleId: string,
         @Param('userId') userId: string,
@@ -241,6 +251,7 @@ export class OperatorRoleController {
     /** Assigns a role to an active machine principal of the role's customer: `204`. */
     @Put('roles/:roleId/machine-principals/:servicePrincipalId')
     @RequirePlatformOperator({ requireRecentProof: true })
+    @ApiContract(operatorRoleContracts.assignRoleToMachinePrincipal)
     assignRoleToMachinePrincipal(
         @Param('roleId') roleId: string,
         @Param('servicePrincipalId') servicePrincipalId: string,
@@ -252,6 +263,7 @@ export class OperatorRoleController {
 
     @Delete('roles/:roleId/machine-principals/:servicePrincipalId')
     @RequirePlatformOperator({ requireRecentProof: true })
+    @ApiContract(operatorRoleContracts.unassignRoleFromMachinePrincipal)
     unassignRoleFromMachinePrincipal(
         @Param('roleId') roleId: string,
         @Param('servicePrincipalId') servicePrincipalId: string,
@@ -266,13 +278,13 @@ export class OperatorRoleController {
             return sendJson(reply, 415, { error: 'unsupported-media-type' });
         }
 
-        const body = request.body;
+        const body = CreateRoleBodySchema.safeParse(request.body);
 
-        if (!isPlainObject(body) || Object.keys(body).length !== 1 || typeof body.name !== 'string') {
+        if (!body.success) {
             return sendJson(reply, 400, { error: 'invalid-request' });
         }
 
-        const name = body.name;
+        const name = body.data.name;
 
         if (operator === undefined) {
             return sendJson(reply, 403, { error: 'forbidden' });

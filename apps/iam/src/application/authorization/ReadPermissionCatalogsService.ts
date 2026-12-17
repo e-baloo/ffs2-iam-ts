@@ -20,31 +20,13 @@ import {
     type NumberedPageRequest,
 } from '../pagination/NumberedPage';
 import type { IamUnitOfWorkPort } from '../ports/IamTransactionPort';
+import type {
+    CustomerCatalogApprovalItem,
+    PermissionCatalogListItem,
+    PermissionIdListItem,
+} from '../../contracts/http/OperatorReadHttpContract';
 
-type Revision = Readonly<{ catalog_version: number; manifest_sha256: string }>;
-
-/** One imported catalog without its PermissionIds, which are a separate bounded page. */
-export type PermissionCatalogListItem = Readonly<{
-    catalog_namespace: string;
-    resource_identifier: string;
-    revision: Revision;
-    permission_count: number;
-    imported_at_ms: number;
-    imported_by_operator_user_id: string | null;
-}>;
-
-/** One customer's approval of a catalog; the scope PermissionIds are a separate bounded page. */
-export type CustomerCatalogApprovalItem = Readonly<{
-    catalog_namespace: string;
-    customer_id: string;
-    /** Catalog revision as it is now; compare with the revision the operator reviewed before approving again. */
-    current_revision: Revision;
-    approved_permission_count: number;
-    approved_at_ms: number;
-    approved_by_operator_user_id: string | null;
-}>;
-
-export type PermissionIdListItem = Readonly<{ permission_id: string }>;
+export type { CustomerCatalogApprovalItem, PermissionCatalogListItem, PermissionIdListItem };
 
 /**
  * Read-only views of imported permission catalogs and of one customer's approvals of them, for an operator
@@ -175,7 +157,7 @@ const offsetOf = (request: Required<NumberedPageRequest>) =>
 
 const toPermissionItem = (permissionId: string): PermissionIdListItem => Object.freeze({ permission_id: permissionId });
 
-const toRevision = (revision: Readonly<{ catalogVersion: number; manifestSha256: string }>): Revision =>
+const toRevision = (revision: Readonly<{ catalogVersion: number; manifestSha256: string }>): PermissionCatalogListItem['revision'] =>
     Object.freeze({
         catalog_version: revision.catalogVersion,
         manifest_sha256: revision.manifestSha256,

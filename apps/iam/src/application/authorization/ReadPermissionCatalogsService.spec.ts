@@ -10,6 +10,11 @@
  * See LICENSE.md for the full license terms.
  */
 
+import { numberedPageSchema } from '../../contracts/http/CommonHttpContract';
+import {
+    CustomerCatalogApprovalItemSchema,
+    PermissionCatalogItemSchema,
+} from '../../contracts/http/OperatorReadHttpContract';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -48,6 +53,7 @@ describe('ReadPermissionCatalogsService', () => {
                 ],
                 pagination: { page: 1, page_size: 25, total_items: 2, total_pages: 1 },
             });
+            expect(numberedPageSchema(PermissionCatalogItemSchema).safeParse(service.listCatalogs()).success).toBe(true);
             expect(service.getCatalog('erp')).toMatchObject({
                 catalog_namespace: 'erp',
                 permission_count: 0,
@@ -111,6 +117,9 @@ describe('ReadPermissionCatalogsService', () => {
                 ],
                 pagination: { page: 1, page_size: 25, total_items: 2, total_pages: 1 },
             });
+            expect(
+                numberedPageSchema(CustomerCatalogApprovalItemSchema).safeParse(service.listCustomerApprovals(ALPHA)).success
+            ).toBe(true);
             expect(service.listCustomerApprovals(BETA)?.items.map(item => item.catalog_namespace)).toEqual(['crm']);
             expect(service.listCustomerApprovals('1000000099')?.pagination.total_items).toBe(0); // unknown customer: empty
             expect(service.listCustomerApprovals('not-a-customer')).toBeUndefined();

@@ -21,6 +21,12 @@ import type { ManageUserStatusService } from '../../../application/identities/Ma
 import { IAM_DI_TOKENS } from '../../../application/ports/di/tokens';
 import { CustomerIdSchema } from '../../../domain/identifiers';
 import { SlugSchema } from '../../../types/Slug';
+import { ApiContract } from '../../../contracts/http/HttpOperationContract';
+import {
+    CatalogApprovalBodySchema,
+    UserStatusBodySchema,
+    operatorAdministrationContracts,
+} from '../../../contracts/http/OperatorAdministrationHttpContract';
 import {
     AuthorizedPlatformOperator,
     PlatformOperatorGuard,
@@ -32,9 +38,7 @@ import {
     UNAVAILABLE_BODY,
     USER_ID_PATTERN,
     hasJsonContentType,
-    isPlainObject,
     readNumberedPageQuery,
-    readStatusBody,
     sendJson,
     type HttpReply,
     type HttpRequest,
@@ -74,6 +78,7 @@ export class OperatorController {
      */
     @Put('users/:userId/status')
     @RequirePlatformOperator({ requireRecentProof: true })
+    @ApiContract(operatorAdministrationContracts.setUserStatus)
     setUserStatus(
         @Param('userId') userId: string,
         @Req() request: HttpRequest,
@@ -84,7 +89,8 @@ export class OperatorController {
             return sendJson(reply, 415, { error: 'unsupported-media-type' });
         }
 
-        const status = readStatusBody(request.body);
+        const parsedStatus = UserStatusBodySchema.safeParse(request.body);
+        const status = parsedStatus.success ? parsedStatus.data.status : undefined;
 
         if (status === undefined) {
             return sendJson(reply, 400, { error: 'invalid-request' });
@@ -133,6 +139,7 @@ export class OperatorController {
      */
     @Post('customers/:customerId/administrators/:userId')
     @RequirePlatformOperator({ requireRecentProof: true })
+    @ApiContract(operatorAdministrationContracts.provisionCustomerAdministrator)
     provisionCustomerAdministrator(
         @Param('customerId') customerId: string,
         @Param('userId') userId: string,
@@ -190,6 +197,7 @@ export class OperatorController {
      */
     @Get('operators')
     @RequirePlatformOperator({ requireRecentProof: false })
+    @ApiContract(operatorAdministrationContracts.listOperators)
     listOperators(@Req() request: HttpRequest, @Res() reply: HttpReply): HttpReply {
         const page = readNumberedPageQuery(request.query);
 
@@ -215,6 +223,7 @@ export class OperatorController {
      */
     @Put('users/:userId/operator-binding')
     @RequirePlatformOperator({ requireRecentProof: true })
+    @ApiContract(operatorAdministrationContracts.grantOperatorBinding)
     grantOperatorBinding(
         @Param('userId') userId: string,
         @AuthorizedPlatformOperator() operator: AuthorizedPlatformOperatorPrincipal | undefined,
@@ -230,6 +239,7 @@ export class OperatorController {
      */
     @Delete('users/:userId/operator-binding')
     @RequirePlatformOperator({ requireRecentProof: true })
+    @ApiContract(operatorAdministrationContracts.revokeOperatorBinding)
     revokeOperatorBinding(
         @Param('userId') userId: string,
         @AuthorizedPlatformOperator() operator: AuthorizedPlatformOperatorPrincipal | undefined,
@@ -248,6 +258,7 @@ export class OperatorController {
      */
     @Post('permission-catalogs')
     @RequirePlatformOperator({ requireRecentProof: true })
+    @ApiContract(operatorAdministrationContracts.importPermissionCatalog)
     importPermissionCatalog(
         @Req() request: HttpRequest,
         @AuthorizedPlatformOperator() operator: AuthorizedPlatformOperatorPrincipal | undefined,
@@ -310,6 +321,7 @@ export class OperatorController {
      */
     @Put('customers/:customerId/permission-catalogs/:catalogNamespace/approval')
     @RequirePlatformOperator({ requireRecentProof: true })
+    @ApiContract(operatorAdministrationContracts.approvePermissionCatalog)
     approvePermissionCatalog(
         @Param('customerId') customerId: string,
         @Param('catalogNamespace') catalogNamespace: string,
@@ -383,6 +395,7 @@ export class OperatorController {
      */
     @Delete('customers/:customerId/permission-catalogs/:catalogNamespace/approval')
     @RequirePlatformOperator({ requireRecentProof: true })
+    @ApiContract(operatorAdministrationContracts.revokePermissionCatalogApproval)
     revokePermissionCatalogApproval(
         @Param('customerId') customerId: string,
         @Param('catalogNamespace') catalogNamespace: string,
@@ -481,11 +494,9 @@ const toRevisionBody = (revision: Readonly<{ catalogVersion: number; manifestSha
     manifest_sha256: revision.manifestSha256,
 });
 
-const REVISION_HASH_PATTERN = /^[0-9a-f]{64}$/;
-
 /**
- * Exactly `{expected_revision: {catalog_version, manifest_sha256}, permission_ids: string[]}`; any other shape is
- * rejected (never coerced). Whether the PermissionIds belong to the catalog is the use case's decision.
+ * Exactly `{expected_revision: {catalog_version, manifest_sha256}, permission_ids: string[]}` (the contract schema);
+ * any other shape is rejected, never coerced. Whether the PermissionIds belong to the catalog is the use case's call.
  */
 const readCatalogApprovalBody = (
     body: unknown
@@ -493,31 +504,15 @@ const readCatalogApprovalBody = (
     expectedRevision: Readonly<{ catalogVersion: number; manifestSha256: string }>;
     permissionIds: readonly string[];
 }> | undefined => {
-    if (!isPlainObject(body) || Object.keys(body).length !== 2) {
-        return undefined;
-    }
+    const parsed = CatalogApprovalBodySchema.safeParse(body);
 
-    const revision = body.expected_revision;
-    const permissionIds = body.permission_ids;
-
-    if (
-        !isPlainObject(revision) ||
-        Object.keys(revision).length !== 2 ||
-        !Number.isSafeInteger(revision.catalog_version) ||
-        (revision.catalog_version as number) < 1 ||
-        typeof revision.manifest_sha256 !== 'string' ||
-        !REVISION_HASH_PATTERN.test(revision.manifest_sha256) ||
-        !Array.isArray(permissionIds) ||
-        permissionIds.some(id => typeof id !== 'string')
-    ) {
-        return undefined;
-    }
-
-    return Object.freeze({
-        expectedRevision: Object.freeze({
-            catalogVersion: revision.catalog_version as number,
-            manifestSha256: revision.manifest_sha256,
-        }),
-        permissionIds: Object.freeze([...(permissionIds as string[])]),
-    });
+    return parsed.success
+        ? Object.freeze({
+              expectedRevision: Object.freeze({
+                  catalogVersion: parsed.data.expected_revision.catalog_version,
+                  manifestSha256: parsed.data.expected_revision.manifest_sha256,
+              }),
+              permissionIds: Object.freeze([...parsed.data.permission_ids]),
+          })
+        : undefined;
 };

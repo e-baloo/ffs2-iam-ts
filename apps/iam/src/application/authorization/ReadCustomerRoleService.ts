@@ -12,23 +12,14 @@
 
 import { buildNumberedPage, normalizeNumberedPageRequest, type NumberedPage, type NumberedPageRequest } from '../pagination/NumberedPage';
 import type { IamTransactionPort, IamUnitOfWorkPort } from '../ports/IamTransactionPort';
+import type { CustomerRoleDetail, RolePermissionListItem } from '../../contracts/http/OperatorReadHttpContract';
+
+export type { CustomerRoleDetail, RolePermissionListItem };
 
 type RoleOwnedByCustomer = Readonly<{ customerId: string; roleId: string }>;
 
 export type ReadCustomerRoleCommand = RoleOwnedByCustomer;
 export type ListRolePermissionsCommand = RoleOwnedByCustomer & NumberedPageRequest;
-
-export type CustomerRoleDetail = Readonly<{
-    id: string;
-    name: string;
-    scope: Readonly<{ kind: 'customer' }> | Readonly<{ kind: 'tenant'; tenant_id: string }>;
-    allow_count: number;
-    deny_count: number;
-    created_at_ms: number;
-    updated_at_ms: number;
-}>;
-
-export type RolePermissionListItem = Readonly<{ permission_id: string; effect: 'allow' | 'deny' }>;
 
 /**
  * Read-only detail of one role of the caller's customer, and its exact rules as a numbered page. It does not

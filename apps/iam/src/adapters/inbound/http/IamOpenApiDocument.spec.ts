@@ -79,22 +79,21 @@ describe('generated IAM OpenAPI document (docs/openapi/iam.openapi.json)', () =>
         expect(operations.every(item => item.path.startsWith('/') && !item.path.includes(':'))).toBe(true);
     });
 
-    it('describes the machine-principal operations from runtime schemas and marks the rest metadata-only', () => {
+    it('describes the operator operations from runtime schemas and marks the rest metadata-only', () => {
         const document = JSON.parse(generate()) as Document;
         const operations = Object.values(document.paths).flatMap(methods => Object.values(methods));
-        const described = operations
-            .filter(operation => operation['x-iam-contract'] === 'described')
-            .map(operation => operation.operationId);
+        const described = operations.filter(operation => operation['x-iam-contract'] === 'described');
+        const describedControllers = new Set(described.map(operation => operation.operationId.split('_')[0]));
 
-        expect(described.sort()).toEqual([
-            'OperatorMachinePrincipal_addBinding',
-            'OperatorMachinePrincipal_createPrincipal',
-            'OperatorMachinePrincipal_getPrincipal',
-            'OperatorMachinePrincipal_listBindings',
-            'OperatorMachinePrincipal_listPrincipals',
-            'OperatorMachinePrincipal_retireBinding',
-        ]);
-        expect(operations.length - described.length).toBeGreaterThan(50);
+        expect([...describedControllers].sort()).toEqual(['Operator', 'OperatorMachinePrincipal', 'OperatorRead', 'OperatorRole']);
+        // Every operator route except the operator login and session routes (`OperatorAuth`) has a runtime contract.
+        expect(described).toHaveLength(35);
+        expect(
+            operations
+                .filter(operation => operation['x-iam-contract'] === 'metadata-only')
+                .every(operation => !/^Operator(MachinePrincipal|Read|Role)?_/.test(operation.operationId))
+        ).toBe(true);
+        expect(operations.length - described.length).toBeGreaterThan(20);
     });
 
     it('never documents a secret field, a credential or a provider claim in any schema', () => {

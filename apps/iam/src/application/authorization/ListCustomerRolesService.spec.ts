@@ -10,6 +10,8 @@
  * See LICENSE.md for the full license terms.
  */
 
+import { numberedPageSchema } from '../../contracts/http/CommonHttpContract';
+import { CustomerRoleItemSchema } from '../../contracts/http/OperatorReadHttpContract';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -33,7 +35,7 @@ describe('ListCustomerRolesService', () => {
         withDatabase(runtime => {
             runtime.runInTransaction(tx => {
                 tx.roles.createRole({
-                    roleId: 'r-alpha-admin',
+                    roleId: '018f47a2-7b3c-7def-8abc-00000000a101',
                     name: CUSTOMER_IAM_ADMIN_ROLE_NAME,
                     scope: { kind: 'customer', customerId: ALPHA },
                     permissionIds: CUSTOMER_IAM_ADMIN_PERMISSION_IDS,
@@ -41,7 +43,7 @@ describe('ListCustomerRolesService', () => {
                     createdAtMs: 1,
                 });
                 tx.roles.createRole({
-                    roleId: 'r-beta-admin',
+                    roleId: '018f47a2-7b3c-7def-8abc-00000000b101',
                     name: CUSTOMER_IAM_ADMIN_ROLE_NAME,
                     scope: { kind: 'customer', customerId: BETA },
                     permissionIds: CUSTOMER_IAM_ADMIN_PERMISSION_IDS,
@@ -52,9 +54,10 @@ describe('ListCustomerRolesService', () => {
             const service = new ListCustomerRolesService(runtime);
 
             expect(service.execute({ customerId: ALPHA })).toEqual({
-                items: [{ id: 'r-alpha-admin', name: 'customer-iam-admin', allow_count: 5, deny_count: 0 }],
+                items: [{ id: '018f47a2-7b3c-7def-8abc-00000000a101', name: 'customer-iam-admin', allow_count: 5, deny_count: 0 }],
                 pagination: { page: 1, page_size: 25, total_items: 1, total_pages: 1 },
             });
+            expect(numberedPageSchema(CustomerRoleItemSchema).safeParse(service.execute({ customerId: ALPHA })).success).toBe(true);
             expect(service.execute({ customerId: parseCustomerId('1000000009') }).pagination.total_items).toBe(0);
         });
     });

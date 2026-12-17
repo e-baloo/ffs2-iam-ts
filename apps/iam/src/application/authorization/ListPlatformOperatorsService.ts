@@ -12,15 +12,9 @@
 
 import { buildNumberedPage, normalizeNumberedPageRequest, type NumberedPage, type NumberedPageRequest } from '../pagination/NumberedPage';
 import type { IamUnitOfWorkPort } from '../ports/IamTransactionPort';
+import type { PlatformOperatorListItem } from '../../contracts/http/OperatorAdministrationHttpContract';
 
-/** One platform operator as another operator sees it: the User, the binding and its dates; no external identity. */
-export type PlatformOperatorListItem = Readonly<{
-    user_id: string;
-    binding_status: 'active' | 'revoked';
-    user_status: 'active' | 'suspended' | 'deleted';
-    created_at_ms: number;
-    revoked_at_ms: number | null;
-}>;
+export type { PlatformOperatorListItem };
 
 /**
  * Read-only, numbered-page list of every platform-operator binding, active and revoked, oldest first. It does not

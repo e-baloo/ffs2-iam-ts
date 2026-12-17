@@ -13,6 +13,10 @@
 import { z } from 'zod';
 import type { HttpResponseContract } from './HttpOperationContract';
 
+/** A User id in a path: opaque, starts alphanumeric, 1-128 characters. */
+export const USER_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
+export const UserIdSchema = z.string().regex(USER_ID_PATTERN);
+
 /** The only error body shape: a stable machine code, never a message, detail or echoed input. */
 export const HttpErrorBodySchema = z.strictObject({ error: z.string().min(1) });
 
@@ -41,7 +45,7 @@ export const numberedPageSchema = <TItem extends z.ZodType>(item: TItem) =>
         }),
     });
 
-const error = (description: string, headers?: Readonly<Record<string, string>>): HttpResponseContract => ({
+export const errorResponse = (description: string, headers?: Readonly<Record<string, string>>): HttpResponseContract => ({
     description,
     schema: HttpErrorBodySchema,
     ...(headers === undefined ? {} : { headers }),
@@ -49,12 +53,24 @@ const error = (description: string, headers?: Readonly<Record<string, string>>):
 
 /** Answers every `PlatformOperatorGuard` route can give before its handler runs. */
 export const platformOperatorGuardResponses = (requireRecentProof: boolean): Readonly<Record<number, HttpResponseContract>> => ({
-    401: error('No valid operator access token.', { 'WWW-Authenticate': 'Always `Bearer`.' }),
-    403: error(
+    401: errorResponse('No valid operator access token.', { 'WWW-Authenticate': 'Always `Bearer`.' }),
+    403: errorResponse(
         requireRecentProof
             ? 'Lost authority, or the proof is not recent enough (`recent-proof-required`).'
             : 'The operator authorizer refused the caller.'
     ),
-    404: error('The caller is authenticated but is not an active platform operator (indistinguishable from an unknown route).'),
-    503: error('The operator authorizer is unavailable or failed; no detail is given.'),
+    404: errorResponse(
+        'The caller is authenticated but is not an active platform operator (indistinguishable from an unknown route).'
+    ),
+    503: errorResponse('The operator authorizer is unavailable or failed; no detail is given.'),
 });
+
+export const noContentResponse = (description: string): HttpResponseContract => ({ description });
+
+/** The answers a handler adds to the guard's when it reads a JSON body. */
+export const jsonBodyResponses = {
+    400: errorResponse('The body is not exactly the documented shape; no detail is given.'),
+    415: errorResponse('The request is not `application/json`.'),
+} as const;
+
+export const unavailableResponse = errorResponse('A use case failed or is not configured; no detail is given.');

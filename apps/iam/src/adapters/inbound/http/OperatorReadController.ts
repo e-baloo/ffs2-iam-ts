@@ -19,6 +19,8 @@ import { IAM_DI_TOKENS } from '../../../application/ports/di/tokens';
 import { CustomerIdSchema } from '../../../domain/identifiers';
 import { SlugSchema } from '../../../types/Slug';
 import { UuidV7Schema } from '../../../types/UuidV7';
+import { ApiContract } from '../../../contracts/http/HttpOperationContract';
+import { operatorReadContracts } from '../../../contracts/http/OperatorReadHttpContract';
 import { PlatformOperatorGuard, RequirePlatformOperator } from './PlatformOperatorGuard';
 import {
     NOT_FOUND_BODY,
@@ -53,12 +55,14 @@ export class OperatorReadController {
     /** Imported catalogs ordered by namespace, without their PermissionIds. */
     @Get('permission-catalogs')
     @RequirePlatformOperator({ requireRecentProof: false })
+    @ApiContract(operatorReadContracts.listCatalogs)
     listCatalogs(@Req() request: HttpRequest, @Res() reply: HttpReply): HttpReply {
         return this.page(request, reply, page => this.catalogs.listCatalogs(page));
     }
 
     @Get('permission-catalogs/:catalogNamespace')
     @RequirePlatformOperator({ requireRecentProof: false })
+    @ApiContract(operatorReadContracts.getCatalog)
     getCatalog(@Param('catalogNamespace') catalogNamespace: string, @Res() reply: HttpReply): HttpReply {
         return this.one(reply, isNamespace(catalogNamespace), () => this.catalogs.getCatalog(catalogNamespace));
     }
@@ -66,6 +70,7 @@ export class OperatorReadController {
     /** The PermissionIds of one imported catalog, as a page ordered by PermissionId. */
     @Get('permission-catalogs/:catalogNamespace/permissions')
     @RequirePlatformOperator({ requireRecentProof: false })
+    @ApiContract(operatorReadContracts.listCatalogPermissions)
     listCatalogPermissions(
         @Param('catalogNamespace') catalogNamespace: string,
         @Req() request: HttpRequest,
@@ -82,6 +87,7 @@ export class OperatorReadController {
     /** Catalogs approved for one customer, with the current catalog revision to compare against before re-approving. */
     @Get('customers/:customerId/permission-catalogs')
     @RequirePlatformOperator({ requireRecentProof: false })
+    @ApiContract(operatorReadContracts.listCustomerApprovals)
     listCustomerApprovals(
         @Param('customerId') customerId: string,
         @Req() request: HttpRequest,
@@ -92,6 +98,7 @@ export class OperatorReadController {
 
     @Get('customers/:customerId/permission-catalogs/:catalogNamespace/approval')
     @RequirePlatformOperator({ requireRecentProof: false })
+    @ApiContract(operatorReadContracts.getCustomerApproval)
     getCustomerApproval(
         @Param('customerId') customerId: string,
         @Param('catalogNamespace') catalogNamespace: string,
@@ -105,6 +112,7 @@ export class OperatorReadController {
     /** The scope PermissionIds a customer approved for one catalog, as a page ordered by PermissionId. */
     @Get('customers/:customerId/permission-catalogs/:catalogNamespace/approval/permissions')
     @RequirePlatformOperator({ requireRecentProof: false })
+    @ApiContract(operatorReadContracts.listCustomerApprovalPermissions)
     listCustomerApprovalPermissions(
         @Param('customerId') customerId: string,
         @Param('catalogNamespace') catalogNamespace: string,
@@ -122,12 +130,14 @@ export class OperatorReadController {
     /** Customer-scoped roles of one customer (tenant-owned roles are read by id). */
     @Get('customers/:customerId/roles')
     @RequirePlatformOperator({ requireRecentProof: false })
+    @ApiContract(operatorReadContracts.listRoles)
     listRoles(@Param('customerId') customerId: string, @Req() request: HttpRequest, @Res() reply: HttpReply): HttpReply {
         return this.page(request, reply, page => this.roles.execute({ customerId, ...page }), isCustomerId(customerId));
     }
 
     @Get('customers/:customerId/roles/:roleId')
     @RequirePlatformOperator({ requireRecentProof: false })
+    @ApiContract(operatorReadContracts.getRole)
     getRole(@Param('customerId') customerId: string, @Param('roleId') roleId: string, @Res() reply: HttpReply): HttpReply {
         return this.one(reply, isCustomerId(customerId) && isRoleId(roleId), () =>
             this.roleReader.getRole({ customerId, roleId })
@@ -136,6 +146,7 @@ export class OperatorReadController {
 
     @Get('customers/:customerId/roles/:roleId/permissions')
     @RequirePlatformOperator({ requireRecentProof: false })
+    @ApiContract(operatorReadContracts.listRolePermissions)
     listRolePermissions(
         @Param('customerId') customerId: string,
         @Param('roleId') roleId: string,
@@ -152,6 +163,7 @@ export class OperatorReadController {
 
     @Get('customers/:customerId/roles/:roleId/assignments')
     @RequirePlatformOperator({ requireRecentProof: false })
+    @ApiContract(operatorReadContracts.listRoleAssignments)
     listRoleAssignments(
         @Param('customerId') customerId: string,
         @Param('roleId') roleId: string,

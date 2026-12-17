@@ -10,6 +10,8 @@
  * See LICENSE.md for the full license terms.
  */
 
+import { numberedPageSchema } from '../../contracts/http/CommonHttpContract';
+import { PlatformOperatorItemSchema } from '../../contracts/http/OperatorAdministrationHttpContract';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -31,6 +33,7 @@ describe('ListPlatformOperatorsService', () => {
                 { user_id: 'op-d', binding_status: 'active', user_status: 'active', created_at_ms: 300, revoked_at_ms: null },
             ]);
             expect(JSON.stringify(page)).not.toMatch(/issuer|subject|session|plain/);
+            expect(numberedPageSchema(PlatformOperatorItemSchema).safeParse(page).success).toBe(true);
         });
     });
 
