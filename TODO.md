@@ -169,6 +169,7 @@ KEYCLOAK_POC_ISSUER=http://localhost:18081/realms/iam-passkey-test \
 - [ ] Compléter les événements d’audit/outbox requis et qualifier les transactions; la cadence de cleanup d’audit est choisie et planifiée (ADR-070), reste à la vérifier en qualification.
 - [ ] Définir/implémenter les contrats d’API nécessaires (HTTP/OpenAPI et, si requis dans le périmètre V1, gRPC/Protobuf et mTLS), avec authentification et autorisation avant exposition.
 - [ ] Qualifier les scénarios d’expiration, révocation, rejeu, pannes de stockage/provider, concurrence et charge selon les critères d’acceptation.
+  - [x] Suite locale non-live concurrence/pannes de stockage (2026-12-17, ADR-077; décision : SQLite réel, plusieurs connexions et processus enfants, jamais de provider) : course de rotation du refresh entre préflight et commit (le perdant est refusé, le rejeu révoque toute la famille), verrou d'écriture tenu par un autre processus (échec fermé après le timeout de 5 s, rien de consommé, reprise après la mort du détenteur), processus tué en pleine transaction (commit conservé, transaction ouverte perdue), disque plein `SQLITE_FULL` (rollback complet, reprise), claims outbox entre connexions avec fencing, redémarrages répétés, refus de démarrer sous verrou. Constats non corrigés : le pilote synchrone bloque la boucle d'événements Node jusqu'à 5 s sous contention; le succès d'une rotation n'a pas d'événement d'audit. Reste : charge/débit, pannes provider, scénarios dépendant de Keycloak (qualification live), HTTP.
 
 ## À faire — exploitation avant production
 
