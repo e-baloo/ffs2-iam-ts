@@ -1,0 +1,124 @@
+/*
+ * Copyright (c) 2026 FFS2 IP SAS. All rights reserved.
+ * Proprietary and confidential.
+ * Licensed under the FFS2 Commercial License.
+ *
+ * Use, reproduction, modification, distribution, or disclosure of this
+ * source code, in whole or in part, is prohibited except under a valid
+ * written commercial agreement with FFS2 IP SAS.
+ *
+ * See LICENSE.md for the full license terms.
+ */
+
+import { isAuthenticationProofFreshAt } from '../authentication/AuthenticationProof';
+import {
+    resolveAuthenticatedCustomerPrincipal,
+    type AuthenticatedCustomerPrincipal,
+} from '../authentication/AuthenticateCustomerAccessTokenService';
+import type { ClockPort } from '../ports/ClockPort';
+import type { CustomerAccessTokenVerifierPort } from '../ports/CustomerAccessTokenPort';
+import type { IamUnitOfWorkPort } from '../ports/IamTransactionPort';
+
+export type AuthorizePlatformOperatorCommand = Readonly<{
+    /** Bearer token from a trusted ingress boundary; never included in the result. */
+    accessToken: string;
+    /** Sensitive operator effects require phishing-resistant proof younger than five minutes. */
+    requireRecentProof: boolean;
+}>;
+
+export type PlatformOperatorDenialReason = 'invalid-request' | 'not-operator' | 'recent-proof-required';
+
+export type AuthorizePlatformOperatorResult =
+    | Readonly<{ status: 'unauthenticated' }>
+    | Readonly<{ status: 'denied'; reason: PlatformOperatorDenialReason }>
+    | Readonly<{
+          status: 'allowed';
+          /**
+           * The IAM-authenticated principal, to hand to an operator use case, which re-derives operator authority
+           * and proof freshness from its own transaction: this decision is a transport gate, not the final check.
+           */
+          principal: AuthenticatedCustomerPrincipal;
+      }>;
+
+/**
+ * Transport-level decision for an HTTP route reserved to platform operators (ADR-064). An operator has no session of
+ * their own: they use the customer-bound access token of a customer where they hold an active membership, so the
+ * token, session, User epoch and membership are re-derived exactly as for a customer route. On top of that it
+ * requires an active platform-operator binding and, for a sensitive effect, strictly fresh (`PT5M`) proof, and only
+ * on allow records the session activity. The binding grants no customer permission and the customer in the token
+ * confers nothing: the target of an operator route always comes from the request path.
+ */
+export class AuthorizePlatformOperatorService {
+    constructor(
+        private readonly accessTokens: CustomerAccessTokenVerifierPort,
+        private readonly unitOfWork: IamUnitOfWorkPort,
+        private readonly clock: ClockPort,
+        /** Maximum provider-to-IAM clock uncertainty used by the strict proof freshness predicate. */
+        private readonly clockUncertaintyMs: number
+    ) {
+        if (!Number.isSafeInteger(clockUncertaintyMs) || clockUncertaintyMs < 0) {
+            throw new RangeError('Clock uncertainty is invalid.');
+        }
+    }
+
+    async execute(command: AuthorizePlatformOperatorCommand): Promise<AuthorizePlatformOperatorResult> {
+        if (typeof command?.accessToken !== 'string' || command.accessToken.length === 0) {
+            return UNAUTHENTICATED;
+        }
+
+        const claims = await this.accessTokens.verifyCustomerAccessToken(command.accessToken, this.readNowSeconds());
+
+        if (claims === undefined) {
+            return UNAUTHENTICATED;
+        }
+
+        return this.unitOfWork.runInTransaction(transaction => {
+            // Sampled after BEGIN IMMEDIATE so every freshness check uses this serialized transaction's time.
+            const nowSeconds = this.readNowSeconds();
+            const principal = resolveAuthenticatedCustomerPrincipal(transaction, claims, nowSeconds);
+
+            if (principal === undefined) {
+                return UNAUTHENTICATED;
+            }
+
+            if (typeof command.requireRecentProof !== 'boolean') {
+                return deny('invalid-request');
+            }
+
+            if (transaction.platformOperators.findPlatformOperatorStatus(principal.userId) !== 'active') {
+                return deny('not-operator');
+            }
+
+            if (
+                command.requireRecentProof &&
+                !isAuthenticationProofFreshAt(principal.authenticationEvidence.proof, nowSeconds * 1_000, {
+                    clockUncertaintyMs: this.clockUncertaintyMs,
+                    timestampPrecisionMs: principal.authenticationEvidence.timestampPrecisionMs,
+                })
+            ) {
+                return deny('recent-proof-required');
+            }
+
+            if (transaction.sessions.recordAuthorizedActivity(principal.sessionId, nowSeconds * 1_000).status !== 'recorded') {
+                return UNAUTHENTICATED;
+            }
+
+            return Object.freeze({ status: 'allowed' as const, principal });
+        });
+    }
+
+    private readNowSeconds(): ReturnType<ClockPort['now']> {
+        const nowSeconds = this.clock.now();
+
+        if (!Number.isSafeInteger(nowSeconds) || nowSeconds < 0) {
+            throw new RangeError('Authorization clock value is invalid.');
+        }
+
+        return nowSeconds;
+    }
+}
+
+const UNAUTHENTICATED: AuthorizePlatformOperatorResult = Object.freeze({ status: 'unauthenticated' });
+
+const deny = (reason: PlatformOperatorDenialReason): AuthorizePlatformOperatorResult =>
+    Object.freeze({ status: 'denied', reason });

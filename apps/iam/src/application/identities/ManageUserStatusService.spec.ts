@@ -62,6 +62,19 @@ describe('ManageUserStatusService', () => {
         });
     });
 
+    it('records the origin of the call: http only when the route says so, internal otherwise, for success and denial', () => {
+        withFixture(f => {
+            expect(f.suspendFrom('http', 'victim').status).toBe('completed');
+            expect(f.audit().map(e => e.origin)).toEqual(['http', 'http', 'http', 'http']);
+
+            const before = f.audit().length;
+
+            expect(f.suspendFrom('http', 'ghost')).toMatchObject({ status: 'denied', reasonCode: 'user-not-found' });
+            expect(f.suspendFrom('whatever', 'ghost')).toMatchObject({ status: 'denied' });
+            expect(f.audit().slice(before).map(e => e.origin)).toEqual(['http', 'internal']);
+        });
+    });
+
     it('reactivates a suspended User without reviving revoked sessions or touching the epoch', () => {
         withFixture(f => {
             f.suspend('victim');
@@ -210,6 +223,8 @@ const createFixture = (runtime: SqliteApplicationRuntime, writer: SqliteUnitOfWo
         operators,
         plainUser: principal('plain', SESSIONS.plain),
         // An explicitly passed `undefined` caller must stay undefined, so no default parameter here.
+        suspendFrom: (origin: unknown, userId: string) =>
+            service.suspendUser({ userId, authenticatedOperator: operators['operator-1'], origin: origin as 'http' }),
         suspend: (userId: string, ...caller: readonly unknown[]) =>
             service.suspendUser({ userId, authenticatedOperator: caller.length === 0 ? operators['operator-1'] : caller[0] }),
         reactivate: (userId: string, ...caller: readonly unknown[]) =>

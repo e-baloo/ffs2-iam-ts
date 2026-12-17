@@ -61,12 +61,17 @@ export const gateRoleManagementOperator = (
         : Object.freeze({ actor });
 };
 
-export const denialContext = (gate: RoleManagementOperatorGate): RoleAuditContext =>
-    Object.freeze({ origin: 'internal' as const, ...(gate.actor === undefined ? {} : { actor: gate.actor }) });
+/** Where an operator command came from: only the HTTP adapter says `http`; anything else is an internal call. */
+export type OperatorCommandOrigin = 'http' | 'internal';
 
-export const operatorContext = (operatorUserId: string) =>
+export const readOperatorCommandOrigin = (value: unknown): OperatorCommandOrigin => (value === 'http' ? 'http' : 'internal');
+
+export const denialContext = (gate: RoleManagementOperatorGate, origin: OperatorCommandOrigin = 'internal'): RoleAuditContext =>
+    Object.freeze({ origin, ...(gate.actor === undefined ? {} : { actor: gate.actor }) });
+
+export const operatorContext = (operatorUserId: string, origin: OperatorCommandOrigin = 'internal') =>
     Object.freeze({
-        origin: 'internal' as const,
+        origin,
         actor: Object.freeze({ kind: 'platform-operator' as const, id: operatorUserId }),
     });
 

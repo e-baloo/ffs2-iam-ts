@@ -70,6 +70,22 @@ describe('ProvisionCustomerIamAdminService', () => {
         });
     });
 
+    it('records the origin of the call: http only when the route says so, internal otherwise, for success and denial', () => {
+        withFixture(f => {
+            expect(f.provision(FIRST_ADMIN).status).toBe('completed');
+            expect(f.audit().every(e => e.origin === 'internal')).toBe(true);
+
+            const before = f.audit().length;
+
+            expect(f.provisionFrom('http', SECOND_ADMIN).status).toBe('completed');
+            expect(f.provisionFrom('http', SECOND_ADMIN)).toMatchObject({ status: 'denied', reasonCode: 'assignment-already-exists' });
+            expect(f.audit().slice(before).map(e => e.origin)).toEqual(['http', 'http']);
+
+            expect(f.provisionFrom('grpc', 'ghost').status).toBe('denied');
+            expect(f.audit().at(-1)?.origin).toBe('internal');
+        });
+    });
+
     it('adds further administrators to the same role and refuses to assign twice', () => {
         withFixture(f => {
             const first = f.provision(FIRST_ADMIN);
@@ -261,6 +277,8 @@ const createFixture = (runtime: SqliteApplicationRuntime, writer: SqliteUnitOfWo
         plainUser,
         authorizer,
         // An explicitly passed `undefined` operator must stay undefined, so no default parameter here.
+        provisionFrom: (origin: unknown, userId: string) =>
+            service.provision({ customerId: ALPHA, userId, authenticatedOperator: operator, origin: origin as 'http' }),
         provision: (userId: string, customerId: string = ALPHA, ...caller: readonly unknown[]) =>
             service.provision({ customerId, userId, authenticatedOperator: caller.length === 0 ? operator : caller[0] }),
         audit: (): readonly Record<string, unknown>[] =>

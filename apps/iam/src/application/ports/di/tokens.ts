@@ -48,6 +48,7 @@ import type { KeycloakBootstrapFlowPort } from '../../authentication/KeycloakBoo
 import type { AuthenticateCustomerAccessTokenService } from '../../authentication/AuthenticateCustomerAccessTokenService';
 import type { AuthorizeCustomerOperationService } from '../../authorization/AuthorizeCustomerOperationService';
 import type { ManageUserStatusService } from '../../identities/ManageUserStatusService';
+import type { AuthorizePlatformOperatorService } from '../../authorization/AuthorizePlatformOperatorService';
 import type { SynchronizeProviderAccountStatusService } from '../../maintenance/SynchronizeProviderAccountStatusService';
 import type { SetMembershipStatusService } from '../../memberships/SetMembershipStatusService';
 import type { SetMembershipDisplayLabelService } from '../../memberships/SetMembershipDisplayLabelService';
@@ -126,6 +127,10 @@ export const IAM_DI_TOKENS = Object.freeze({
     ROLE_ASSIGNMENT_MANAGER: createDiToken<ManageRoleAssignmentsService | null>({
         bc: 'iam',
         binding: 'role-assignment-manager',
+    }),
+    PLATFORM_OPERATOR_AUTHORIZER: createDiToken<AuthorizePlatformOperatorService | null>({
+        bc: 'iam',
+        binding: 'platform-operator-authorizer',
     }),
     USER_STATUS_MANAGER: createDiToken<ManageUserStatusService | null>({ bc: 'iam', binding: 'user-status-manager' }),
     PROVIDER_ACCOUNT_STATUS_SYNCHRONIZER: createDiToken<SynchronizeProviderAccountStatusService | null>({

@@ -32,6 +32,8 @@ import {
     gateRoleManagementOperator,
     operatorContext,
     readNowMs,
+    readOperatorCommandOrigin,
+    type OperatorCommandOrigin,
     toAuditScope,
     toRoleAuditTarget,
 } from './RoleManagementSupport';
@@ -41,6 +43,8 @@ export type ProvisionCustomerIamAdminCommand = Readonly<{
     userId: string;
     /** Must be the principal returned by current IAM access-token authentication, not request-supplied fields. */
     authenticatedOperator: unknown;
+    /** `http` when called by the operator route (audit origin); anything else is recorded as `internal`. */
+    origin?: OperatorCommandOrigin;
 }>;
 
 export type ProvisionedCustomerIamAdmin = Readonly<{ roleId: string; userId: string; roleCreated: boolean }>;
@@ -77,6 +81,7 @@ export class ProvisionCustomerIamAdminService {
                 nowMs,
                 this.clockUncertaintyMs
             );
+            const origin = readOperatorCommandOrigin(command?.origin);
             const deny = (
                 reasonCode: RoleAssignmentCreationDenialReason,
                 detail: Readonly<{ role?: RoleAuditTarget; userId?: string }> = {}
@@ -85,7 +90,7 @@ export class ProvisionCustomerIamAdminService {
                     reasonCode,
                     this.auditEvents.roleAssignmentCreationDenied({
                         occurredAtMs: this.readNowMs(),
-                        context: denialContext(gate),
+                        context: denialContext(gate, origin),
                         reasonCode,
                         ...(detail.role === undefined ? {} : { role: detail.role }),
                         ...(detail.userId === undefined
@@ -129,7 +134,7 @@ export class ProvisionCustomerIamAdminService {
                 });
 
                 const role: RoleAuditTarget = Object.freeze({ roleId, scope: toAuditScope(scope) });
-                const context = operatorContext(gate.operatorUserId);
+                const context = operatorContext(gate.operatorUserId, origin);
 
                 events.push(this.auditEvents.roleCreated({ role, occurredAtMs: nowMs, context }));
 
@@ -170,7 +175,7 @@ export class ProvisionCustomerIamAdminService {
                     principalKind: 'user',
                     principalId: userId,
                     occurredAtMs: nowMs,
-                    context: operatorContext(gate.operatorUserId),
+                    context: operatorContext(gate.operatorUserId, origin),
                 })
             );
 

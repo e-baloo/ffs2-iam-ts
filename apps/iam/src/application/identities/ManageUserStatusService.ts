@@ -15,6 +15,8 @@ import {
     gateRoleManagementOperator,
     operatorContext,
     readNowMs,
+    readOperatorCommandOrigin,
+    type OperatorCommandOrigin,
 } from '../authorization/RoleManagementSupport';
 import { executeAuditedCommand, IamCommandDenied } from '../commands/executeAuditedCommand';
 import type { ClockPort } from '../ports/ClockPort';
@@ -27,6 +29,8 @@ export type UserStatusCommand = Readonly<{
     userId: string;
     /** Must be the principal returned by current IAM access-token authentication, not request-supplied fields. */
     authenticatedOperator: unknown;
+    /** `http` when called by the operator route (audit origin); anything else is recorded as `internal`. */
+    origin?: OperatorCommandOrigin;
 }>;
 
 export type UserStatusOutcome = Readonly<{ userId: string; outcome: 'changed' | 'unchanged' }>;
@@ -73,12 +77,13 @@ export class ManageUserStatusService {
                 nowMs,
                 this.clockUncertaintyMs
             );
+            const origin = readOperatorCommandOrigin(command?.origin);
             const deny = (reasonCode: UserStatusDenialReason, userId?: string): never => {
                 throw new IamCommandDenied(
                     reasonCode,
                     this.auditEvents.userStatusChangeDenied({
                         occurredAtMs: nowMs,
-                        context: denialContext(gate),
+                        context: denialContext(gate, origin),
                         reasonCode,
                         ...(userId === undefined ? {} : { userId }),
                     })
@@ -109,7 +114,7 @@ export class ManageUserStatusService {
                 return { value: Object.freeze({ userId, outcome: 'unchanged' as const }) };
             }
 
-            const context = operatorContext(gate.operatorUserId);
+            const context = operatorContext(gate.operatorUserId, origin);
             const input = { userId, occurredAtMs: nowMs, context };
 
             if (target === 'active') {

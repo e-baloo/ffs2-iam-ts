@@ -31,6 +31,7 @@ import {
     isPlainObject,
     readNumberedPageQuery,
     readQuery,
+    readStatusBody,
     sendJson,
     type HttpReply,
     type HttpRequest,
@@ -247,9 +248,3 @@ const readLabelBody = (body: unknown): string | null | undefined => {
         return undefined;
     }
 };
-
-/** `active` or `suspended` for exactly `{status}`; `undefined` for any other body (reject, never coerce). */
-const readStatusBody = (body: unknown): 'active' | 'suspended' | undefined =>
-    isPlainObject(body) && Object.keys(body).length === 1 && (body.status === 'active' || body.status === 'suspended')
-        ? body.status
-        : undefined;

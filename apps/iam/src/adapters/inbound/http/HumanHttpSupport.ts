@@ -230,3 +230,9 @@ const readPageInteger = (value: unknown, min: number, max: number): number | und
 
     return parsed >= min && parsed <= max ? parsed : null;
 };
+
+/** `active` or `suspended` for exactly `{status}`; `undefined` for any other body (reject, never coerce). */
+export const readStatusBody = (body: unknown): 'active' | 'suspended' | undefined =>
+    isPlainObject(body) && Object.keys(body).length === 1 && (body.status === 'active' || body.status === 'suspended')
+        ? body.status
+        : undefined;

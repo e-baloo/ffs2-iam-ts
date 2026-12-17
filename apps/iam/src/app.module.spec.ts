@@ -31,6 +31,7 @@ import { ReloadCustomerAccessTokenRuntimeConfigurationService } from './applicat
 import { AppModule } from './app.module';
 import type { KeycloakHumanLoginFlowPort } from './application/authentication/KeycloakHumanLoginFlowPort';
 import { AdminMembershipsController } from './adapters/inbound/http/AdminMembershipsController';
+import { OperatorController } from './adapters/inbound/http/OperatorController';
 import { AdminRolesController } from './adapters/inbound/http/AdminRolesController';
 import { CustomerSelectionController } from './adapters/inbound/http/CustomerSelectionController';
 import { CustomerSessionController } from './adapters/inbound/http/CustomerSessionController';
@@ -143,6 +144,7 @@ describe('AppModule human HTTP transport composition', () => {
         try {
             expect(testingModule.get(IAM_DI_TOKENS.HUMAN_HTTP_CONFIGURATION)).toBeNull();
             expect(testingModule.get(IAM_DI_TOKENS.PROVIDER_ACCOUNT_STATUS_SYNCHRONIZER)).toBeNull();
+            expect(testingModule.get(IAM_DI_TOKENS.PLATFORM_OPERATOR_AUTHORIZER)).toBeNull();
             expect(testingModule.get(ProviderAccountStatusSynchronizationScheduler)).toBeNull();
             expect(testingModule.get(IAM_DI_TOKENS.CUSTOMER_SELECTION_LISTER)).toBeNull();
             expect(testingModule.get(IAM_DI_TOKENS.CUSTOMER_SELECTION_CONFIRMER)).toBeNull();
@@ -187,11 +189,13 @@ describe('AppModule ordinary human-login composition', () => {
             CustomerSessionController,
             AdminRolesController,
             AdminMembershipsController,
+            OperatorController,
         ]);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.KEYCLOAK_HUMAN_LOGIN_FLOW);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_VERIFIER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_AUTHENTICATOR);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.CUSTOMER_OPERATION_AUTHORIZER);
+        expect(exportedProviders).not.toContain(IAM_DI_TOKENS.PLATFORM_OPERATOR_AUTHORIZER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.ROLE_MANAGEMENT_AUDIT_EVENTS);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.PERMISSION_CATALOG_REVOKER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.MACHINE_OPERATION_AUTHORIZER);
@@ -422,6 +426,7 @@ describe('AppModule ordinary human-login composition', () => {
             expect(roleAssignmentManager).not.toBeNull();
             expect(adminProvisioner).not.toBeNull();
             expect(userStatusManager).not.toBeNull();
+            expect(testingModule.get(IAM_DI_TOKENS.PLATFORM_OPERATOR_AUTHORIZER)).not.toBeNull();
             expect(testingModule.get(IAM_DI_TOKENS.PROVIDER_ACCOUNT_STATUS_SYNCHRONIZER)).not.toBeNull();
             expect(testingModule.get(ProviderAccountStatusSynchronizationScheduler)).not.toBeNull();
             expect(machineSigner).not.toBeNull();

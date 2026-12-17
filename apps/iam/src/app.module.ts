@@ -98,6 +98,8 @@ import { CancelCustomerSelectionContextService } from './application/customer-se
 import { HumanLoginController } from './adapters/inbound/http/HumanLoginController';
 import { AdminMembershipsController } from './adapters/inbound/http/AdminMembershipsController';
 import { AdminRolesController } from './adapters/inbound/http/AdminRolesController';
+import { OperatorController } from './adapters/inbound/http/OperatorController';
+import { AuthorizePlatformOperatorService } from './application/authorization/AuthorizePlatformOperatorService';
 import { CustomerSelectionController } from './adapters/inbound/http/CustomerSelectionController';
 import { CustomerSessionController } from './adapters/inbound/http/CustomerSessionController';
 import { readKeycloakHumanLoginConfiguration } from './adapters/outbound/config/KeycloakHumanLoginConfiguration';
@@ -504,6 +506,7 @@ const readSqliteDatabasePath = (): string => {
         CustomerSessionController,
         AdminRolesController,
         AdminMembershipsController,
+        OperatorController,
     ],
     providers: [
         { provide: COMMON_DI_TOKENS.CLOCK, useClass: SystemClockAdapter },
@@ -1001,6 +1004,31 @@ const readSqliteDatabasePath = (): string => {
                 return verifier === null || humanLoginConfiguration === undefined
                     ? null
                     : new AuthorizeCustomerOperationService(
+                          verifier,
+                          unitOfWork,
+                          clock,
+                          humanLoginConfiguration.clockUncertaintyMs
+                      );
+            },
+        },
+        {
+            provide: IAM_DI_TOKENS.PLATFORM_OPERATOR_AUTHORIZER,
+            inject: [
+                IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_VERIFIER,
+                IAM_DI_TOKENS.SQLITE_RUNTIME,
+                COMMON_DI_TOKENS.CLOCK,
+            ],
+            useFactory: (
+                verifier: CustomerAccessTokenVerifierPort | null,
+                unitOfWork: IamUnitOfWorkPort,
+                clock: ClockPort
+            ): AuthorizePlatformOperatorService | null => {
+                // Same gate as the other operator use cases: proof freshness needs the configured provider clock bound.
+                const humanLoginConfiguration = readKeycloakHumanLoginConfiguration();
+
+                return verifier === null || humanLoginConfiguration === undefined
+                    ? null
+                    : new AuthorizePlatformOperatorService(
                           verifier,
                           unitOfWork,
                           clock,
