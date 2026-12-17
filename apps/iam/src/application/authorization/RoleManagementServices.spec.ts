@@ -71,12 +71,14 @@ describe('role management use cases', () => {
             expect(denied({ ownerScope: { kind: 'platform' } })).toMatchObject({ reasonCode: 'invalid-command' });
             expect(denied({ name: ' padded ' })).toMatchObject({ reasonCode: 'invalid-command' });
             expect(denied({ name: '' })).toMatchObject({ reasonCode: 'invalid-command' });
+            expect(denied({ name: 'customer-iam-admin' })).toMatchObject({ reasonCode: 'invalid-command' }); // reserved name
             expect(f.roleCount()).toBe(2);
             expect(f.audit().filter(e => e.action === 'authorization.role.creation_denied').map(e => e.reasonCode)).toEqual([
                 'role-already-exists',
                 'owner-scope-unavailable',
                 'owner-scope-unavailable',
                 'owner-scope-unavailable',
+                'invalid-command',
                 'invalid-command',
                 'invalid-command',
                 'invalid-command',

@@ -34,6 +34,7 @@ import type { RoleManagementAuditEventFactoryPort } from '../RoleManagementAudit
 import type { ManageRolesService } from '../../authorization/ManageRolesService';
 import type { ManageRolePermissionsService } from '../../authorization/ManageRolePermissionsService';
 import type { ManageRoleAssignmentsService } from '../../authorization/ManageRoleAssignmentsService';
+import type { ProvisionCustomerIamAdminService } from '../../authorization/ProvisionCustomerIamAdminService';
 import type { RevokePermissionCatalogApprovalService } from '../../authorization/RevokePermissionCatalogApprovalService';
 import type { HumanHttpConfiguration } from '../../../adapters/outbound/config/HumanHttpConfiguration';
 import type { ListCustomerSelectionOptionsService } from '../../customer-selection/ListCustomerSelectionOptionsService';
@@ -120,6 +121,10 @@ export const IAM_DI_TOKENS = Object.freeze({
     ROLE_ASSIGNMENT_MANAGER: createDiToken<ManageRoleAssignmentsService | null>({
         bc: 'iam',
         binding: 'role-assignment-manager',
+    }),
+    CUSTOMER_IAM_ADMIN_PROVISIONER: createDiToken<ProvisionCustomerIamAdminService | null>({
+        bc: 'iam',
+        binding: 'customer-iam-admin-provisioner',
     }),
     PERMISSION_CATALOG_APPROVER: createDiToken<ApprovePermissionCatalogService | null>({
         bc: 'iam',

@@ -161,6 +161,7 @@ export const AUDIT_EVENT_CATALOG = Object.freeze({
     'authorization.role.assignment_created': Object.freeze(['completed'] as const),
     'authorization.role.assignment_creation_denied': Object.freeze([
         'role-not-found',
+        'role-conflict',
         'principal-unavailable',
         'scope-unavailable',
         'assignment-already-exists',

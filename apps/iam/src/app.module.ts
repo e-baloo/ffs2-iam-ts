@@ -26,6 +26,7 @@ import { CatalogMachinePrincipalAuditEventFactoryAdapter } from './adapters/outb
 import { CatalogPermissionCatalogAuditEventFactoryAdapter } from './adapters/outbound/audit/CatalogPermissionCatalogAuditEventFactoryAdapter';
 import { ApprovePermissionCatalogService } from './application/authorization/ApprovePermissionCatalogService';
 import { ManageRoleAssignmentsService } from './application/authorization/ManageRoleAssignmentsService';
+import { ProvisionCustomerIamAdminService } from './application/authorization/ProvisionCustomerIamAdminService';
 import { ManageRolePermissionsService } from './application/authorization/ManageRolePermissionsService';
 import { ManageRolesService } from './application/authorization/ManageRolesService';
 import { CatalogRoleManagementAuditEventFactoryAdapter } from './adapters/outbound/audit/CatalogRoleManagementAuditEventFactoryAdapter';
@@ -661,6 +662,33 @@ const readSqliteDatabasePath = (): string => {
                     : new ManageRoleAssignmentsService(
                           unitOfWork,
                           clock,
+                          auditEvents,
+                          humanLoginConfiguration.clockUncertaintyMs
+                      );
+            },
+        },
+        {
+            provide: IAM_DI_TOKENS.CUSTOMER_IAM_ADMIN_PROVISIONER,
+            inject: [
+                IAM_DI_TOKENS.SQLITE_RUNTIME,
+                COMMON_DI_TOKENS.CLOCK,
+                COMMON_DI_TOKENS.UUID_V7,
+                IAM_DI_TOKENS.ROLE_MANAGEMENT_AUDIT_EVENTS,
+            ],
+            useFactory: (
+                unitOfWork: IamUnitOfWorkPort,
+                clock: ClockPort,
+                uuidV7: UuidV7Port,
+                auditEvents: RoleManagementAuditEventFactoryPort
+            ) => {
+                const humanLoginConfiguration = readKeycloakHumanLoginConfiguration();
+
+                return humanLoginConfiguration === undefined
+                    ? null
+                    : new ProvisionCustomerIamAdminService(
+                          unitOfWork,
+                          clock,
+                          uuidV7,
                           auditEvents,
                           humanLoginConfiguration.clockUncertaintyMs
                       );

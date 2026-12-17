@@ -187,6 +187,7 @@ describe('AppModule ordinary human-login composition', () => {
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.CUSTOMER_SELECTION_CANCELLER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.ROLE_PERMISSION_MANAGER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.ROLE_ASSIGNMENT_MANAGER);
+        expect(exportedProviders).not.toContain(IAM_DI_TOKENS.CUSTOMER_IAM_ADMIN_PROVISIONER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.CUSTOMER_SESSION_SWITCHER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.CUSTOMER_SESSION_REFRESHER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.CUSTOMER_ROLE_LISTER);
@@ -367,6 +368,7 @@ describe('AppModule ordinary human-login composition', () => {
             const roleAssignmentManager = testingModule.get<ManageRoleAssignmentsService | null>(
                 IAM_DI_TOKENS.ROLE_ASSIGNMENT_MANAGER
             );
+            const adminProvisioner = testingModule.get(IAM_DI_TOKENS.CUSTOMER_IAM_ADMIN_PROVISIONER);
             const machineSigner = testingModule.get<MachineAccessTokenSignerPort | null>(
                 IAM_DI_TOKENS.MACHINE_ACCESS_TOKEN_SIGNER
             );
@@ -393,6 +395,7 @@ describe('AppModule ordinary human-login composition', () => {
             expect(roleManager).not.toBeNull();
             expect(rolePermissionManager).not.toBeNull();
             expect(roleAssignmentManager).not.toBeNull();
+            expect(adminProvisioner).not.toBeNull();
             expect(machineSigner).not.toBeNull();
             expect(machineVerifier).not.toBeNull();
             expect(machineTokenIssuance).toBeNull();

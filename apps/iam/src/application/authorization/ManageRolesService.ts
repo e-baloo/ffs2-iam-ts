@@ -10,6 +10,7 @@
  * See LICENSE.md for the full license terms.
  */
 
+import { CUSTOMER_IAM_ADMIN_ROLE_NAME } from '../../domain/authorization/IamAdministrativePermissions';
 import { executeAuditedCommand, IamCommandDenied } from '../commands/executeAuditedCommand';
 import type { ClockPort } from '../ports/ClockPort';
 import type { IamTransactionPort, IamUnitOfWorkPort } from '../ports/IamTransactionPort';
@@ -82,7 +83,8 @@ export class ManageRolesService {
             const name = command.name;
             const ownerScope = readOwnerScope(command.ownerScope);
 
-            if (!isValidRoleName(name) || ownerScope === undefined) {
+            // The administrator role's name is reserved: only the provisioning use case may create it.
+            if (!isValidRoleName(name) || name === CUSTOMER_IAM_ADMIN_ROLE_NAME || ownerScope === undefined) {
                 return deny('invalid-command');
             }
 

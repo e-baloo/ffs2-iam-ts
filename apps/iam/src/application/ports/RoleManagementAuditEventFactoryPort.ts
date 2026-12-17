@@ -28,6 +28,7 @@ export type RolePermissionChangeDenialReason =
     | 'invalid-command';
 export type RoleAssignmentCreationDenialReason =
     | 'role-not-found'
+    | 'role-conflict'
     | 'principal-unavailable'
     | 'scope-unavailable'
     | 'assignment-already-exists'

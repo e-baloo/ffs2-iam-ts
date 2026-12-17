@@ -20,7 +20,7 @@ import type {
     RoleAuditTarget,
     RoleManagementAuditEventFactoryPort,
 } from '../ports/RoleManagementAuditEventFactoryPort';
-import type { ScopedRole } from '../../domain/authorization/ScopedRbac';
+import type { AuthorizationScope } from '../../domain/authorization/AuthorizationScope';
 import { ServicePrincipalIdSchema } from '../../domain/identifiers';
 import {
     denialContext,
@@ -112,7 +112,7 @@ export class ManageRoleAssignmentsService {
                     return deny('invalid-command', { role: target });
                 }
 
-                const availability = resolveAvailability(transaction, role, principal);
+                const availability = resolveAssignmentAvailability(transaction, role.scope, principal);
 
                 if (availability !== 'available') {
                     return deny(availability, {
@@ -271,13 +271,12 @@ const principalReference = (principal: RoleAssignmentPrincipalCommand): Resolved
         principalId: principal.kind === 'user' ? principal.userId : principal.servicePrincipalId,
     });
 
-const resolveAvailability = (
+/** Whether a principal may receive a role owned by `scope`: active principal, active scope, own-customer membership. */
+export const resolveAssignmentAvailability = (
     transaction: IamTransactionPort,
-    role: ScopedRole,
+    scope: AuthorizationScope,
     principal: RoleAssignmentPrincipalCommand
 ): 'available' | 'principal-unavailable' | 'scope-unavailable' => {
-    const scope = role.scope;
-
     if (scope.kind === 'platform') {
         return 'scope-unavailable';
     }
