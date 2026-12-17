@@ -17,6 +17,12 @@ import type {
     CustomerAccessTokenVerifierPort,
 } from '../../../application/ports/CustomerAccessTokenPort';
 import type {
+    OperatorAccessTokenClaims,
+    OperatorAccessTokenPort,
+    OperatorAccessTokenRuntimePort,
+    OperatorAccessTokenVerifierPort,
+} from '../../../application/ports/OperatorAccessTokenPort';
+import type {
     MachineAccessTokenClaims,
     MachineAccessTokenRuntimePort,
 } from '../../../application/ports/MachineAccessTokenPort';
@@ -25,11 +31,15 @@ import type { CustomerAccessTokenRuntimeConfiguration } from './CustomerAccessTo
 import { JoseCustomerAccessTokenAdapter } from './JoseCustomerAccessTokenAdapter';
 import { JoseCustomerAccessTokenVerifierAdapter } from './JoseCustomerAccessTokenVerifierAdapter';
 import { JoseMachineAccessTokenAdapter } from './JoseMachineAccessTokenAdapter';
+import { JoseOperatorAccessTokenAdapter } from './JoseOperatorAccessTokenAdapter';
+import { JoseOperatorAccessTokenVerifierAdapter } from './JoseOperatorAccessTokenVerifierAdapter';
 
 type RuntimeAdapters = {
     readonly signer: CustomerAccessTokenPort | undefined;
     readonly verifier: CustomerAccessTokenVerifierPort | undefined;
     readonly machineTokens: MachineAccessTokenRuntimePort | undefined;
+    readonly operatorSigner: OperatorAccessTokenPort | undefined;
+    readonly operatorVerifier: OperatorAccessTokenVerifierPort | undefined;
 };
 
 /** Signs and verifies against one immutable snapshot, atomically replaced on trusted reload. */
@@ -38,7 +48,10 @@ export class AtomicCustomerAccessTokenAdapter
         CustomerAccessTokenPort,
         CustomerAccessTokenVerifierPort,
         CustomerAccessTokenRuntimePort,
-        MachineAccessTokenRuntimePort
+        MachineAccessTokenRuntimePort,
+        OperatorAccessTokenPort,
+        OperatorAccessTokenVerifierPort,
+        OperatorAccessTokenRuntimePort
 {
     private adapters: RuntimeAdapters;
 
@@ -60,6 +73,14 @@ export class AtomicCustomerAccessTokenAdapter
 
     get hasMachineVerifier(): boolean {
         return this.adapters.machineTokens?.hasMachineVerifier === true;
+    }
+
+    get hasOperatorSigner(): boolean {
+        return this.adapters.operatorSigner !== undefined;
+    }
+
+    get hasOperatorVerifier(): boolean {
+        return this.adapters.operatorVerifier !== undefined;
     }
 
     replaceConfiguration(configuration: CustomerAccessTokenRuntimeConfiguration): void {
@@ -88,6 +109,25 @@ export class AtomicCustomerAccessTokenAdapter
         }
 
         return verifier.verifyCustomerAccessToken(token, nowSeconds);
+    }
+
+    issueOperatorAccessToken(claims: OperatorAccessTokenClaims): Promise<string> {
+        const signer = this.adapters.operatorSigner;
+
+        if (signer === undefined) {
+            throw new Error('IAM operator access-token signer is not configured.');
+        }
+
+        return signer.issueOperatorAccessToken(claims);
+    }
+
+    verifyOperatorAccessToken(
+        token: string,
+        nowSeconds: OperatorAccessTokenClaims['issuedAtSeconds']
+    ): Promise<OperatorAccessTokenClaims | undefined> {
+        const verifier = this.adapters.operatorVerifier;
+
+        return verifier === undefined ? Promise.resolve(undefined) : verifier.verifyOperatorAccessToken(token, nowSeconds);
     }
 
     issueMachineAccessToken(claims: MachineAccessTokenClaims): Promise<string> {
@@ -136,12 +176,39 @@ const createAdapters = (configuration: CustomerAccessTokenRuntimeConfiguration):
                       : { verificationKeys: configuration.verification.verificationKeys }),
               });
 
-    return Object.freeze({ signer, verifier, machineTokens });
+    const operatorAudience = configuration.operatorAudience;
+    const operatorSigner =
+        operatorAudience === undefined || configuration.signing === undefined
+            ? undefined
+            : new JoseOperatorAccessTokenAdapter({
+                  issuer: configuration.signing.issuer,
+                  audience: operatorAudience,
+                  keyId: configuration.signing.keyId,
+                  privateKey: configuration.signing.privateKey,
+              });
+    const operatorVerifier =
+        operatorAudience === undefined || configuration.verification === undefined
+            ? undefined
+            : new JoseOperatorAccessTokenVerifierAdapter({
+                  issuer: configuration.verification.issuer,
+                  audience: operatorAudience,
+                  verificationKeys: configuration.verification.verificationKeys,
+              });
+
+    return Object.freeze({ signer, verifier, machineTokens, operatorSigner, operatorVerifier });
 };
 
 const validatePair = (configuration: CustomerAccessTokenRuntimeConfiguration): void => {
     const signing = configuration.signing;
     const verification = configuration.verification;
+
+    // The operator profile must stay distinguishable from the customer profile by audience.
+    if (
+        configuration.operatorAudience !== undefined &&
+        (configuration.operatorAudience === signing?.audience || configuration.operatorAudience === verification?.audience)
+    ) {
+        throw new TypeError('IAM access-token runtime configuration is invalid.');
+    }
 
     if (signing === undefined || verification === undefined) {
         return;

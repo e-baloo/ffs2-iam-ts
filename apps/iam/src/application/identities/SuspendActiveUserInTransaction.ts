@@ -13,6 +13,7 @@
 import type { AuditEvent } from '../ports/AuditOutboxPort';
 import type { CustomerSessionAuditEventFactoryPort } from '../ports/CustomerSessionAuditEventFactoryPort';
 import type { IamTransactionPort } from '../ports/IamTransactionPort';
+import type { OperatorSessionAuditEventFactoryPort } from '../ports/OperatorSessionAuditEventFactoryPort';
 import type {
     UserIdentityAuditEventFactoryPort,
     UserIdentityProvisioningAuditContext,
@@ -20,8 +21,8 @@ import type {
 
 /**
  * Suspends an `active` User inside the caller's transaction: advances the security epoch (which also kills
- * pending customer-selection contexts), revokes every not-yet-revoked session in every customer with its refresh
- * families, then sets the status. The epoch must advance first because only an active User's epoch can advance.
+ * pending customer-selection contexts), revokes every not-yet-revoked session in every customer and every global
+ * operator session, each with its refresh families, then sets the status. The epoch must advance first because only an active User's epoch can advance.
  * Returns the success evidence to commit atomically, or throws if the caller broke the "read in this same
  * transaction" invariant. Policy (who may suspend, last-operator rule) belongs to the callers.
  */
@@ -34,7 +35,8 @@ export const suspendActiveUserInTransaction = (
         reasonCode?: 'provider-account-disabled';
     }>,
     auditEvents: UserIdentityAuditEventFactoryPort,
-    sessionAuditEvents: CustomerSessionAuditEventFactoryPort
+    sessionAuditEvents: CustomerSessionAuditEventFactoryPort,
+    operatorSessionAuditEvents: OperatorSessionAuditEventFactoryPort
 ): readonly AuditEvent[] => {
     const { userId, nowMs, context } = input;
     const epoch = transaction.identities.findUserSecurityEpoch(userId);
@@ -44,6 +46,10 @@ export const suspendActiveUserInTransaction = (
     }
 
     const revokedCustomers = transaction.sessions.revokeActiveSessionsForUser({ userId, revokedAtMs: nowMs });
+    const revokedOperatorSessions = transaction.operatorSessions.revokeActiveOperatorSessionsForUser({
+        userId,
+        revokedAtMs: nowMs,
+    });
 
     // The status was read in this same transaction, so a failed compare-and-set is a broken invariant.
     if (!transaction.identities.changeUserStatus({ userId, from: 'active', to: 'suspended', updatedAtMs: nowMs })) {
@@ -61,6 +67,10 @@ export const suspendActiveUserInTransaction = (
 
     for (const customerId of revokedCustomers) {
         events.push(sessionAuditEvents.customerSessionRevoked({ userId, customerId, occurredAtMs: nowMs, context }));
+    }
+
+    for (let index = 0; index < revokedOperatorSessions; index += 1) {
+        events.push(operatorSessionAuditEvents.operatorSessionRevoked({ userId, occurredAtMs: nowMs, context }));
     }
 
     return Object.freeze(events);

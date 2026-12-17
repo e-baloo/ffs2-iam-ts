@@ -18,6 +18,7 @@ import { SqliteAuditOutboxAdapter } from '../../adapters/outbound/sqlite/SqliteA
 import { IAM_SQLITE_MIGRATIONS } from '../../adapters/outbound/sqlite/SqliteMigrations';
 import { SqliteMigrationRunner } from '../../adapters/outbound/sqlite/SqliteMigrationRunner';
 import { SqliteMembershipRepository } from '../../adapters/outbound/sqlite/SqliteMembershipRepository';
+import { SqliteOperatorSessionRepository } from '../../adapters/outbound/sqlite/SqliteOperatorSessionRepository';
 import { SqliteSessionRepository } from '../../adapters/outbound/sqlite/SqliteSessionRepository';
 import { SqlitePlatformOperatorRepository } from '../../adapters/outbound/sqlite/SqlitePlatformOperatorRepository';
 import { SqliteCustomerSelectionRepository } from '../../adapters/outbound/sqlite/SqliteCustomerSelectionRepository';
@@ -182,6 +183,7 @@ const withUnitOfWork = (run: (unitOfWork: SqliteUnitOfWorkAdapter<TestTransactio
         identities: new SqliteUserIdentityRepository(connection),
         memberships: new SqliteMembershipRepository(connection),
         sessions: new SqliteSessionRepository(connection),
+        operatorSessions: new SqliteOperatorSessionRepository(connection),
         platformOperators: new SqlitePlatformOperatorRepository(connection),
         customerSelection: new SqliteCustomerSelectionRepository(connection),
         machinePrincipals: new SqliteMachinePrincipalRepository(connection),

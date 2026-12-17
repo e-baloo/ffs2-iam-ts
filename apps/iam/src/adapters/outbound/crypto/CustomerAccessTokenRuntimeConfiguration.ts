@@ -16,4 +16,9 @@ import type { JoseCustomerAccessTokenVerifierConfiguration } from './JoseCustome
 export type CustomerAccessTokenRuntimeConfiguration = {
     readonly signing: JoseCustomerAccessTokenConfiguration | undefined;
     readonly verification: JoseCustomerAccessTokenVerifierConfiguration | undefined;
+    /**
+     * Operator-only audience. When set, the same issuer and signing/verification keys also issue and verify the
+     * global operator token profile; it must differ from the customer audience. Unset disables operator tokens.
+     */
+    readonly operatorAudience?: string | undefined;
 };

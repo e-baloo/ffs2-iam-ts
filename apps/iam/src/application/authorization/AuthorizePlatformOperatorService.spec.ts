@@ -20,6 +20,7 @@ import { parseUnixTimestampSeconds } from '../../domain/durations';
 import { parseCustomerId } from '../../domain/identifiers';
 import { parseUuidV7 } from '../../types/UuidV7';
 import type { CustomerAccessTokenClaims } from '../ports/CustomerAccessTokenPort';
+import type { OperatorAccessTokenClaims } from '../ports/OperatorAccessTokenPort';
 import { AuthorizePlatformOperatorService } from './AuthorizePlatformOperatorService';
 
 const ALPHA = parseCustomerId('1000000001');
@@ -47,6 +48,110 @@ const TOKENS: Readonly<Record<string, CustomerAccessTokenClaims>> = {
     operator: claimsFor('operator', SESSIONS.operator),
     plain: claimsFor('plain', SESSIONS.plain),
 };
+
+const OPERATOR_SESSIONS = {
+    operator: '018f47a2-7b3c-7def-8abc-00000000c001',
+    plain: '018f47a2-7b3c-7def-8abc-00000000c002',
+} as const;
+const operatorClaimsFor = (userId: string, sessionId: string): OperatorAccessTokenClaims =>
+    Object.freeze({
+        userId,
+        sessionId: parseUuidV7(sessionId),
+        userSecurityEpoch: 0,
+        issuedAtSeconds: parseUnixTimestampSeconds(990),
+        notBeforeSeconds: parseUnixTimestampSeconds(990),
+        expiresAtSeconds: parseUnixTimestampSeconds(1_100),
+    });
+const OPERATOR_TOKENS: Readonly<Record<string, OperatorAccessTokenClaims>> = {
+    'global-operator': operatorClaimsFor('operator', OPERATOR_SESSIONS.operator),
+    'global-plain': operatorClaimsFor('plain', OPERATOR_SESSIONS.plain),
+};
+
+describe('AuthorizePlatformOperatorService with a global operator session', () => {
+    it('allows an operator token without any customer, recording activity on the operator session only', async () => {
+        await withFixture(async f => {
+            const before = f.operatorActivityMs(OPERATOR_SESSIONS.operator);
+            const customerBefore = f.lastActivityMs(SESSIONS.operator);
+            const result = await f.operatorService.execute({ accessToken: 'global-operator', requireRecentProof: true });
+
+            expect(result).toMatchObject({
+                status: 'allowed',
+                principal: { kind: 'operator-session', userId: 'operator', sessionId: OPERATOR_SESSIONS.operator },
+            });
+            expect(result).not.toHaveProperty('principal.customerId');
+            expect(f.operatorActivityMs(OPERATOR_SESSIONS.operator)).toBeGreaterThan(before);
+            expect(f.lastActivityMs(SESSIONS.operator)).toBe(customerBefore);
+        });
+    });
+
+    it('still accepts the customer token, and refuses an operator token when the profile is not configured', async () => {
+        await withFixture(async f => {
+            await expect(f.operatorService.execute({ accessToken: 'operator', requireRecentProof: true })).resolves.toMatchObject({
+                status: 'allowed',
+                principal: { customerId: ALPHA },
+            });
+            await expect(f.service.execute({ accessToken: 'global-operator', requireRecentProof: false })).resolves.toEqual({
+                status: 'unauthenticated',
+            });
+        });
+    });
+
+    it('requires an active binding even for an authenticated operator session, and changes nothing otherwise', async () => {
+        await withFixture(async f => {
+            const before = f.operatorActivityMs(OPERATOR_SESSIONS.plain);
+
+            await expect(f.operatorService.execute({ accessToken: 'global-plain', requireRecentProof: false })).resolves.toEqual({
+                status: 'denied',
+                reason: 'not-operator',
+            });
+            f.sql("UPDATE platform_operator_bindings SET status = 'revoked', revoked_at_ms = 950000");
+            await expect(f.operatorService.execute({ accessToken: 'global-operator', requireRecentProof: false })).resolves.toEqual({
+                status: 'denied',
+                reason: 'not-operator',
+            });
+            expect(f.operatorActivityMs(OPERATOR_SESSIONS.plain)).toBe(before);
+        });
+    });
+
+    it('applies strict recent-proof freshness from the operator session evidence', async () => {
+        await withFixture(async f => {
+            f.sql(`UPDATE operator_sessions SET authenticated_at_ms = ${STALE_PROOF_MS}`);
+
+            await expect(f.operatorService.execute({ accessToken: 'global-operator', requireRecentProof: false })).resolves.toMatchObject({
+                status: 'allowed',
+            });
+            await expect(f.operatorService.execute({ accessToken: 'global-operator', requireRecentProof: true })).resolves.toEqual({
+                status: 'denied',
+                reason: 'recent-proof-required',
+            });
+        });
+    });
+
+    it('is unauthenticated for revoked, stale-epoch, suspended, expired and forged operator sessions', async () => {
+        await withFixture(async f => {
+            const unauthenticated = { status: 'unauthenticated' };
+            const attempt = () => f.operatorService.execute({ accessToken: 'global-operator', requireRecentProof: false });
+
+            await expect(f.operatorService.execute({ accessToken: 'forged', requireRecentProof: false })).resolves.toEqual(unauthenticated);
+
+            f.sql('UPDATE users SET security_epoch = 1');
+            await expect(attempt()).resolves.toEqual(unauthenticated);
+            f.sql('UPDATE users SET security_epoch = 0');
+
+            f.sql("UPDATE users SET status = 'suspended' WHERE user_id = 'operator'");
+            await expect(attempt()).resolves.toEqual(unauthenticated);
+            f.sql("UPDATE users SET status = 'active'");
+
+            f.sql('UPDATE operator_sessions SET idle_expires_at_ms = 1000000 WHERE user_id = \'operator\'');
+            await expect(attempt()).resolves.toEqual(unauthenticated);
+            f.sql('UPDATE operator_sessions SET idle_expires_at_ms = 1500000');
+
+            await expect(attempt()).resolves.toMatchObject({ status: 'allowed' });
+            f.sql(`UPDATE operator_sessions SET revoked_at_ms = 950000 WHERE session_id = '${OPERATOR_SESSIONS.operator}'`);
+            await expect(attempt()).resolves.toEqual(unauthenticated);
+        });
+    });
+});
 
 describe('AuthorizePlatformOperatorService', () => {
     it('allows an active operator and hands back the authenticated principal, recording activity only on allow', async () => {
@@ -161,13 +266,21 @@ const withFixture = async (run: (fixture: Fixture) => Promise<void>): Promise<vo
 const createFixture = (runtime: SqliteApplicationRuntime, writer: SqliteUnitOfWorkAdapter<undefined>) => {
     const db = writer.connectionForInfrastructure;
 
+    const customerVerifier = { verifyCustomerAccessToken: async (token: string) => TOKENS[token] } as never;
+    const clock = { now: () => parseUnixTimestampSeconds(NOW_SECONDS) };
+
     return {
-        service: new AuthorizePlatformOperatorService(
-            { verifyCustomerAccessToken: async (token: string) => TOKENS[token] } as never,
+        service: new AuthorizePlatformOperatorService(customerVerifier, runtime, clock, 1_000),
+        operatorService: new AuthorizePlatformOperatorService(
+            customerVerifier,
             runtime,
-            { now: () => parseUnixTimestampSeconds(NOW_SECONDS) },
-            1_000
+            clock,
+            1_000,
+            { verifyOperatorAccessToken: async (token: string) => OPERATOR_TOKENS[token] }
         ),
+        operatorActivityMs: (sessionId: string) =>
+            (db.prepare('SELECT last_activity_at_ms FROM operator_sessions WHERE session_id = ?').get(sessionId) as { last_activity_at_ms: number })
+                .last_activity_at_ms,
         sql: (statement: string) => void db.exec(statement),
         lastActivityMs: (sessionId: string) =>
             (db.prepare('SELECT last_activity_at_ms FROM sessions WHERE session_id = ?').get(sessionId) as { last_activity_at_ms: number })
@@ -206,4 +319,16 @@ const seed = (writer: SqliteUnitOfWorkAdapter<undefined>): void => {
         session.run(sessionId, userId, ALPHA);
         evidence.run(sessionId, FRESH_PROOF_MS);
     }
+
+    // Global operator sessions: no customer, no membership; `plain` has a session but no binding.
+    const operatorSession = db.prepare(`
+        INSERT INTO operator_sessions (
+            session_id, user_id, user_security_epoch, created_at_ms, last_activity_at_ms, idle_timeout_ms,
+            idle_expires_at_ms, absolute_expires_at_ms, authentication_connection_id, proof_version, proof_method,
+            proof_user_verified, authenticated_at_ms, timestamp_precision_ms
+        ) VALUES (?, ?, 0, 900000, 900000, 600000, 1500000, 5000000, 'operator-connection', 1, 'webauthn', 1, ?, 1000)
+    `);
+
+    operatorSession.run(OPERATOR_SESSIONS.operator, 'operator', FRESH_PROOF_MS);
+    operatorSession.run(OPERATOR_SESSIONS.plain, 'plain', FRESH_PROOF_MS);
 };

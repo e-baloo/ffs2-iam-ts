@@ -10,7 +10,6 @@
  * See LICENSE.md for the full license terms.
  */
 
-import type { AuthenticatedCustomerPrincipal } from '../authentication/AuthenticateCustomerAccessTokenService';
 import type { AuditScope } from '../ports/AuditOutboxPort';
 import type { IamTransactionPort } from '../ports/IamTransactionPort';
 import type { RoleAuditContext, RoleAuditTarget } from '../ports/RoleManagementAuditEventFactoryPort';
@@ -20,7 +19,11 @@ import { isValidPermissionId } from '../../domain/authorization/PermissionSelect
 import type { ScopedRole } from '../../domain/authorization/ScopedRbac';
 import { CustomerIdSchema, TenantIdSchema } from '../../domain/identifiers';
 import { createTenantKey } from '../../domain/organization';
-import { hasActiveOperatorWithFreshProof, readAuthenticatedPrincipal } from './PlatformOperatorRecentProof';
+import {
+    hasActiveOperatorWithFreshProof,
+    readAuthenticatedPrincipal,
+    type AuthenticatedPlatformOperatorPrincipal,
+} from './PlatformOperatorRecentProof';
 
 /** Owner scope a role-management command may name. Platform-owned roles are out of scope until IAM admin permissions exist. */
 export type RoleOwnerScopeCommand =
@@ -44,7 +47,7 @@ export const gateRoleManagementOperator = (
     nowMs: number,
     clockUncertaintyMs: number
 ): RoleManagementOperatorGate => {
-    const principal: AuthenticatedCustomerPrincipal | undefined = readAuthenticatedPrincipal(authenticatedOperator);
+    const principal: AuthenticatedPlatformOperatorPrincipal | undefined = readAuthenticatedPrincipal(authenticatedOperator);
 
     if (principal === undefined) {
         return Object.freeze({});

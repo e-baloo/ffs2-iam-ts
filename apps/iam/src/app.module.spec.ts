@@ -103,6 +103,7 @@ const CONFIGURATION_KEYS = [
     'IAM_CUSTOMER_ACCESS_TOKEN_PRIVATE_KEY_FILE',
     'IAM_CUSTOMER_ACCESS_TOKEN_VERIFICATION_JWKS_FILE',
     'IAM_CUSTOMER_ACCESS_TOKEN_RUNTIME_CONFIGURATION_FILE',
+    'IAM_OPERATOR_ACCESS_TOKEN_AUDIENCE',
 ] as const;
 
 describe('AppModule human HTTP transport composition', () => {
@@ -145,6 +146,11 @@ describe('AppModule human HTTP transport composition', () => {
             expect(testingModule.get(IAM_DI_TOKENS.HUMAN_HTTP_CONFIGURATION)).toBeNull();
             expect(testingModule.get(IAM_DI_TOKENS.PROVIDER_ACCOUNT_STATUS_SYNCHRONIZER)).toBeNull();
             expect(testingModule.get(IAM_DI_TOKENS.PLATFORM_OPERATOR_AUTHORIZER)).toBeNull();
+            expect(testingModule.get(IAM_DI_TOKENS.OPERATOR_ACCESS_TOKEN_SIGNER)).toBeNull();
+            expect(testingModule.get(IAM_DI_TOKENS.OPERATOR_ACCESS_TOKEN_VERIFIER)).toBeNull();
+            expect(testingModule.get(IAM_DI_TOKENS.OPERATOR_SESSION_CREATOR)).toBeNull();
+            expect(testingModule.get(IAM_DI_TOKENS.OPERATOR_SESSION_REFRESHER)).toBeNull();
+            expect(testingModule.get(IAM_DI_TOKENS.OPERATOR_SESSION_LOGOUT)).toBeNull();
             expect(testingModule.get(ProviderAccountStatusSynchronizationScheduler)).toBeNull();
             expect(testingModule.get(IAM_DI_TOKENS.CUSTOMER_SELECTION_LISTER)).toBeNull();
             expect(testingModule.get(IAM_DI_TOKENS.CUSTOMER_SELECTION_CONFIRMER)).toBeNull();
@@ -196,6 +202,12 @@ describe('AppModule ordinary human-login composition', () => {
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_AUTHENTICATOR);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.CUSTOMER_OPERATION_AUTHORIZER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.PLATFORM_OPERATOR_AUTHORIZER);
+        expect(exportedProviders).not.toContain(IAM_DI_TOKENS.OPERATOR_ACCESS_TOKEN_SIGNER);
+        expect(exportedProviders).not.toContain(IAM_DI_TOKENS.OPERATOR_ACCESS_TOKEN_VERIFIER);
+        expect(exportedProviders).not.toContain(IAM_DI_TOKENS.OPERATOR_SESSION_CREATOR);
+        expect(exportedProviders).not.toContain(IAM_DI_TOKENS.OPERATOR_SESSION_REFRESHER);
+        expect(exportedProviders).not.toContain(IAM_DI_TOKENS.OPERATOR_SESSION_LOGOUT);
+        expect(exportedProviders).not.toContain(IAM_DI_TOKENS.OPERATOR_SESSION_AUDIT_EVENTS);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.ROLE_MANAGEMENT_AUDIT_EVENTS);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.PERMISSION_CATALOG_REVOKER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.MACHINE_OPERATION_AUTHORIZER);
@@ -286,6 +298,7 @@ describe('AppModule ordinary human-login composition', () => {
                 keyId: IAM_KEY_ID,
                 privateKeyFile: keyFile,
                 verificationJwksFile,
+                operatorAudience: 'synthetic-iam-operator',
             }),
             { mode: 0o600 }
         );
@@ -427,6 +440,11 @@ describe('AppModule ordinary human-login composition', () => {
             expect(adminProvisioner).not.toBeNull();
             expect(userStatusManager).not.toBeNull();
             expect(testingModule.get(IAM_DI_TOKENS.PLATFORM_OPERATOR_AUTHORIZER)).not.toBeNull();
+            expect(testingModule.get(IAM_DI_TOKENS.OPERATOR_ACCESS_TOKEN_SIGNER)).not.toBeNull();
+            expect(testingModule.get(IAM_DI_TOKENS.OPERATOR_ACCESS_TOKEN_VERIFIER)).not.toBeNull();
+            expect(testingModule.get(IAM_DI_TOKENS.OPERATOR_SESSION_CREATOR)).not.toBeNull();
+            expect(testingModule.get(IAM_DI_TOKENS.OPERATOR_SESSION_REFRESHER)).not.toBeNull();
+            expect(testingModule.get(IAM_DI_TOKENS.OPERATOR_SESSION_LOGOUT)).not.toBeNull();
             expect(testingModule.get(IAM_DI_TOKENS.PROVIDER_ACCOUNT_STATUS_SYNCHRONIZER)).not.toBeNull();
             expect(testingModule.get(ProviderAccountStatusSynchronizationScheduler)).not.toBeNull();
             expect(machineSigner).not.toBeNull();
@@ -588,6 +606,7 @@ describe('AppModule ordinary human-login composition', () => {
                     keyId: 'synthetic-iam-signing-key-v2',
                     privateKeyFile: nextKeyFile,
                     verificationJwksFile: overlapJwksFile,
+                    operatorAudience: 'synthetic-iam-operator',
                 }),
                 { mode: 0o600 }
             );

@@ -16,6 +16,7 @@ import type { CustomerId } from '../../domain/identifiers';
 import type { CustomerMembership, TenantMembership } from '../../domain/memberships';
 import type { TenantKey } from '../../domain/organization';
 import type { OrganizationStatus } from '../../domain/organization';
+import type { OperatorSessionRepositoryPort } from './OperatorSessionRepositoryPort';
 import type { SessionRepositoryPort } from './SessionRepositoryPort';
 import type { PlatformOperatorRepositoryPort } from './PlatformOperatorRepositoryPort';
 import type { CustomerSelectionRepositoryPort } from './CustomerSelectionRepositoryPort';
@@ -126,6 +127,7 @@ export type IamTransactionPort = {
     readonly identities: UserIdentityRepositoryPort;
     readonly memberships: MembershipRepositoryPort;
     readonly sessions: SessionRepositoryPort;
+    readonly operatorSessions: OperatorSessionRepositoryPort;
     readonly platformOperators: PlatformOperatorRepositoryPort;
     readonly customerSelection: CustomerSelectionRepositoryPort;
     readonly machinePrincipals: MachinePrincipalRepositoryPort;

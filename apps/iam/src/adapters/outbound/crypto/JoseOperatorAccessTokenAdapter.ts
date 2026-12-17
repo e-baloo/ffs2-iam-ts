@@ -1,0 +1,122 @@
+/*
+ * Copyright (c) 2026 FFS2 IP SAS. All rights reserved.
+ * Proprietary and confidential.
+ * Licensed under the FFS2 Commercial License.
+ *
+ * Use, reproduction, modification, distribution, or disclosure of this
+ * source code, in whole or in part, is prohibited except under a valid
+ * written commercial agreement with FFS2 IP SAS.
+ *
+ * See LICENSE.md for the full license terms.
+ */
+
+import { KeyObject } from 'node:crypto';
+import { SignJWT } from 'jose';
+import {
+    OperatorAccessTokenClaimsSchema,
+    type OperatorAccessTokenClaims,
+    type OperatorAccessTokenPort,
+} from '../../../application/ports/OperatorAccessTokenPort';
+
+const MAX_OPERATOR_ACCESS_TOKEN_LIFETIME_SECONDS = 60 * 60;
+const MAX_TOKEN_LENGTH = 16_384;
+
+export type JoseOperatorAccessTokenConfiguration = {
+    /** The shared stable IAM issuer; must be an absolute HTTPS URL. */
+    readonly issuer: string;
+    /** Operator-only audience, distinct from the customer audience; never copied from a request. */
+    readonly audience: string;
+    readonly keyId: string;
+    /** Parsed private key supplied by trusted runtime configuration; never logged or persisted here. */
+    readonly privateKey: KeyObject;
+};
+
+/** Issues RS256 global operator access tokens (`sid`, `epoch`, no `cid`) with an explicit claim and key allowlist. */
+export class JoseOperatorAccessTokenAdapter implements OperatorAccessTokenPort {
+    constructor(private readonly configuration: JoseOperatorAccessTokenConfiguration) {
+        validateConfiguration(configuration);
+    }
+
+    async issueOperatorAccessToken(input: OperatorAccessTokenClaims): Promise<string> {
+        const claims = validateClaims(input);
+
+        try {
+            const token = await new SignJWT({ sid: claims.sessionId, epoch: claims.userSecurityEpoch })
+                .setProtectedHeader({ alg: 'RS256', kid: this.configuration.keyId, typ: 'JWT' })
+                .setIssuer(this.configuration.issuer)
+                .setAudience(this.configuration.audience)
+                .setSubject(claims.userId)
+                .setIssuedAt(claims.issuedAtSeconds)
+                .setNotBefore(claims.notBeforeSeconds)
+                .setExpirationTime(claims.expiresAtSeconds)
+                .sign(this.configuration.privateKey);
+
+            if (token.length === 0 || token.length > MAX_TOKEN_LENGTH) {
+                throw new Error('Token size is invalid.');
+            }
+
+            return token;
+        } catch {
+            throw new Error('IAM operator access token could not be issued.');
+        }
+    }
+}
+
+const validateConfiguration = (configuration: JoseOperatorAccessTokenConfiguration): void => {
+    let issuer: URL;
+
+    try {
+        issuer = new URL(configuration.issuer);
+    } catch {
+        throw new TypeError('IAM operator access-token issuer configuration is invalid.');
+    }
+
+    const privateKey = configuration.privateKey;
+    const modulusLength = privateKey instanceof KeyObject ? privateKey.asymmetricKeyDetails?.modulusLength : undefined;
+
+    if (
+        issuer.protocol !== 'https:' ||
+        issuer.username.length > 0 ||
+        issuer.password.length > 0 ||
+        issuer.search.length > 0 ||
+        issuer.hash.length > 0 ||
+        configuration.audience.length === 0 ||
+        configuration.audience.length > 256 ||
+        configuration.audience !== configuration.audience.trim() ||
+        /\s/.test(configuration.audience) ||
+        !/^[A-Za-z0-9._-]{1,128}$/.test(configuration.keyId) ||
+        !(privateKey instanceof KeyObject) ||
+        privateKey.type !== 'private' ||
+        privateKey.asymmetricKeyType !== 'rsa' ||
+        !Number.isSafeInteger(modulusLength) ||
+        (modulusLength as number) < 2_048
+    ) {
+        throw new TypeError('IAM operator access-token signing configuration is invalid.');
+    }
+};
+
+const validateClaims = (input: OperatorAccessTokenClaims): OperatorAccessTokenClaims => {
+    const parsed = OperatorAccessTokenClaimsSchema.safeParse(input);
+
+    if (!parsed.success) {
+        throw new TypeError('IAM operator access-token claims are invalid.');
+    }
+
+    const claims = parsed.data;
+    const lifetimeSeconds = claims.expiresAtSeconds - claims.issuedAtSeconds;
+
+    if (
+        claims.userId.length === 0 ||
+        claims.userId.length > 128 ||
+        claims.userId !== claims.userId.trim() ||
+        claims.userSecurityEpoch < 0 ||
+        claims.notBeforeSeconds !== claims.issuedAtSeconds ||
+        !Number.isSafeInteger(lifetimeSeconds) ||
+        lifetimeSeconds < 1 ||
+        lifetimeSeconds > MAX_OPERATOR_ACCESS_TOKEN_LIFETIME_SECONDS
+    ) {
+        throw new TypeError('IAM operator access-token claims are invalid.');
+    }
+
+    return claims;
+};

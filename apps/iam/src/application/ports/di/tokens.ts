@@ -44,6 +44,8 @@ import type { ConfirmCustomerSelectionService } from '../../customer-selection/C
 import type { CancelCustomerSelectionContextService } from '../../customer-selection/CancelCustomerSelectionContextService';
 import type { ImportPermissionCatalogService } from '../../authorization/ImportPermissionCatalogService';
 import type { CustomerSessionAuditEventFactoryPort } from '../CustomerSessionAuditEventFactoryPort';
+import type { OperatorSessionAuditEventFactoryPort } from '../OperatorSessionAuditEventFactoryPort';
+import type { OperatorAccessTokenPort, OperatorAccessTokenVerifierPort } from '../OperatorAccessTokenPort';
 import type { KeycloakBootstrapFlowPort } from '../../authentication/KeycloakBootstrapFlowPort';
 import type { AuthenticateCustomerAccessTokenService } from '../../authentication/AuthenticateCustomerAccessTokenService';
 import type { AuthorizeCustomerOperationService } from '../../authorization/AuthorizeCustomerOperationService';
@@ -57,6 +59,9 @@ import type { ListMembershipsService } from '../../authorization/ListMemberships
 import type { ListRoleAssignmentsService } from '../../authorization/ListRoleAssignmentsService';
 import type { ListCustomerRolesService } from '../../authorization/ListCustomerRolesService';
 import type { RefreshCustomerSessionService } from '../../sessions/RefreshCustomerSessionService';
+import type { CreateOperatorSessionService } from '../../operator-sessions/CreateOperatorSessionService';
+import type { RefreshOperatorSessionService } from '../../operator-sessions/RefreshOperatorSessionService';
+import type { LogoutOperatorSessionService } from '../../operator-sessions/LogoutOperatorSessionService';
 import type { SwitchCustomerSessionService } from '../../sessions/SwitchCustomerSessionService';
 import type { KeycloakHumanLoginFlowPort } from '../../authentication/KeycloakHumanLoginFlowPort';
 import type { CustomerAccessTokenPort, CustomerAccessTokenVerifierPort } from '../CustomerAccessTokenPort';
@@ -106,6 +111,10 @@ export const IAM_DI_TOKENS = Object.freeze({
     CUSTOMER_SESSION_AUDIT_EVENTS: createDiToken<CustomerSessionAuditEventFactoryPort>({
         bc: 'iam',
         binding: 'customer-session-audit-events',
+    }),
+    OPERATOR_SESSION_AUDIT_EVENTS: createDiToken<OperatorSessionAuditEventFactoryPort>({
+        bc: 'iam',
+        binding: 'operator-session-audit-events',
     }),
     MACHINE_PRINCIPAL_AUDIT_EVENTS: createDiToken<MachinePrincipalAuditEventFactoryPort>({
         bc: 'iam',
@@ -194,6 +203,14 @@ export const IAM_DI_TOKENS = Object.freeze({
         bc: 'iam',
         binding: 'customer-access-token-verifier',
     }),
+    OPERATOR_ACCESS_TOKEN_SIGNER: createDiToken<OperatorAccessTokenPort | null>({
+        bc: 'iam',
+        binding: 'operator-access-token-signer',
+    }),
+    OPERATOR_ACCESS_TOKEN_VERIFIER: createDiToken<OperatorAccessTokenVerifierPort | null>({
+        bc: 'iam',
+        binding: 'operator-access-token-verifier',
+    }),
     CUSTOMER_ACCESS_TOKEN_RUNTIME: createDiToken<
         (CustomerAccessTokenPort & CustomerAccessTokenVerifierPort & CustomerAccessTokenRuntimePort) | null
     >({
@@ -248,6 +265,18 @@ export const IAM_DI_TOKENS = Object.freeze({
     CUSTOMER_ROLE_LISTER: createDiToken<ListCustomerRolesService>({
         bc: 'iam',
         binding: 'customer-role-lister',
+    }),
+    OPERATOR_SESSION_CREATOR: createDiToken<CreateOperatorSessionService | null>({
+        bc: 'iam',
+        binding: 'operator-session-creator',
+    }),
+    OPERATOR_SESSION_REFRESHER: createDiToken<RefreshOperatorSessionService | null>({
+        bc: 'iam',
+        binding: 'operator-session-refresher',
+    }),
+    OPERATOR_SESSION_LOGOUT: createDiToken<LogoutOperatorSessionService | null>({
+        bc: 'iam',
+        binding: 'operator-session-logout',
     }),
     CUSTOMER_SESSION_REFRESHER: createDiToken<RefreshCustomerSessionService | null>({
         bc: 'iam',

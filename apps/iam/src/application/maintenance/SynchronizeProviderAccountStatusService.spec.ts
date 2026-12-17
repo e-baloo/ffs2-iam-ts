@@ -15,6 +15,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CatalogCustomerSessionAuditEventFactoryAdapter } from '../../adapters/outbound/audit/CatalogCustomerSessionAuditEventFactoryAdapter';
+import { CatalogOperatorSessionAuditEventFactoryAdapter } from '../../adapters/outbound/audit/CatalogOperatorSessionAuditEventFactoryAdapter';
 import { CatalogUserIdentityAuditEventFactoryAdapter } from '../../adapters/outbound/audit/CatalogUserIdentityAuditEventFactoryAdapter';
 import { SqliteApplicationRuntime } from '../../adapters/outbound/sqlite/SqliteApplicationRuntime';
 import { SqliteUnitOfWorkAdapter } from '../../adapters/outbound/sqlite/SqliteUnitOfWorkAdapter';
@@ -222,6 +223,7 @@ const createFixture = (runtime: SqliteApplicationRuntime, writer: SqliteUnitOfWo
                 clock,
                 new CatalogUserIdentityAuditEventFactoryAdapter(uuidV7),
                 new CatalogCustomerSessionAuditEventFactoryAdapter(uuidV7),
+                new CatalogOperatorSessionAuditEventFactoryAdapter(uuidV7),
                 maxSuspensionsPerCycle
             ),
         status: (userId: string) => (db.prepare('SELECT status FROM users WHERE user_id = ?').get(userId) as { status: string }).status,

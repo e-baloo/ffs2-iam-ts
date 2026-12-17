@@ -14,6 +14,7 @@ import { readNowMs } from '../authorization/RoleManagementSupport';
 import { executeAuditedCommand } from '../commands/executeAuditedCommand';
 import type { ClockPort } from '../ports/ClockPort';
 import type { CustomerSessionAuditEventFactoryPort } from '../ports/CustomerSessionAuditEventFactoryPort';
+import type { OperatorSessionAuditEventFactoryPort } from '../ports/OperatorSessionAuditEventFactoryPort';
 import type { IamTransactionPort, IamUnitOfWorkPort } from '../ports/IamTransactionPort';
 import type { ProviderAccountStatus, ProviderAccountStatusReaderPort } from '../ports/ProviderAccountStatusReaderPort';
 import type { UserIdentityAuditEventFactoryPort } from '../ports/UserIdentityAuditEventFactoryPort';
@@ -56,6 +57,7 @@ export class SynchronizeProviderAccountStatusService {
         private readonly clock: ClockPort,
         private readonly auditEvents: UserIdentityAuditEventFactoryPort,
         private readonly sessionAuditEvents: CustomerSessionAuditEventFactoryPort,
+        private readonly operatorSessionAuditEvents: OperatorSessionAuditEventFactoryPort,
         private readonly maxSuspensionsPerCycle: number
     ) {
         if (!Number.isSafeInteger(maxSuspensionsPerCycle) || maxSuspensionsPerCycle < 1) {
@@ -144,7 +146,8 @@ export class SynchronizeProviderAccountStatusService {
                     transaction,
                     { userId, nowMs, context: SYSTEM_CONTEXT, reasonCode: 'provider-account-disabled' },
                     this.auditEvents,
-                    this.sessionAuditEvents
+                    this.sessionAuditEvents,
+                    this.operatorSessionAuditEvents
                 ),
             };
         });

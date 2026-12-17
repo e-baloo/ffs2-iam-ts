@@ -16,6 +16,7 @@ import { z } from 'zod';
 import type { CustomerAccessTokenRuntimeConfigurationPort } from '../../../application/ports/CustomerAccessTokenRuntimeConfigurationPort';
 import type { CustomerAccessTokenVerifierPort, CustomerAccessTokenPort } from '../../../application/ports/CustomerAccessTokenPort';
 import type { MachineAccessTokenSignerPort, MachineAccessTokenVerifierPort } from '../../../application/ports/MachineAccessTokenPort';
+import type { OperatorAccessTokenPort, OperatorAccessTokenVerifierPort } from '../../../application/ports/OperatorAccessTokenPort';
 import { AtomicCustomerAccessTokenAdapter } from '../crypto/AtomicCustomerAccessTokenAdapter';
 import type { CustomerAccessTokenRuntimeConfiguration } from '../crypto/CustomerAccessTokenRuntimeConfiguration';
 import { readCustomerAccessTokenSigningConfiguration } from './CustomerAccessTokenSigningConfiguration';
@@ -24,6 +25,7 @@ import { readCustomerAccessTokenVerificationConfiguration } from './CustomerAcce
 const RUNTIME_CONFIGURATION_FILE = 'IAM_CUSTOMER_ACCESS_TOKEN_RUNTIME_CONFIGURATION_FILE';
 const MAX_RUNTIME_CONFIGURATION_BYTES = 8 * 1024;
 const INVALID_CONFIGURATION_MESSAGE = 'IAM customer access-token runtime configuration is invalid.';
+const OPERATOR_AUDIENCE_KEY = 'IAM_OPERATOR_ACCESS_TOKEN_AUDIENCE';
 const SIGNING_KEYS = Object.freeze([
     'IAM_CUSTOMER_ACCESS_TOKEN_ISSUER',
     'IAM_CUSTOMER_ACCESS_TOKEN_AUDIENCE',
@@ -44,7 +46,23 @@ export const readCustomerAccessTokenRuntimeConfiguration = (
     const signing = readCustomerAccessTokenSigningConfiguration(effectiveEnvironment);
     const verification = readCustomerAccessTokenVerificationConfiguration(effectiveEnvironment, signing);
 
-    return Object.freeze({ signing, verification });
+    const operatorAudience = readOperatorAudience(effectiveEnvironment);
+
+    return Object.freeze({ signing, verification, ...(operatorAudience === undefined ? {} : { operatorAudience }) });
+};
+
+const readOperatorAudience = (environment: NodeJS.ProcessEnv): string | undefined => {
+    const audience = environment[OPERATOR_AUDIENCE_KEY];
+
+    if (audience === undefined) {
+        return undefined;
+    }
+
+    if (audience.length === 0 || audience.length > 256 || audience !== audience.trim() || /\s/.test(audience)) {
+        throw new Error(INVALID_CONFIGURATION_MESSAGE);
+    }
+
+    return audience;
 };
 
 /** Reloads only after both candidate adapters have been constructed and validated. */
@@ -74,6 +92,16 @@ export const configuredVerifier = (
     runtime: AtomicCustomerAccessTokenAdapter | null
 ): CustomerAccessTokenVerifierPort | null => (runtime?.hasVerifier === true ? runtime : null);
 
+/** Makes the operator signer available only when the trusted shared key runtime has a signer and an operator audience. */
+export const configuredOperatorSigner = (
+    runtime: AtomicCustomerAccessTokenAdapter | null
+): OperatorAccessTokenPort | null => (runtime?.hasOperatorSigner === true ? runtime : null);
+
+/** Makes the operator verifier available only when the trusted local keyring is loaded with an operator audience. */
+export const configuredOperatorVerifier = (
+    runtime: AtomicCustomerAccessTokenAdapter | null
+): OperatorAccessTokenVerifierPort | null => (runtime?.hasOperatorVerifier === true ? runtime : null);
+
 /** Makes the machine signer available only when the trusted shared IAM key runtime has a signer. */
 export const configuredMachineSigner = (
     runtime: AtomicCustomerAccessTokenAdapter | null
@@ -102,7 +130,7 @@ const readEffectiveEnvironment = (environment: NodeJS.ProcessEnv): NodeJS.Proces
         filename.length === 0 ||
         filename !== filename.trim() ||
         !isAbsolute(filename) ||
-        [...SIGNING_KEYS, ...VERIFICATION_KEYS].some(key => environment[key] !== undefined)
+        [...SIGNING_KEYS, ...VERIFICATION_KEYS, OPERATOR_AUDIENCE_KEY].some(key => environment[key] !== undefined)
     ) {
         throw new Error(INVALID_CONFIGURATION_MESSAGE);
     }
@@ -116,6 +144,9 @@ const readEffectiveEnvironment = (environment: NodeJS.ProcessEnv): NodeJS.Proces
         IAM_CUSTOMER_ACCESS_TOKEN_KEY_ID: configuration.keyId,
         IAM_CUSTOMER_ACCESS_TOKEN_PRIVATE_KEY_FILE: configuration.privateKeyFile,
         IAM_CUSTOMER_ACCESS_TOKEN_VERIFICATION_JWKS_FILE: configuration.verificationJwksFile,
+        ...(configuration.operatorAudience === undefined
+            ? {}
+            : { [OPERATOR_AUDIENCE_KEY]: configuration.operatorAudience }),
     });
 };
 
@@ -172,6 +203,7 @@ const RuntimeConfigurationFileSchema = z.strictObject({
     keyId: z.string(),
     privateKeyFile: z.string(),
     verificationJwksFile: z.string(),
+    operatorAudience: z.string().optional(),
 }).readonly();
 
 type RuntimeConfigurationFile = z.infer<typeof RuntimeConfigurationFileSchema>;

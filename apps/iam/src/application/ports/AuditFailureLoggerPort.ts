@@ -15,7 +15,7 @@ import type { UuidV7 } from '../../types/UuidV7';
 
 export type AuditFailureDiagnostic = Readonly<{
     readonly failureCode: 'audit-transaction-rolled-back' | 'local-state-store-unavailable';
-    readonly operation: 'audit-outbox-append' | 'customer-session-refresh';
+    readonly operation: 'audit-outbox-append' | 'customer-session-refresh' | 'operator-session-refresh';
     readonly eventId?: UuidV7;
     readonly action?: AuditAction;
     readonly reasonCode?: AuditReasonCode;

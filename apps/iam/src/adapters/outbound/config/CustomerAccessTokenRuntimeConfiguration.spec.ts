@@ -164,6 +164,91 @@ describe('CustomerAccessTokenRuntimeConfiguration', () => {
         });
     });
 
+    it('enables the operator token profile only with a distinct operator audience, rotating with the shared keys', async () => {
+        await withDirectory(async directory => {
+            const oldKey = generateRsaKeyPair();
+            const nextKey = generateRsaKeyPair();
+            const oldPrivateFile = writePrivateKey(directory, 'old-private.pem', oldKey.privateKey);
+            const nextPrivateFile = writePrivateKey(directory, 'next-private.pem', nextKey.privateKey);
+            const oldJwksFile = writeJwks(directory, 'old-jwks.json', [asJwk('iam-key-v1', oldKey.publicKey)]);
+            const overlapJwksFile = writeJwks(directory, 'overlap-jwks.json', [
+                asJwk('iam-key-v1', oldKey.publicKey),
+                asJwk('iam-key-v2', nextKey.publicKey),
+            ]);
+            const manifestFile = join(directory, 'active-token-keys.json');
+            const manifest = (keyId: string, privateKeyFile: string, verificationJwksFile: string, operatorAudience?: string) => ({
+                issuer: 'https://iam.example.test',
+                audience: 'ffs2-api',
+                keyId,
+                privateKeyFile,
+                verificationJwksFile,
+                ...(operatorAudience === undefined ? {} : { operatorAudience }),
+            });
+            const operatorClaims = {
+                userId: 'operator-runtime-config-test',
+                sessionId: CLAIMS.sessionId,
+                userSecurityEpoch: 0,
+                issuedAtSeconds: CLAIMS.issuedAtSeconds,
+                notBeforeSeconds: CLAIMS.notBeforeSeconds,
+                expiresAtSeconds: CLAIMS.expiresAtSeconds,
+            };
+            const environment = { [CONFIG_FILE_ENV]: manifestFile } as NodeJS.ProcessEnv;
+
+            // Without an operator audience the profile is simply absent.
+            writeManifest(manifestFile, manifest('iam-key-v1', oldPrivateFile, oldJwksFile));
+            const withoutOperator = new AtomicCustomerAccessTokenAdapter(readCustomerAccessTokenRuntimeConfiguration(environment));
+            expect([withoutOperator.hasOperatorSigner, withoutOperator.hasOperatorVerifier]).toEqual([false, false]);
+            expect(() => withoutOperator.issueOperatorAccessToken(operatorClaims)).toThrow('not configured');
+            await expect(withoutOperator.verifyOperatorAccessToken('a.b.c', parseUnixTimestampSeconds(101))).resolves.toBeUndefined();
+
+            writeManifest(manifestFile, manifest('iam-key-v1', oldPrivateFile, oldJwksFile, 'ffs2-iam-operator'));
+            const runtime = new AtomicCustomerAccessTokenAdapter(readCustomerAccessTokenRuntimeConfiguration(environment));
+            const reload = new LocalCustomerAccessTokenRuntimeConfigurationAdapter(runtime, () => environment);
+            expect([runtime.hasOperatorSigner, runtime.hasOperatorVerifier]).toEqual([true, true]);
+            const oldToken = await runtime.issueOperatorAccessToken(operatorClaims);
+
+            writeManifest(manifestFile, manifest('iam-key-v2', nextPrivateFile, overlapJwksFile, 'ffs2-iam-operator'));
+            reload.reload();
+            const nextToken = await runtime.issueOperatorAccessToken(operatorClaims);
+            expect(decodeProtectedHeader(nextToken).kid).toBe('iam-key-v2');
+            await expect(runtime.verifyOperatorAccessToken(oldToken, parseUnixTimestampSeconds(101))).resolves.toMatchObject({
+                userId: operatorClaims.userId,
+            });
+            await expect(runtime.verifyOperatorAccessToken(nextToken, parseUnixTimestampSeconds(101))).resolves.toMatchObject({
+                userId: operatorClaims.userId,
+            });
+            // The customer verifier never accepts it, nor the operator verifier a customer token.
+            await expect(runtime.verifyCustomerAccessToken(nextToken, parseUnixTimestampSeconds(101))).resolves.toBeUndefined();
+            await expect(
+                runtime.verifyOperatorAccessToken(await runtime.issueCustomerAccessToken(CLAIMS), parseUnixTimestampSeconds(101))
+            ).resolves.toBeUndefined();
+
+            // A candidate that reuses the customer audience is rejected and the previous snapshot stays active.
+            writeManifest(manifestFile, manifest('iam-key-v2', nextPrivateFile, overlapJwksFile, 'ffs2-api'));
+            expect(() => reload.reload()).toThrow('IAM access-token runtime configuration is invalid.');
+            expect(decodeProtectedHeader(await runtime.issueOperatorAccessToken(operatorClaims)).kid).toBe('iam-key-v2');
+        });
+    });
+
+    it('validates the operator audience read from the environment', () => {
+        expect(readCustomerAccessTokenRuntimeConfiguration({ IAM_OPERATOR_ACCESS_TOKEN_AUDIENCE: 'ffs2-iam-operator' })).toEqual({
+            signing: undefined,
+            verification: undefined,
+            operatorAudience: 'ffs2-iam-operator',
+        });
+
+        for (const invalid of ['', ' ffs2-iam-operator', 'has space', 'x'.repeat(257)]) {
+            expect(() => readCustomerAccessTokenRuntimeConfiguration({ IAM_OPERATOR_ACCESS_TOKEN_AUDIENCE: invalid })).toThrow(
+                INVALID_CONFIGURATION_MESSAGE
+            );
+        }
+
+        const manifestFile = '/nonexistent/manifest.json';
+        expect(() =>
+            readCustomerAccessTokenRuntimeConfiguration({ [CONFIG_FILE_ENV]: manifestFile, IAM_OPERATOR_ACCESS_TOKEN_AUDIENCE: 'x' })
+        ).toThrow(INVALID_CONFIGURATION_MESSAGE);
+    });
+
     it('keeps configuration disabled when neither legacy nor manifest settings are present', () => {
         expect(readCustomerAccessTokenRuntimeConfiguration({})).toEqual({ signing: undefined, verification: undefined });
     });

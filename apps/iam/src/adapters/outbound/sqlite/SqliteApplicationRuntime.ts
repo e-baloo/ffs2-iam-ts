@@ -19,6 +19,7 @@ import type { SynchronousTransactionResult } from '../../../application/ports/Un
 import { SqliteMembershipRepository } from './SqliteMembershipRepository';
 import { SqliteRoleRepository } from './SqliteRoleRepository';
 import { SqliteUserIdentityRepository } from './SqliteUserIdentityRepository';
+import { SqliteOperatorSessionRepository } from './SqliteOperatorSessionRepository';
 import { SqliteSessionRepository } from './SqliteSessionRepository';
 import { SqlitePlatformOperatorRepository } from './SqlitePlatformOperatorRepository';
 import { SqliteCustomerSelectionRepository } from './SqliteCustomerSelectionRepository';
@@ -71,6 +72,7 @@ export class SqliteApplicationRuntime
                 identities: new SqliteUserIdentityRepository(connection),
                 memberships: new SqliteMembershipRepository(connection),
                 sessions: new SqliteSessionRepository(connection),
+                operatorSessions: new SqliteOperatorSessionRepository(connection),
                 platformOperators: new SqlitePlatformOperatorRepository(connection),
                 customerSelection: new SqliteCustomerSelectionRepository(connection),
                 machinePrincipals: new SqliteMachinePrincipalRepository(connection),

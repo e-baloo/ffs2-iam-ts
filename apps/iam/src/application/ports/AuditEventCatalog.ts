@@ -96,6 +96,17 @@ export const AUDIT_EVENT_CATALOG = Object.freeze({
         'invalid-command',
     ] as const),
     'session.refresh.replay_detected': Object.freeze(['refresh-credential-reuse'] as const),
+    'session.operator.created': Object.freeze(['completed'] as const),
+    'session.operator.creation_denied': Object.freeze([
+        'resolved-session-deadline-expired',
+        'operator-session-creation-unavailable',
+        'authentication-proof-stale',
+        'invalid-command',
+    ] as const),
+    'session.operator.revoked': Object.freeze(['completed'] as const),
+    'session.operator.logout': Object.freeze(['completed'] as const),
+    'session.operator.logout_denied': Object.freeze(['session-not-found', 'session-not-active', 'invalid-command'] as const),
+    'session.operator.refresh_replay_detected': Object.freeze(['refresh-credential-reuse'] as const),
     'iam.bootstrap.operator_created': Object.freeze(['completed'] as const),
     'iam.bootstrap.operator_creation_denied': Object.freeze([
         'bootstrap-already-completed',

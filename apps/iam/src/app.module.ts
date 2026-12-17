@@ -56,6 +56,13 @@ import { RevokeCustomerSessionService } from './application/sessions/RevokeCusto
 import { LogoutCustomerSessionService } from './application/sessions/LogoutCustomerSessionService';
 import { RotateCustomerSessionRefreshCredentialService } from './application/sessions/RotateCustomerSessionRefreshCredentialService';
 import { AuthenticateCustomerAccessTokenService } from './application/authentication/AuthenticateCustomerAccessTokenService';
+import { AuthenticateOperatorAccessTokenService } from './application/operator-sessions/AuthenticateOperatorAccessTokenService';
+import { CreateOperatorSessionService } from './application/operator-sessions/CreateOperatorSessionService';
+import { LogoutOperatorSessionService } from './application/operator-sessions/LogoutOperatorSessionService';
+import { RefreshOperatorSessionService } from './application/operator-sessions/RefreshOperatorSessionService';
+import { CatalogOperatorSessionAuditEventFactoryAdapter } from './adapters/outbound/audit/CatalogOperatorSessionAuditEventFactoryAdapter';
+import type { OperatorAccessTokenPort, OperatorAccessTokenVerifierPort } from './application/ports/OperatorAccessTokenPort';
+import type { OperatorSessionAuditEventFactoryPort } from './application/ports/OperatorSessionAuditEventFactoryPort';
 import { ListCustomerRolesService } from './application/authorization/ListCustomerRolesService';
 import { ListMembershipsService } from './application/authorization/ListMembershipsService';
 import { ReadCustomerRoleService } from './application/authorization/ReadCustomerRoleService';
@@ -67,6 +74,8 @@ import { DefaultConfigAdapter } from './adapters/outbound/config/DefaultConfigAd
 import {
     configuredMachineSigner,
     configuredMachineVerifier,
+    configuredOperatorSigner,
+    configuredOperatorVerifier,
     configuredSigner,
     configuredVerifier,
     createAccessTokenRuntime,
@@ -533,6 +542,11 @@ const readSqliteDatabasePath = (): string => {
                 new CatalogCustomerSessionAuditEventFactoryAdapter(uuidV7),
         },
         {
+            provide: IAM_DI_TOKENS.OPERATOR_SESSION_AUDIT_EVENTS,
+            inject: [COMMON_DI_TOKENS.UUID_V7],
+            useFactory: (uuidV7: UuidV7Port) => new CatalogOperatorSessionAuditEventFactoryAdapter(uuidV7),
+        },
+        {
             provide: IAM_DI_TOKENS.MACHINE_PRINCIPAL_AUDIT_EVENTS,
             inject: [COMMON_DI_TOKENS.UUID_V7],
             useFactory: (uuidV7: UuidV7Port) => new CatalogMachinePrincipalAuditEventFactoryAdapter(uuidV7),
@@ -703,12 +717,14 @@ const readSqliteDatabasePath = (): string => {
                 COMMON_DI_TOKENS.CLOCK,
                 IAM_DI_TOKENS.USER_IDENTITY_AUDIT_EVENTS,
                 IAM_DI_TOKENS.CUSTOMER_SESSION_AUDIT_EVENTS,
+                IAM_DI_TOKENS.OPERATOR_SESSION_AUDIT_EVENTS,
             ],
             useFactory: (
                 unitOfWork: IamUnitOfWorkPort,
                 clock: ClockPort,
                 auditEvents: UserIdentityAuditEventFactoryPort,
-                sessionAuditEvents: CustomerSessionAuditEventFactoryPort
+                sessionAuditEvents: CustomerSessionAuditEventFactoryPort,
+                operatorSessionAuditEvents: OperatorSessionAuditEventFactoryPort
             ) => {
                 // Operator proof freshness needs the configured provider clock bound, like the other operator use cases.
                 const humanLoginConfiguration = readKeycloakHumanLoginConfiguration();
@@ -720,6 +736,7 @@ const readSqliteDatabasePath = (): string => {
                           clock,
                           auditEvents,
                           sessionAuditEvents,
+                          operatorSessionAuditEvents,
                           humanLoginConfiguration.clockUncertaintyMs
                       );
             },
@@ -731,12 +748,14 @@ const readSqliteDatabasePath = (): string => {
                 COMMON_DI_TOKENS.CLOCK,
                 IAM_DI_TOKENS.USER_IDENTITY_AUDIT_EVENTS,
                 IAM_DI_TOKENS.CUSTOMER_SESSION_AUDIT_EVENTS,
+                IAM_DI_TOKENS.OPERATOR_SESSION_AUDIT_EVENTS,
             ],
             useFactory: (
                 unitOfWork: IamUnitOfWorkPort,
                 clock: ClockPort,
                 auditEvents: UserIdentityAuditEventFactoryPort,
-                sessionAuditEvents: CustomerSessionAuditEventFactoryPort
+                sessionAuditEvents: CustomerSessionAuditEventFactoryPort,
+                operatorSessionAuditEvents: OperatorSessionAuditEventFactoryPort
             ): SynchronizeProviderAccountStatusService | null => {
                 // Absent reader configuration disables detection entirely; a partial one fails startup.
                 const configuration = readKeycloakAccountStatusSyncConfiguration();
@@ -749,6 +768,7 @@ const readSqliteDatabasePath = (): string => {
                           clock,
                           auditEvents,
                           sessionAuditEvents,
+                          operatorSessionAuditEvents,
                           configuration.maxSuspensionsPerCycle
                       );
             },
@@ -937,6 +957,16 @@ const readSqliteDatabasePath = (): string => {
             useFactory: configuredVerifier,
         },
         {
+            provide: IAM_DI_TOKENS.OPERATOR_ACCESS_TOKEN_SIGNER,
+            inject: [IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_RUNTIME],
+            useFactory: configuredOperatorSigner,
+        },
+        {
+            provide: IAM_DI_TOKENS.OPERATOR_ACCESS_TOKEN_VERIFIER,
+            inject: [IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_RUNTIME],
+            useFactory: configuredOperatorVerifier,
+        },
+        {
             provide: IAM_DI_TOKENS.MACHINE_ACCESS_TOKEN_SIGNER,
             inject: [IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_RUNTIME],
             useFactory: configuredMachineSigner,
@@ -1017,11 +1047,13 @@ const readSqliteDatabasePath = (): string => {
                 IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_VERIFIER,
                 IAM_DI_TOKENS.SQLITE_RUNTIME,
                 COMMON_DI_TOKENS.CLOCK,
+                IAM_DI_TOKENS.OPERATOR_ACCESS_TOKEN_VERIFIER,
             ],
             useFactory: (
                 verifier: CustomerAccessTokenVerifierPort | null,
                 unitOfWork: IamUnitOfWorkPort,
-                clock: ClockPort
+                clock: ClockPort,
+                operatorVerifier: OperatorAccessTokenVerifierPort | null
             ): AuthorizePlatformOperatorService | null => {
                 // Same gate as the other operator use cases: proof freshness needs the configured provider clock bound.
                 const humanLoginConfiguration = readKeycloakHumanLoginConfiguration();
@@ -1032,9 +1064,103 @@ const readSqliteDatabasePath = (): string => {
                           verifier,
                           unitOfWork,
                           clock,
+                          humanLoginConfiguration.clockUncertaintyMs,
+                          operatorVerifier
+                      );
+            },
+        },
+        {
+            provide: IAM_DI_TOKENS.OPERATOR_SESSION_CREATOR,
+            inject: [
+                IAM_DI_TOKENS.SQLITE_RUNTIME,
+                COMMON_DI_TOKENS.CLOCK,
+                IAM_DI_TOKENS.OPERATOR_SESSION_AUDIT_EVENTS,
+                COMMON_DI_TOKENS.UUID_V7,
+                COMMON_DI_TOKENS.REFRESH_CREDENTIALS,
+                IAM_DI_TOKENS.OPERATOR_ACCESS_TOKEN_SIGNER,
+                COMMON_DI_TOKENS.DURATION_PARSER,
+            ],
+            useFactory: (
+                unitOfWork: IamUnitOfWorkPort,
+                clock: ClockPort,
+                auditEvents: OperatorSessionAuditEventFactoryPort,
+                uuidV7: UuidV7Port,
+                refreshCredentials: RefreshCredentialPort,
+                accessTokens: OperatorAccessTokenPort | null,
+                durationParser: DurationParserPort
+            ): CreateOperatorSessionService | null => {
+                // Like the other operator use cases, proof freshness needs the configured provider clock bound.
+                const humanLoginConfiguration = readKeycloakHumanLoginConfiguration();
+
+                return accessTokens === null || humanLoginConfiguration === undefined
+                    ? null
+                    : new CreateOperatorSessionService(
+                          unitOfWork,
+                          clock,
+                          auditEvents,
+                          uuidV7,
+                          refreshCredentials,
+                          accessTokens,
+                          durationParser,
                           humanLoginConfiguration.clockUncertaintyMs
                       );
             },
+        },
+        {
+            provide: IAM_DI_TOKENS.OPERATOR_SESSION_REFRESHER,
+            inject: [
+                IAM_DI_TOKENS.SQLITE_RUNTIME,
+                COMMON_DI_TOKENS.CLOCK,
+                IAM_DI_TOKENS.OPERATOR_SESSION_AUDIT_EVENTS,
+                COMMON_DI_TOKENS.REFRESH_CREDENTIALS,
+                IAM_DI_TOKENS.AUDIT_FAILURE_LOGGER,
+                IAM_DI_TOKENS.OPERATOR_ACCESS_TOKEN_SIGNER,
+                COMMON_DI_TOKENS.DURATION_PARSER,
+            ],
+            useFactory: (
+                unitOfWork: IamUnitOfWorkPort,
+                clock: ClockPort,
+                auditEvents: OperatorSessionAuditEventFactoryPort,
+                refreshCredentials: RefreshCredentialPort,
+                failureLogger: AuditFailureLoggerPort,
+                accessTokens: OperatorAccessTokenPort | null,
+                durationParser: DurationParserPort
+            ): RefreshOperatorSessionService | null =>
+                // Without a signing key a rotation could consume the credential and still issue nothing.
+                accessTokens === null
+                    ? null
+                    : new RefreshOperatorSessionService(
+                          unitOfWork,
+                          clock,
+                          auditEvents,
+                          refreshCredentials,
+                          failureLogger,
+                          accessTokens,
+                          durationParser
+                      ),
+        },
+        {
+            provide: IAM_DI_TOKENS.OPERATOR_SESSION_LOGOUT,
+            inject: [
+                IAM_DI_TOKENS.SQLITE_RUNTIME,
+                COMMON_DI_TOKENS.CLOCK,
+                IAM_DI_TOKENS.OPERATOR_SESSION_AUDIT_EVENTS,
+                IAM_DI_TOKENS.OPERATOR_ACCESS_TOKEN_VERIFIER,
+            ],
+            useFactory: (
+                unitOfWork: IamUnitOfWorkPort,
+                clock: ClockPort,
+                auditEvents: OperatorSessionAuditEventFactoryPort,
+                verifier: OperatorAccessTokenVerifierPort | null
+            ): LogoutOperatorSessionService | null =>
+                verifier === null
+                    ? null
+                    : new LogoutOperatorSessionService(
+                          unitOfWork,
+                          new AuthenticateOperatorAccessTokenService(verifier, unitOfWork, clock),
+                          clock,
+                          auditEvents
+                      ),
         },
         {
             provide: IAM_DI_TOKENS.CUSTOMER_SESSION_SWITCHER,

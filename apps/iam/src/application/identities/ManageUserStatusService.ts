@@ -21,6 +21,7 @@ import {
 import { executeAuditedCommand, IamCommandDenied } from '../commands/executeAuditedCommand';
 import type { ClockPort } from '../ports/ClockPort';
 import type { CustomerSessionAuditEventFactoryPort } from '../ports/CustomerSessionAuditEventFactoryPort';
+import type { OperatorSessionAuditEventFactoryPort } from '../ports/OperatorSessionAuditEventFactoryPort';
 import type { IamTransactionPort, IamUnitOfWorkPort } from '../ports/IamTransactionPort';
 import type { UserIdentityAuditEventFactoryPort, UserStatusDenialReason } from '../ports/UserIdentityAuditEventFactoryPort';
 import { suspendActiveUserInTransaction } from './SuspendActiveUserInTransaction';
@@ -53,6 +54,7 @@ export class ManageUserStatusService {
         private readonly clock: ClockPort,
         private readonly auditEvents: UserIdentityAuditEventFactoryPort,
         private readonly sessionAuditEvents: CustomerSessionAuditEventFactoryPort,
+        private readonly operatorSessionAuditEvents: OperatorSessionAuditEventFactoryPort,
         private readonly clockUncertaintyMs: number
     ) {
         if (!Number.isSafeInteger(clockUncertaintyMs) || clockUncertaintyMs < 0) {
@@ -139,7 +141,8 @@ export class ManageUserStatusService {
                     transaction,
                     { userId, nowMs, context },
                     this.auditEvents,
-                    this.sessionAuditEvents
+                    this.sessionAuditEvents,
+                    this.operatorSessionAuditEvents
                 ),
             };
         });

@@ -15,6 +15,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CatalogCustomerSessionAuditEventFactoryAdapter } from '../../adapters/outbound/audit/CatalogCustomerSessionAuditEventFactoryAdapter';
+import { CatalogOperatorSessionAuditEventFactoryAdapter } from '../../adapters/outbound/audit/CatalogOperatorSessionAuditEventFactoryAdapter';
 import { CatalogUserIdentityAuditEventFactoryAdapter } from '../../adapters/outbound/audit/CatalogUserIdentityAuditEventFactoryAdapter';
 import { SqliteApplicationRuntime } from '../../adapters/outbound/sqlite/SqliteApplicationRuntime';
 import { SqliteUnitOfWorkAdapter } from '../../adapters/outbound/sqlite/SqliteUnitOfWorkAdapter';
@@ -59,6 +60,92 @@ describe('ManageUserStatusService', () => {
                 ['session.customer.revoked', 'completed', { kind: 'platform-operator', id: 'operator-1' }, { type: 'customer-session', id: 'victim' }, { customerId: BETA }],
             ]);
             expect(f.audit().every(e => e.origin === 'internal')).toBe(true);
+        });
+    });
+
+    it('also revokes the global operator sessions of a suspended User, audited at platform scope without a customer', () => {
+        withFixture(f => {
+            const db = f.writer.connectionForInfrastructure;
+            const operatorSession = db.prepare(`
+                INSERT INTO operator_sessions (
+                    session_id, user_id, user_security_epoch, created_at_ms, last_activity_at_ms, idle_timeout_ms,
+                    idle_expires_at_ms, absolute_expires_at_ms, authentication_connection_id, proof_version, proof_method,
+                    proof_user_verified, authenticated_at_ms, timestamp_precision_ms
+                ) VALUES (?, ?, 0, 100000, 100000, 1800000, 1900000, 2000000, 'operator-connection', 1, 'webauthn', 1, 900000, 1000)
+            `);
+            operatorSession.run('operator-session-victim-1', 'victim');
+            operatorSession.run('operator-session-victim-2', 'victim');
+            operatorSession.run('operator-session-bystander', 'bystander');
+            db.prepare(
+                "INSERT INTO operator_refresh_families (family_id, session_id, created_at_ms, absolute_expires_at_ms) VALUES ('family-victim-1', 'operator-session-victim-1', 100000, 2000000)"
+            ).run();
+
+            expect(f.suspend('victim')).toMatchObject({ status: 'completed' });
+
+            const revoked = (userId: string) =>
+                (db.prepare('SELECT revoked_at_ms FROM operator_sessions WHERE user_id = ? ORDER BY session_id').all(userId) as readonly {
+                    revoked_at_ms: number | null;
+                }[]).map(row => row.revoked_at_ms !== null);
+
+            expect(revoked('victim')).toEqual([true, true]);
+            expect(revoked('bystander')).toEqual([false]);
+            expect(
+                (db.prepare('SELECT revoked_at_ms FROM operator_refresh_families').get() as { revoked_at_ms: number | null }).revoked_at_ms
+            ).not.toBeNull();
+            expect(
+                f
+                    .audit()
+                    .filter(e => e.action === 'session.operator.revoked')
+                    .map(e => [e.reasonCode, e.actor, e.subject, e.scope])
+            ).toEqual([
+                ['completed', { kind: 'platform-operator', id: 'operator-1' }, { type: 'operator-session', id: 'victim' }, { kind: 'platform' }],
+                ['completed', { kind: 'platform-operator', id: 'operator-1' }, { type: 'operator-session', id: 'victim' }, { kind: 'platform' }],
+            ]);
+        });
+    });
+
+    it('lets an operator act through a global operator session, re-derived from that session and not from any customer', () => {
+        withFixture(f => {
+            const db = f.writer.connectionForInfrastructure;
+            const sessionId = '018f47a2-7b3c-7def-8abc-00000000d001';
+            db.prepare(`
+                INSERT INTO operator_sessions (
+                    session_id, user_id, user_security_epoch, created_at_ms, last_activity_at_ms, idle_timeout_ms,
+                    idle_expires_at_ms, absolute_expires_at_ms, authentication_connection_id, proof_version, proof_method,
+                    proof_user_verified, authenticated_at_ms, timestamp_precision_ms
+                ) VALUES (?, 'operator-2', 0, 100000, 100000, 1800000, 1900000, 2000000, 'test-connection', 1, 'webauthn', 1, 900000, 1000)
+            `).run(sessionId);
+            // No customer membership is needed or used: drop the operator's customer sessions entirely.
+            db.prepare("UPDATE sessions SET revoked_at_ms = 150000 WHERE user_id = 'operator-2'").run();
+            const globalOperator = Object.freeze({
+                kind: 'operator-session' as const,
+                userId: 'operator-2',
+                sessionId: parseUuidV7(sessionId),
+                userSecurityEpoch: 0,
+                accessTokenExpiresAtMs: 1_500_000,
+                sessionVersion: 0,
+                authenticationConnectionId: 'test-connection',
+                authenticationEvidence: Object.freeze({
+                    proof: Object.freeze({ version: 1, method: 'webauthn', uv: true, authenticated_at_ms: 900_000 }),
+                    timestampPrecisionMs: 1_000,
+                }),
+            });
+
+            expect(f.suspend('victim', globalOperator)).toMatchObject({ status: 'completed', value: { outcome: 'changed' } });
+            expect(f.audit()[0]).toMatchObject({ action: 'user.identity.suspended', actor: { kind: 'platform-operator', id: 'operator-2' } });
+
+            // Stale proof, a stale session version, a revoked session and a customer smuggled in are all refused.
+            const refused = (principal: unknown) => f.reactivate('victim', principal);
+            f.setNowMs(1_300_000);
+            expect(refused(globalOperator)).toMatchObject({ status: 'denied', reasonCode: 'actor-not-authorized' });
+            f.setNowMs(NOW_MS);
+            expect(refused({ ...globalOperator, sessionVersion: 7 })).toMatchObject({ status: 'denied' });
+            expect(refused({ ...globalOperator, customerId: ALPHA })).toMatchObject({ status: 'denied' });
+            expect(refused({ ...globalOperator, authenticationConnectionId: null })).toMatchObject({ status: 'denied' });
+            expect(refused({ ...globalOperator, kind: 'other' })).toMatchObject({ status: 'denied' });
+            db.prepare('UPDATE operator_sessions SET revoked_at_ms = 400000').run();
+            expect(refused(globalOperator)).toMatchObject({ status: 'denied', reasonCode: 'actor-not-authorized' });
+            expect(f.status('victim')).toBe('suspended');
         });
     });
 
@@ -209,6 +296,7 @@ const createFixture = (runtime: SqliteApplicationRuntime, writer: SqliteUnitOfWo
         clock,
         new CatalogUserIdentityAuditEventFactoryAdapter(uuidV7),
         new CatalogCustomerSessionAuditEventFactoryAdapter(uuidV7),
+        new CatalogOperatorSessionAuditEventFactoryAdapter(uuidV7),
         0
     );
     const operators = {

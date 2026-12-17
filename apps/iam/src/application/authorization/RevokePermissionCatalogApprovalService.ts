@@ -10,7 +10,6 @@
  * See LICENSE.md for the full license terms.
  */
 
-import type { AuthenticatedCustomerPrincipal } from '../authentication/AuthenticateCustomerAccessTokenService';
 import { executeAuditedCommand, IamCommandDenied } from '../commands/executeAuditedCommand';
 import type { ClockPort } from '../ports/ClockPort';
 import type { IamTransactionPort, IamUnitOfWorkPort } from '../ports/IamTransactionPort';
@@ -20,7 +19,11 @@ import type {
     PermissionCatalogRevocationDenialReason,
     PlatformOperatorPermissionCatalogAuditContext,
 } from '../ports/PermissionCatalogAuditEventFactoryPort';
-import { hasActiveOperatorWithFreshProof, readAuthenticatedPrincipal } from './PlatformOperatorRecentProof';
+import {
+    hasActiveOperatorWithFreshProof,
+    readAuthenticatedPrincipal,
+    type AuthenticatedPlatformOperatorPrincipal,
+} from './PlatformOperatorRecentProof';
 import type { PermissionCatalogRevision } from '../../domain/authorization/PermissionCatalogImportDecision';
 import { RESERVED_IAM_PERMISSION_CATALOG_NAMESPACE } from '../../domain/authorization/PermissionCatalogManifest';
 import { CustomerIdSchema } from '../../domain/identifiers';
@@ -66,7 +69,7 @@ export class RevokePermissionCatalogApprovalService {
     execute(command: RevokePermissionCatalogApprovalCommand) {
         return executeAuditedCommand<IamTransactionPort, PermissionCatalogRevocation>(this.unitOfWork, transaction => {
             const nowMs = this.readNowMs();
-            const principal: AuthenticatedCustomerPrincipal | undefined = readAuthenticatedPrincipal(
+            const principal: AuthenticatedPlatformOperatorPrincipal | undefined = readAuthenticatedPrincipal(
                 command?.authenticatedOperator
             );
             let actor: NonNullable<PermissionCatalogAuditContext['actor']> | undefined;

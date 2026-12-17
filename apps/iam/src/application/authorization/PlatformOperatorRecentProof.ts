@@ -12,31 +12,39 @@
 
 import { AuthenticationProofV1Schema, isAuthenticationProofFreshAt } from '../authentication/AuthenticationProof';
 import type { AuthenticatedCustomerPrincipal } from '../authentication/AuthenticateCustomerAccessTokenService';
+import type { AuthenticatedOperatorSessionPrincipal } from '../operator-sessions/AuthenticateOperatorAccessTokenService';
 import type { IamTransactionPort } from '../ports/IamTransactionPort';
 import { CustomerIdSchema } from '../../domain/identifiers';
 import { UuidV7Schema } from '../../types/UuidV7';
 
 /**
+ * An IAM-authenticated caller of a platform-operator use case: either the global operator session (`kind:
+ * 'operator-session'`, no customer) or, until the operator login exists, a customer session of a customer where the
+ * operator is an active member (ADR-064).
+ */
+export type AuthenticatedPlatformOperatorPrincipal = AuthenticatedCustomerPrincipal | AuthenticatedOperatorSessionPrincipal;
+
+/**
  * Re-reads an IAM-authenticated principal supplied by the caller; it never trusts request-supplied identity fields
  * beyond their shape, and every security decision below is re-derived from current transaction state.
  */
-export const readAuthenticatedPrincipal = (value: unknown): AuthenticatedCustomerPrincipal | undefined => {
+export const readAuthenticatedPrincipal = (value: unknown): AuthenticatedPlatformOperatorPrincipal | undefined => {
     if (value === null || typeof value !== 'object' || Array.isArray(value)) {
         return undefined;
     }
 
     const principal = value as Record<string, unknown>;
+    const kind = principal.kind;
     const userId = principal.userId;
     const sessionId = UuidV7Schema.safeParse(principal.sessionId);
-    const customerId = CustomerIdSchema.safeParse(principal.customerId);
     const authenticationConnectionId = principal.authenticationConnectionId;
     const authenticationEvidence = principal.authenticationEvidence;
 
     if (
+        (kind !== undefined && kind !== 'operator-session') ||
         typeof userId !== 'string' ||
         userId.length === 0 ||
         !sessionId.success ||
-        !customerId.success ||
         !Number.isSafeInteger(principal.userSecurityEpoch) ||
         (principal.userSecurityEpoch as number) < 0 ||
         !Number.isSafeInteger(principal.accessTokenExpiresAtMs) ||
@@ -63,26 +71,43 @@ export const readAuthenticatedPrincipal = (value: unknown): AuthenticatedCustome
         return undefined;
     }
 
-    return Object.freeze({
+    const common = {
         userId,
         sessionId: sessionId.data,
-        customerId: customerId.data,
         userSecurityEpoch: principal.userSecurityEpoch as number,
         accessTokenExpiresAtMs: principal.accessTokenExpiresAtMs as number,
         sessionVersion: principal.sessionVersion as number,
-        authenticationConnectionId,
         authenticationEvidence: Object.freeze({
             proof: Object.freeze(proof.data),
             timestampPrecisionMs: evidence.timestampPrecisionMs as number,
         }),
-    });
+    };
+
+    if (kind === 'operator-session') {
+        // A global operator session has no customer, and always names its trusted connection.
+        if (principal.customerId !== undefined || typeof authenticationConnectionId !== 'string') {
+            return undefined;
+        }
+
+        return Object.freeze({ kind: 'operator-session' as const, ...common, authenticationConnectionId });
+    }
+
+    const customerId = CustomerIdSchema.safeParse(principal.customerId);
+
+    return customerId.success
+        ? Object.freeze({ ...common, customerId: customerId.data, authenticationConnectionId })
+        : undefined;
 };
 
 export const readCurrentOperatorSessionEvidence = (
     transaction: IamTransactionPort,
-    principal: AuthenticatedCustomerPrincipal,
+    principal: AuthenticatedPlatformOperatorPrincipal,
     nowMs: number
 ): AuthenticatedCustomerPrincipal['authenticationEvidence'] | undefined => {
+    if ('kind' in principal) {
+        return readCurrentGlobalOperatorSessionEvidence(transaction, principal, nowMs);
+    }
+
     const session = transaction.sessions.findCustomerSession(principal.sessionId);
 
     if (
@@ -114,6 +139,38 @@ export const readCurrentOperatorSessionEvidence = (
     return session.authenticationEvidence;
 };
 
+const readCurrentGlobalOperatorSessionEvidence = (
+    transaction: IamTransactionPort,
+    principal: AuthenticatedOperatorSessionPrincipal,
+    nowMs: number
+): AuthenticatedCustomerPrincipal['authenticationEvidence'] | undefined => {
+    const session = transaction.operatorSessions.findOperatorSession(principal.sessionId);
+
+    if (
+        session === undefined ||
+        session.sessionId !== principal.sessionId ||
+        session.userId !== principal.userId ||
+        session.version !== principal.sessionVersion ||
+        session.userSecurityEpoch !== principal.userSecurityEpoch ||
+        session.revokedAtMs !== null ||
+        session.createdAtMs > nowMs ||
+        session.lastActivityAtMs > nowMs ||
+        session.idleTimeoutMs < 1 ||
+        session.idleExpiresAtMs <= nowMs ||
+        session.absoluteExpiresAtMs <= nowMs ||
+        principal.accessTokenExpiresAtMs <= nowMs ||
+        principal.accessTokenExpiresAtMs > Math.min(session.idleExpiresAtMs, session.absoluteExpiresAtMs) ||
+        principal.authenticationConnectionId !== session.authenticationConnectionId ||
+        transaction.identities.findUserStatus(principal.userId) !== 'active' ||
+        transaction.identities.findUserSecurityEpoch(principal.userId) !== principal.userSecurityEpoch ||
+        !sameAuthenticationEvidence(session.authenticationEvidence, principal.authenticationEvidence)
+    ) {
+        return undefined;
+    }
+
+    return session.authenticationEvidence;
+};
+
 const sameAuthenticationEvidence = (
     left: AuthenticatedCustomerPrincipal['authenticationEvidence'],
     right: AuthenticatedCustomerPrincipal['authenticationEvidence']
@@ -130,7 +187,7 @@ const sameAuthenticationEvidence = (
  */
 export const hasActiveOperatorWithFreshProof = (
     transaction: IamTransactionPort,
-    principal: AuthenticatedCustomerPrincipal,
+    principal: AuthenticatedPlatformOperatorPrincipal,
     nowMs: number,
     clockUncertaintyMs: number
 ): boolean => {
