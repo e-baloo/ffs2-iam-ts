@@ -320,9 +320,128 @@ describe('OperatorController', () => {
             }
         });
     });
+
+    describe('operator binding routes (ADR-067)', () => {
+        it('requires strictly fresh proof, passes the authenticated principal and the path User, and answers 204', async () => {
+            const f = await fixture();
+
+            try {
+                expect((await f.grant('user-a')).statusCode).toBe(204);
+                expect(f.authorizer.execute).toHaveBeenLastCalledWith({
+                    accessToken: 'header.payload.signature',
+                    requireRecentProof: true,
+                });
+                expect((await f.revoke('user-a')).statusCode).toBe(204);
+                expect(f.authorizer.execute).toHaveBeenLastCalledWith({
+                    accessToken: 'header.payload.signature',
+                    requireRecentProof: true,
+                });
+                expect(f.operators.grantOperator).toHaveBeenCalledExactlyOnceWith({
+                    userId: 'user-a',
+                    authenticatedOperator: OPERATOR,
+                    origin: 'http',
+                });
+                expect(f.operators.revokeOperator).toHaveBeenCalledExactlyOnceWith({
+                    userId: 'user-a',
+                    authenticatedOperator: OPERATOR,
+                    origin: 'http',
+                });
+            } finally {
+                await f.close();
+            }
+        });
+
+        it('answers 401 and a generic 404 for a non-operator before any use case, on both routes', async () => {
+            const f = await fixture();
+
+            try {
+                for (const call of [f.grant, f.revoke]) {
+                    const anonymous = await call('user-a', {});
+
+                    expect(anonymous.statusCode).toBe(401);
+                    expect(anonymous.headers['www-authenticate']).toBe('Bearer');
+
+                    f.authorizer.execute.mockResolvedValueOnce({ status: 'denied', reason: 'not-operator' });
+                    expect((await call('user-a')).statusCode).toBe(404);
+
+                    f.authorizer.execute.mockResolvedValueOnce({ status: 'denied', reason: 'recent-proof-required' });
+                    expect((await call('user-a')).json()).toEqual({ error: 'recent-proof-required' });
+                }
+
+                expect(f.operators.grantOperator).not.toHaveBeenCalled();
+                expect(f.operators.revokeOperator).not.toHaveBeenCalled();
+            } finally {
+                await f.close();
+            }
+        });
+
+        it('maps outcomes: 409 for last operator and unavailable User, 403 for a lost authority, one 404 otherwise', async () => {
+            const f = await fixture();
+
+            try {
+                const deny = (reasonCode: string) => ({ status: 'denied', reasonCode, auditPersisted: true });
+
+                f.operators.grantOperator.mockReturnValueOnce(deny('user-unavailable'));
+                expect((await f.grant('user-a')).json()).toEqual({ error: 'user-unavailable' });
+                f.operators.revokeOperator.mockReturnValueOnce(deny('last-platform-operator'));
+                const last = await f.revoke('user-a');
+
+                expect(last.statusCode).toBe(409);
+                expect(last.json()).toEqual({ error: 'last-platform-operator' });
+
+                f.operators.grantOperator.mockReturnValueOnce(deny('actor-not-authorized'));
+                expect((await f.grant('user-a')).statusCode).toBe(403);
+                f.operators.revokeOperator.mockReturnValueOnce(deny('actor-not-authorized'));
+                expect((await f.revoke('user-a')).statusCode).toBe(403);
+
+                for (const reasonCode of ['user-not-found', 'invalid-command']) {
+                    f.operators.grantOperator.mockReturnValueOnce(deny(reasonCode));
+                    const notFound = await f.grant('user-a');
+
+                    expect(notFound.statusCode).toBe(404);
+                    expect(notFound.json()).toEqual({ error: 'not-found' });
+                }
+            } finally {
+                await f.close();
+            }
+        });
+
+        it('answers 404 for a malformed User id without calling the use case, and 503 on failure or when unconfigured', async () => {
+            const f = await fixture();
+
+            try {
+                for (const id of ['%20', 'a%2Fb', '-leading', 'semi%3Bcolon']) {
+                    expect((await f.grant(id)).statusCode, id).toBe(404);
+                    expect((await f.revoke(id)).statusCode, id).toBe(404);
+                }
+
+                expect(f.operators.grantOperator).not.toHaveBeenCalled();
+                expect(f.operators.revokeOperator).not.toHaveBeenCalled();
+
+                f.operators.revokeOperator.mockImplementationOnce(() => {
+                    throw new Error('database detail');
+                });
+                const outage = await f.revoke('user-a');
+
+                expect(outage.statusCode).toBe(503);
+                expect(outage.body).not.toContain('database');
+            } finally {
+                await f.close();
+            }
+
+            const unconfigured = await fixture({ operators: null });
+
+            try {
+                expect((await unconfigured.grant('user-a')).statusCode).toBe(503);
+                expect((await unconfigured.revoke('user-a')).statusCode).toBe(503);
+            } finally {
+                await unconfigured.close();
+            }
+        });
+    });
 });
 
-type Overrides = Partial<{ authorizer: unknown; statuses: unknown; provisioner: unknown }>;
+type Overrides = Partial<{ authorizer: unknown; statuses: unknown; provisioner: unknown; operators: unknown }>;
 
 const fixture = async (overrides: Overrides = {}) => {
     const authorizer = { execute: vi.fn(async (): Promise<unknown> => ({ status: 'allowed', principal: OPERATOR })) };
@@ -336,12 +455,17 @@ const fixture = async (overrides: Overrides = {}) => {
             value: { roleId: 'role-1', userId: 'user-a', roleCreated: true },
         })),
     };
+    const operators = {
+        grantOperator: vi.fn((_command: unknown): unknown => ({ status: 'completed', value: { userId: 'user-a', outcome: 'changed' } })),
+        revokeOperator: vi.fn((_command: unknown): unknown => ({ status: 'completed', value: { userId: 'user-a', outcome: 'changed' } })),
+    };
     const testingModule = await Test.createTestingModule({
         controllers: [OperatorController],
         providers: [
             { provide: IAM_DI_TOKENS.PLATFORM_OPERATOR_AUTHORIZER, useValue: 'authorizer' in overrides ? overrides.authorizer : authorizer },
             { provide: IAM_DI_TOKENS.USER_STATUS_MANAGER, useValue: 'statuses' in overrides ? overrides.statuses : statuses },
             { provide: IAM_DI_TOKENS.CUSTOMER_IAM_ADMIN_PROVISIONER, useValue: 'provisioner' in overrides ? overrides.provisioner : provisioner },
+            { provide: IAM_DI_TOKENS.PLATFORM_OPERATOR_MANAGER, useValue: 'operators' in overrides ? overrides.operators : operators },
         ],
     }).compile();
     const nest = testingModule.createNestApplication(new FastifyAdapter());
@@ -353,9 +477,14 @@ const fixture = async (overrides: Overrides = {}) => {
         authorizer,
         statuses,
         provisioner,
+        operators,
         close: () => nest.close(),
         status: (userId: string, body: unknown, headers: Record<string, string> = JSON_HEADERS) =>
             app.inject({ method: 'PUT', url: `/operator/users/${userId}/status`, headers, payload: body as never }),
+        grant: (userId: string, headers: Record<string, string> = BEARER) =>
+            app.inject({ method: 'PUT', url: `/operator/users/${userId}/operator-binding`, headers }),
+        revoke: (userId: string, headers: Record<string, string> = BEARER) =>
+            app.inject({ method: 'DELETE', url: `/operator/users/${userId}/operator-binding`, headers }),
         provision: (customerId: string, userId: string, headers: Record<string, string> = BEARER) =>
             app.inject({ method: 'POST', url: `/operator/customers/${customerId}/administrators/${userId}`, headers }),
     };

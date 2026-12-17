@@ -10,8 +10,9 @@
  * See LICENSE.md for the full license terms.
  */
 
-import { Controller, Inject, Param, Post, Put, Req, Res, UseGuards } from '@nestjs/common';
+import { Controller, Delete, Inject, Param, Post, Put, Req, Res, UseGuards } from '@nestjs/common';
 import type { ProvisionCustomerIamAdminService } from '../../../application/authorization/ProvisionCustomerIamAdminService';
+import type { ManagePlatformOperatorService } from '../../../application/identities/ManagePlatformOperatorService';
 import type { ManageUserStatusService } from '../../../application/identities/ManageUserStatusService';
 import { IAM_DI_TOKENS } from '../../../application/ports/di/tokens';
 import { CustomerIdSchema } from '../../../domain/identifiers';
@@ -45,7 +46,9 @@ export class OperatorController {
     constructor(
         @Inject(IAM_DI_TOKENS.USER_STATUS_MANAGER) private readonly userStatuses: ManageUserStatusService | null,
         @Inject(IAM_DI_TOKENS.CUSTOMER_IAM_ADMIN_PROVISIONER)
-        private readonly adminProvisioner: ProvisionCustomerIamAdminService | null
+        private readonly adminProvisioner: ProvisionCustomerIamAdminService | null,
+        @Inject(IAM_DI_TOKENS.PLATFORM_OPERATOR_MANAGER)
+        private readonly platformOperators: ManagePlatformOperatorService | null
     ) {}
 
     /**
@@ -154,6 +157,75 @@ export class OperatorController {
                 case 'principal-unavailable':
                 case 'scope-unavailable':
                 case 'role-conflict':
+                    return sendJson(reply, 409, { error: result.reasonCode });
+                case 'actor-not-authorized':
+                    return sendJson(reply, 403, { error: 'forbidden' });
+                default:
+                    return sendJson(reply, 404, NOT_FOUND_BODY);
+            }
+        } catch {
+            return sendJson(reply, 503, UNAVAILABLE_BODY);
+        }
+    }
+
+    /**
+     * Makes a User a platform operator (ADR-067). No body; idempotent: `204` also when the User already is one.
+     * A reactivated binding revives no old session. A suspended or deleted User is `409 user-unavailable`; an unknown
+     * or malformed User id is `404`; `403` if the caller's authority was lost between guard and use case.
+     */
+    @Put('users/:userId/operator-binding')
+    @RequirePlatformOperator({ requireRecentProof: true })
+    grantOperatorBinding(
+        @Param('userId') userId: string,
+        @AuthorizedPlatformOperator() operator: AuthorizedPlatformOperatorPrincipal | undefined,
+        @Res() reply: HttpReply
+    ): HttpReply {
+        return this.changeOperatorBinding('grantOperator', userId, operator, reply);
+    }
+
+    /**
+     * Removes the platform-operator binding of a User (ADR-067), revoking their operator sessions. No body;
+     * idempotent: `204` also for a User who is not an operator. Revoking the last usable operator, oneself included,
+     * is `409 last-platform-operator`; an unknown or malformed User id is `404`.
+     */
+    @Delete('users/:userId/operator-binding')
+    @RequirePlatformOperator({ requireRecentProof: true })
+    revokeOperatorBinding(
+        @Param('userId') userId: string,
+        @AuthorizedPlatformOperator() operator: AuthorizedPlatformOperatorPrincipal | undefined,
+        @Res() reply: HttpReply
+    ): HttpReply {
+        return this.changeOperatorBinding('revokeOperator', userId, operator, reply);
+    }
+
+    private changeOperatorBinding(
+        change: 'grantOperator' | 'revokeOperator',
+        userId: string,
+        operator: AuthorizedPlatformOperatorPrincipal | undefined,
+        reply: HttpReply
+    ): HttpReply {
+        if (operator === undefined) {
+            return sendJson(reply, 403, { error: 'forbidden' });
+        }
+
+        if (this.platformOperators === null) {
+            return sendJson(reply, 503, UNAVAILABLE_BODY);
+        }
+
+        if (!USER_ID_PATTERN.test(userId)) {
+            return sendJson(reply, 404, NOT_FOUND_BODY);
+        }
+
+        try {
+            const result = this.platformOperators[change]({ userId, authenticatedOperator: operator, origin: 'http' });
+
+            if (result.status === 'completed') {
+                return reply.code(204).send();
+            }
+
+            switch (result.reasonCode) {
+                case 'last-platform-operator':
+                case 'user-unavailable':
                     return sendJson(reply, 409, { error: result.reasonCode });
                 case 'actor-not-authorized':
                     return sendJson(reply, 403, { error: 'forbidden' });
