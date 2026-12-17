@@ -16,6 +16,8 @@ import type {
     PlatformOperatorBindingGrantOutcome,
     PlatformOperatorBindingRevocationOutcome,
     PlatformOperatorBindingStatus,
+    PlatformOperatorListQuery,
+    PlatformOperatorSummary,
     PlatformOperatorRepositoryPort,
     InitialPlatformOperatorBootstrapOutcome,
 } from '../../../application/ports/PlatformOperatorRepositoryPort';
@@ -49,6 +51,53 @@ export class SqlitePlatformOperatorRepository implements PlatformOperatorReposit
             .get(userId) as OperatorBindingRow | undefined;
 
         return row?.status;
+    }
+
+    listPlatformOperators(
+        query: PlatformOperatorListQuery
+    ): Readonly<{ items: readonly PlatformOperatorSummary[]; totalItems: number }> {
+        if (
+            !Number.isSafeInteger(query?.offset) ||
+            query.offset < 0 ||
+            !Number.isSafeInteger(query.limit) ||
+            query.limit < 1
+        ) {
+            throw new TypeError('Platform operator list query is invalid.');
+        }
+
+        const total = this.connection.prepare('SELECT count(*) AS total_items FROM platform_operator_bindings').get() as {
+            readonly total_items: number;
+        };
+        const rows = this.connection
+            .prepare(
+                `SELECT b.user_id, b.status AS binding_status, u.status AS user_status, b.created_at_ms, b.revoked_at_ms
+                   FROM platform_operator_bindings b
+                   JOIN users u ON u.user_id = b.user_id
+                  ORDER BY b.created_at_ms, b.user_id
+                  LIMIT ? OFFSET ?`
+            )
+            .all(query.limit, query.offset) as ReadonlyArray<{
+            readonly user_id: string;
+            readonly binding_status: PlatformOperatorBindingStatus;
+            readonly user_status: PlatformOperatorSummary['userStatus'];
+            readonly created_at_ms: number;
+            readonly revoked_at_ms: number | null;
+        }>;
+
+        return Object.freeze({
+            items: Object.freeze(
+                rows.map(row =>
+                    Object.freeze({
+                        userId: row.user_id,
+                        bindingStatus: row.binding_status,
+                        userStatus: row.user_status,
+                        createdAtMs: row.created_at_ms,
+                        ...(row.revoked_at_ms === null ? {} : { revokedAtMs: row.revoked_at_ms }),
+                    })
+                )
+            ),
+            totalItems: total.total_items,
+        });
     }
 
     countActivePlatformOperators(query: Readonly<{ excludingUserId: string }>): number {

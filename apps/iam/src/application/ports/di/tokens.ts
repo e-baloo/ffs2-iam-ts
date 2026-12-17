@@ -53,6 +53,7 @@ import type { KeycloakBootstrapFlowPort } from '../../authentication/KeycloakBoo
 import type { AuthenticateCustomerAccessTokenService } from '../../authentication/AuthenticateCustomerAccessTokenService';
 import type { AuthorizeCustomerOperationService } from '../../authorization/AuthorizeCustomerOperationService';
 import type { ManagePlatformOperatorService } from '../../identities/ManagePlatformOperatorService';
+import type { ListPlatformOperatorsService } from '../../authorization/ListPlatformOperatorsService';
 import type { ManageUserStatusService } from '../../identities/ManageUserStatusService';
 import type { PlatformOperatorBindingAuditEventFactoryPort } from '../PlatformOperatorBindingAuditEventFactoryPort';
 import type { AuthorizePlatformOperatorService } from '../../authorization/AuthorizePlatformOperatorService';
@@ -162,6 +163,7 @@ export const IAM_DI_TOKENS = Object.freeze({
         bc: 'iam',
         binding: 'platform-operator-binding-audit-events',
     }),
+    PLATFORM_OPERATOR_LISTER: createDiToken<ListPlatformOperatorsService>({ bc: 'iam', binding: 'platform-operator-lister' }),
     PLATFORM_OPERATOR_MANAGER: createDiToken<ManagePlatformOperatorService | null>({
         bc: 'iam',
         binding: 'platform-operator-manager',

@@ -41,6 +41,7 @@ import { PreparePermissionCatalogImportService } from './application/permissions
 import { NodePermissionCatalogManifestDigestAdapter } from './adapters/outbound/crypto/NodePermissionCatalogManifestDigestAdapter';
 import { ProvisionUserIdentityService } from './application/identities/ProvisionUserIdentityService';
 import { ManagePlatformOperatorService } from './application/identities/ManagePlatformOperatorService';
+import { ListPlatformOperatorsService } from './application/authorization/ListPlatformOperatorsService';
 import { ManageUserStatusService } from './application/identities/ManageUserStatusService';
 import { CatalogPlatformOperatorBindingAuditEventFactoryAdapter } from './adapters/outbound/audit/CatalogPlatformOperatorBindingAuditEventFactoryAdapter';
 import type { PlatformOperatorBindingAuditEventFactoryPort } from './application/ports/PlatformOperatorBindingAuditEventFactoryPort';
@@ -820,6 +821,11 @@ const readSqliteDatabasePath = (): string => {
                 clock: ClockPort,
                 auditEvents: RoleManagementAuditEventFactoryPort
             ): RemoveUserRoleAssignmentService => new RemoveUserRoleAssignmentService(unitOfWork, clock, auditEvents),
+        },
+        {
+            provide: IAM_DI_TOKENS.PLATFORM_OPERATOR_LISTER,
+            inject: [IAM_DI_TOKENS.SQLITE_RUNTIME],
+            useFactory: (unitOfWork: IamUnitOfWorkPort): ListPlatformOperatorsService => new ListPlatformOperatorsService(unitOfWork),
         },
         {
             provide: IAM_DI_TOKENS.PLATFORM_OPERATOR_BINDING_AUDIT_EVENTS,

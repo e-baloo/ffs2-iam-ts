@@ -23,6 +23,17 @@ export type InitialPlatformOperatorBootstrapOutcome =
     | { readonly status: 'assignment-already-exists' }
     | { readonly status: 'operator-not-found' };
 
+/** One operator binding with its User's status; never the external identity (issuer/subject). */
+export type PlatformOperatorSummary = Readonly<{
+    userId: string;
+    bindingStatus: PlatformOperatorBindingStatus;
+    userStatus: 'active' | 'suspended' | 'deleted';
+    createdAtMs: number;
+    revokedAtMs?: number;
+}>;
+
+export type PlatformOperatorListQuery = Readonly<{ offset: number; limit: number }>;
+
 export type PlatformOperatorBindingGrantOutcome = 'created' | 'reactivated' | 'unchanged';
 export type PlatformOperatorBindingRevocationOutcome = 'revoked' | 'unchanged' | 'not-found';
 
@@ -30,6 +41,10 @@ export type PlatformOperatorBindingRevocationOutcome = 'revoked' | 'unchanged' |
 export type PlatformOperatorRepositoryPort = {
     findBootstrapCompletion(): PlatformOperatorBootstrapCompletion | undefined;
     findPlatformOperatorStatus(userId: string): PlatformOperatorBindingStatus | undefined;
+    /** Every binding, active and revoked, oldest first, with the total counted in the same transaction. */
+    listPlatformOperators(
+        query: PlatformOperatorListQuery
+    ): Readonly<{ items: readonly PlatformOperatorSummary[]; totalItems: number }>;
     /**
      * Operators other than `excludingUserId` who are usable: an active binding of an active User. Used by the
      * last-operator rule, which must run in the same transaction as the change it guards.

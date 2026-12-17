@@ -295,6 +295,7 @@ describe('AppModule ordinary human-login composition', () => {
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.KEYCLOAK_OPERATOR_LOGIN_FLOW);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.OPERATOR_LOGIN_SIGNED_IN_PATH);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.PLATFORM_OPERATOR_MANAGER);
+        expect(exportedProviders).not.toContain(IAM_DI_TOKENS.PLATFORM_OPERATOR_LISTER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.PLATFORM_OPERATOR_BINDING_AUDIT_EVENTS);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.SESSION_RETENTION_CLEANUP);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.MAINTENANCE_LEASES);

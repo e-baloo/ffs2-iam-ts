@@ -10,8 +10,9 @@
  * See LICENSE.md for the full license terms.
  */
 
-import { Controller, Delete, Inject, Param, Post, Put, Req, Res, UseGuards } from '@nestjs/common';
+import { Controller, Delete, Get, Inject, Param, Post, Put, Req, Res, UseGuards } from '@nestjs/common';
 import type { ProvisionCustomerIamAdminService } from '../../../application/authorization/ProvisionCustomerIamAdminService';
+import type { ListPlatformOperatorsService } from '../../../application/authorization/ListPlatformOperatorsService';
 import type { ManagePlatformOperatorService } from '../../../application/identities/ManagePlatformOperatorService';
 import type { ManageUserStatusService } from '../../../application/identities/ManageUserStatusService';
 import { IAM_DI_TOKENS } from '../../../application/ports/di/tokens';
@@ -27,6 +28,7 @@ import {
     UNAVAILABLE_BODY,
     USER_ID_PATTERN,
     hasJsonContentType,
+    readNumberedPageQuery,
     readStatusBody,
     sendJson,
     type HttpReply,
@@ -48,7 +50,9 @@ export class OperatorController {
         @Inject(IAM_DI_TOKENS.CUSTOMER_IAM_ADMIN_PROVISIONER)
         private readonly adminProvisioner: ProvisionCustomerIamAdminService | null,
         @Inject(IAM_DI_TOKENS.PLATFORM_OPERATOR_MANAGER)
-        private readonly platformOperators: ManagePlatformOperatorService | null
+        private readonly platformOperators: ManagePlatformOperatorService | null,
+        @Inject(IAM_DI_TOKENS.PLATFORM_OPERATOR_LISTER)
+        private readonly operatorLister: ListPlatformOperatorsService | null
     ) {}
 
     /**
@@ -163,6 +167,31 @@ export class OperatorController {
                 default:
                     return sendJson(reply, 404, NOT_FOUND_BODY);
             }
+        } catch {
+            return sendJson(reply, 503, UNAVAILABLE_BODY);
+        }
+    }
+
+    /**
+     * Numbered page (ADR-029) of every platform-operator binding, active and revoked, oldest first (ADR-071). A
+     * read needs an active operator but no strictly fresh proof. Items carry the User id, the binding and User
+     * statuses and the binding dates, never the external identity. Only `page` and `page_size` are accepted.
+     */
+    @Get('operators')
+    @RequirePlatformOperator({ requireRecentProof: false })
+    listOperators(@Req() request: HttpRequest, @Res() reply: HttpReply): HttpReply {
+        const page = readNumberedPageQuery(request.query);
+
+        if (page === undefined) {
+            return sendJson(reply, 400, { error: 'invalid-request' });
+        }
+
+        if (this.operatorLister === null) {
+            return sendJson(reply, 503, UNAVAILABLE_BODY);
+        }
+
+        try {
+            return sendJson(reply, 200, this.operatorLister.execute(page));
         } catch {
             return sendJson(reply, 503, UNAVAILABLE_BODY);
         }

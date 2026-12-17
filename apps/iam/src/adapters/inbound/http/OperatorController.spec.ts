@@ -439,9 +439,72 @@ describe('OperatorController', () => {
             }
         });
     });
+
+    describe('GET /operator/operators (ADR-071)', () => {
+        it('returns the numbered page for an active operator without requiring strictly fresh proof', async () => {
+            const f = await fixture();
+
+            try {
+                const response = await f.list('?page=2&page_size=10');
+
+                expect(response.statusCode).toBe(200);
+                expect(response.json().items[0]).toMatchObject({ user_id: 'op-a', binding_status: 'active' });
+                expect(f.lister.execute).toHaveBeenCalledExactlyOnceWith({ page: 2, page_size: 10 });
+                expect(f.authorizer.execute).toHaveBeenLastCalledWith({
+                    accessToken: 'header.payload.signature',
+                    requireRecentProof: false,
+                });
+                expect(response.headers['cache-control']).toContain('no-store');
+            } finally {
+                await f.close();
+            }
+        });
+
+        it('rejects unknown or malformed query parameters without clamping, and answers 401 or 404 before reading', async () => {
+            const f = await fixture();
+
+            try {
+                for (const query of ['?page=0', '?page_size=9', '?page_size=101', '?page=x', '?status=active', '?page=1&page=2']) {
+                    expect((await f.list(query)).statusCode, query).toBe(400);
+                }
+
+                expect(f.lister.execute).not.toHaveBeenCalled();
+                expect((await f.list('', {})).statusCode).toBe(401);
+                f.authorizer.execute.mockResolvedValueOnce({ status: 'denied', reason: 'not-operator' });
+                expect((await f.list()).statusCode).toBe(404);
+                expect(f.lister.execute).not.toHaveBeenCalled();
+            } finally {
+                await f.close();
+            }
+        });
+
+        it('answers 503 on failure without detail or when unconfigured', async () => {
+            const f = await fixture();
+
+            try {
+                f.lister.execute.mockImplementationOnce(() => {
+                    throw new Error('database detail');
+                });
+                const outage = await f.list();
+
+                expect(outage.statusCode).toBe(503);
+                expect(outage.body).not.toContain('database');
+            } finally {
+                await f.close();
+            }
+
+            const unconfigured = await fixture({ lister: null });
+
+            try {
+                expect((await unconfigured.list()).statusCode).toBe(503);
+            } finally {
+                await unconfigured.close();
+            }
+        });
+    });
 });
 
-type Overrides = Partial<{ authorizer: unknown; statuses: unknown; provisioner: unknown; operators: unknown }>;
+type Overrides = Partial<{ authorizer: unknown; statuses: unknown; provisioner: unknown; operators: unknown; lister: unknown }>;
 
 const fixture = async (overrides: Overrides = {}) => {
     const authorizer = { execute: vi.fn(async (): Promise<unknown> => ({ status: 'allowed', principal: OPERATOR })) };
@@ -459,12 +522,18 @@ const fixture = async (overrides: Overrides = {}) => {
         grantOperator: vi.fn((_command: unknown): unknown => ({ status: 'completed', value: { userId: 'user-a', outcome: 'changed' } })),
         revokeOperator: vi.fn((_command: unknown): unknown => ({ status: 'completed', value: { userId: 'user-a', outcome: 'changed' } })),
     };
+    const PAGE = {
+        items: [{ user_id: 'op-a', binding_status: 'active', user_status: 'active', created_at_ms: 1, revoked_at_ms: null }],
+        pagination: { page: 1, page_size: 25, total_items: 1, total_pages: 1 },
+    };
+    const lister = { execute: vi.fn((_page: unknown): unknown => PAGE) };
     const testingModule = await Test.createTestingModule({
         controllers: [OperatorController],
         providers: [
             { provide: IAM_DI_TOKENS.PLATFORM_OPERATOR_AUTHORIZER, useValue: 'authorizer' in overrides ? overrides.authorizer : authorizer },
             { provide: IAM_DI_TOKENS.USER_STATUS_MANAGER, useValue: 'statuses' in overrides ? overrides.statuses : statuses },
             { provide: IAM_DI_TOKENS.CUSTOMER_IAM_ADMIN_PROVISIONER, useValue: 'provisioner' in overrides ? overrides.provisioner : provisioner },
+            { provide: IAM_DI_TOKENS.PLATFORM_OPERATOR_LISTER, useValue: 'lister' in overrides ? overrides.lister : lister },
             { provide: IAM_DI_TOKENS.PLATFORM_OPERATOR_MANAGER, useValue: 'operators' in overrides ? overrides.operators : operators },
         ],
     }).compile();
@@ -478,9 +547,12 @@ const fixture = async (overrides: Overrides = {}) => {
         statuses,
         provisioner,
         operators,
+        lister,
         close: () => nest.close(),
         status: (userId: string, body: unknown, headers: Record<string, string> = JSON_HEADERS) =>
             app.inject({ method: 'PUT', url: `/operator/users/${userId}/status`, headers, payload: body as never }),
+        list: (query = '', headers: Record<string, string> = BEARER) =>
+            app.inject({ method: 'GET', url: `/operator/operators${query}`, headers }),
         grant: (userId: string, headers: Record<string, string> = BEARER) =>
             app.inject({ method: 'PUT', url: `/operator/users/${userId}/operator-binding`, headers }),
         revoke: (userId: string, headers: Record<string, string> = BEARER) =>
