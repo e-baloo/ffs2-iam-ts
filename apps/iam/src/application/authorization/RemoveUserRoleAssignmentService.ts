@@ -15,7 +15,7 @@ import type { ClockPort } from '../ports/ClockPort';
 import type { IamTransactionPort, IamUnitOfWorkPort } from '../ports/IamTransactionPort';
 import type {
     RoleAssignmentDeletionDenialReason,
-    RoleAssignmentRemovalAuditContext,
+    RoleAssignmentAuditContext,
     RoleAuditContext,
     RoleAuditTarget,
     RoleManagementAuditEventFactoryPort,
@@ -68,7 +68,7 @@ export class RemoveUserRoleAssignmentService {
         }
 
         const customerId = CustomerIdSchema.parse(command.customerId);
-        const auditContext: RoleAssignmentRemovalAuditContext = Object.freeze({ ...command.auditContext, actor });
+        const auditContext: RoleAssignmentAuditContext = Object.freeze({ ...command.auditContext, actor });
 
         return executeAuditedCommand<IamTransactionPort, Readonly<{ roleId: string; userId: string }>>(
             this.unitOfWork,

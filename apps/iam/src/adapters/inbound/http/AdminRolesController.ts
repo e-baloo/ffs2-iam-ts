@@ -10,7 +10,8 @@
  * See LICENSE.md for the full license terms.
  */
 
-import { Controller, Delete, Get, Inject, Param, Req, Res, UseGuards } from '@nestjs/common';
+import { Controller, Delete, Get, Inject, Param, Put, Req, Res, UseGuards } from '@nestjs/common';
+import type { AssignUserRoleService } from '../../../application/authorization/AssignUserRoleService';
 import type { RemoveUserRoleAssignmentService } from '../../../application/authorization/RemoveUserRoleAssignmentService';
 import type { ReadCustomerRoleService } from '../../../application/authorization/ReadCustomerRoleService';
 import type { ListRoleAssignmentsService } from '../../../application/authorization/ListRoleAssignmentsService';
@@ -45,7 +46,8 @@ export class AdminRolesController {
         @Inject(IAM_DI_TOKENS.CUSTOMER_ROLE_LISTER) private readonly roles: ListCustomerRolesService,
         @Inject(IAM_DI_TOKENS.ROLE_ASSIGNMENT_LISTER) private readonly assignments: ListRoleAssignmentsService,
         @Inject(IAM_DI_TOKENS.CUSTOMER_ROLE_READER) private readonly roleReader: ReadCustomerRoleService,
-        @Inject(IAM_DI_TOKENS.USER_ROLE_ASSIGNMENT_REMOVER) private readonly assignmentRemover: RemoveUserRoleAssignmentService
+        @Inject(IAM_DI_TOKENS.USER_ROLE_ASSIGNMENT_REMOVER) private readonly assignmentRemover: RemoveUserRoleAssignmentService,
+        @Inject(IAM_DI_TOKENS.USER_ROLE_ASSIGNER) private readonly assigner: AssignUserRoleService
     ) {}
 
     /** Numbered page (ADR-029) of the customer-scoped roles of the caller's customer. */
@@ -206,6 +208,54 @@ export class AdminRolesController {
 
             return result.reasonCode === 'last-administrator'
                 ? sendJson(reply, 409, { error: 'last-administrator' })
+                : sendJson(reply, 404, NOT_FOUND_BODY);
+        } catch {
+            return sendJson(reply, 503, UNAVAILABLE_BODY);
+        }
+    }
+
+    /**
+     * Gives one User of the caller's customer a role of that customer (ADR-060), idempotently: `204` whether the
+     * assignment was added or already existed. Same guard as the removal: `bc-iam:assignment.write` and proof
+     * younger than five minutes. A role that is missing, malformed, foreign or the platform's, and a User who is
+     * unknown or not a member of the customer, are one and the same `404`. A member who cannot receive the role is
+     * `409 principal-unavailable` (suspended User) or `409 scope-unavailable` (suspended membership, inactive customer
+     * or tenant, or no tenant membership for a tenant role). The request has no body: nothing but the path decides.
+     */
+    @Put(':roleId/assignments/users/:userId')
+    @RequireCustomerOperation({
+        permissionId: IAM_ADMINISTRATIVE_PERMISSIONS.assignmentWrite,
+        target: { kind: 'customer' },
+        requireRecentProof: true,
+    })
+    assignUser(
+        @Param('roleId') roleId: string,
+        @Param('userId') userId: string,
+        @AuthorizedCustomer() principal: AuthorizedCustomerPrincipal | undefined,
+        @Res() reply: HttpReply
+    ): HttpReply {
+        if (principal === undefined) {
+            return sendJson(reply, 403, { error: 'forbidden' });
+        }
+
+        if (!ROLE_ID_PATTERN.test(roleId) || !USER_ID_PATTERN.test(userId)) {
+            return sendJson(reply, 404, NOT_FOUND_BODY);
+        }
+
+        try {
+            const result = this.assigner.execute({
+                customerId: principal.customerId,
+                roleId,
+                userId,
+                auditContext: { origin: 'http', actor: { kind: 'user', id: principal.userId } },
+            });
+
+            if (result.status === 'completed') {
+                return reply.code(204).send();
+            }
+
+            return result.reasonCode === 'principal-unavailable' || result.reasonCode === 'scope-unavailable'
+                ? sendJson(reply, 409, { error: result.reasonCode })
                 : sendJson(reply, 404, NOT_FOUND_BODY);
         } catch {
             return sendJson(reply, 503, UNAVAILABLE_BODY);

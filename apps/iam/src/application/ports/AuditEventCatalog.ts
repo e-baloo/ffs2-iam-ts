@@ -162,6 +162,7 @@ export const AUDIT_EVENT_CATALOG = Object.freeze({
     'authorization.role.assignment_creation_denied': Object.freeze([
         'role-not-found',
         'role-conflict',
+        'principal-not-found',
         'principal-unavailable',
         'scope-unavailable',
         'assignment-already-exists',
@@ -382,10 +383,12 @@ export const isValidRoleManagementAuditMetadata = (
     }
 
     if (isSuccess) {
-        // Only an assignment removal may also be performed by a customer administrator (ADR-059).
+        // Only adding or removing a User's assignment may also be performed by a customer administrator (ADR-059/060).
         return (
             (event.actor?.kind === 'platform-operator' ||
-                (event.action === 'authorization.role.assignment_deleted' && event.actor?.kind === 'user')) &&
+                ((event.action === 'authorization.role.assignment_created' ||
+                    event.action === 'authorization.role.assignment_deleted') &&
+                    event.actor?.kind === 'user')) &&
             (!usesPermission || event.permissionId !== undefined) &&
             (!usesPrincipal || event.principalKind !== undefined)
         );

@@ -29,6 +29,7 @@ export type RolePermissionChangeDenialReason =
 export type RoleAssignmentCreationDenialReason =
     | 'role-not-found'
     | 'role-conflict'
+    | 'principal-not-found'
     | 'principal-unavailable'
     | 'scope-unavailable'
     | 'assignment-already-exists'
@@ -65,10 +66,11 @@ export type PlatformOperatorRoleAuditContext = Readonly<
 >;
 
 /**
- * Removing an assignment is the one role change a customer administrator may also make (ADR-059), so its success
- * event is attributed to either the authorized platform operator or that administrator (a `user`).
+ * Adding or removing a User's assignment are the only role changes a customer administrator may also make
+ * (ADR-059/060), so their success events are attributed to either the authorized platform operator or that
+ * administrator (a `user`).
  */
-export type RoleAssignmentRemovalAuditContext = Readonly<
+export type RoleAssignmentAuditContext = Readonly<
     Omit<RoleAuditContext, 'actor'> & { actor: NonNullable<RoleAuditContext['actor']> }
 >;
 
@@ -95,12 +97,14 @@ export type RoleManagementAuditEventFactoryPort = {
     rolePermissionAdded(input: PermissionSuccess): AuditEvent;
     rolePermissionRemoved(input: PermissionSuccess): AuditEvent;
     rolePermissionChangeDenied(input: PermissionDenial<RolePermissionChangeDenialReason>): AuditEvent;
-    roleAssignmentCreated(input: Success<PrincipalRef>): AuditEvent;
+    roleAssignmentCreated(
+        input: Readonly<{ role: RoleAuditTarget; occurredAtMs: number; context: RoleAssignmentAuditContext } & PrincipalRef>
+    ): AuditEvent;
     roleAssignmentCreationDenied(
         input: Denial<RoleAssignmentCreationDenialReason, { role?: RoleAuditTarget; principal?: PrincipalRef }>
     ): AuditEvent;
     roleAssignmentDeleted(
-        input: Readonly<{ role: RoleAuditTarget; occurredAtMs: number; context: RoleAssignmentRemovalAuditContext } & PrincipalRef>
+        input: Readonly<{ role: RoleAuditTarget; occurredAtMs: number; context: RoleAssignmentAuditContext } & PrincipalRef>
     ): AuditEvent;
     roleAssignmentDeletionDenied(
         input: Denial<RoleAssignmentDeletionDenialReason, { role?: RoleAuditTarget; principal?: PrincipalRef }>

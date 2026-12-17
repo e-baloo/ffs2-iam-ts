@@ -406,6 +406,105 @@ describe('AdminRolesController assignment removal', () => {
     });
 });
 
+describe('AdminRolesController assignment', () => {
+    const assign = (app: Awaited<ReturnType<typeof createApp>>, url: string, headers: Record<string, string> = BEARER) =>
+        app.inject({ method: 'PUT', url, headers });
+    const withApp = async (assigner: ReturnType<typeof createAssigner>, authorizer = createAuthorizer()) =>
+        createApp(authorizer, createLister(), createAssignmentLister(), createReader(), createRemover(), assigner);
+
+    it('requires bc-iam:assignment.write with recent proof and assigns only as the principal, in their customer', async () => {
+        const authorizer = createAuthorizer();
+        const assigner = createAssigner();
+        const app = await withApp(assigner, authorizer);
+
+        try {
+            const response = await assign(app, '/admin/roles/r-1/assignments/users/u-2');
+
+            expect(response.statusCode).toBe(204);
+            expect(response.body).toBe('');
+            expect(response.headers['cache-control']).toContain('no-store');
+            expect(authorizer.execute).toHaveBeenCalledExactlyOnceWith({
+                accessToken: 'header.payload.signature',
+                permissionId: 'bc-iam:assignment.write',
+                target: { kind: 'customer' },
+                requireRecentProof: true,
+            });
+            expect(assigner.execute).toHaveBeenCalledExactlyOnceWith({
+                customerId: '1000000001',
+                roleId: 'r-1',
+                userId: 'u-2',
+                auditContext: { origin: 'http', actor: { kind: 'user', id: 'user-1' } },
+            });
+
+            // Already held is the same success.
+            assigner.execute.mockReturnValueOnce({ status: 'completed', value: { roleId: 'r-1', userId: 'u-2', outcome: 'unchanged' } });
+            expect((await assign(app, '/admin/roles/r-1/assignments/users/u-2')).statusCode).toBe(204);
+        } finally {
+            await app.close();
+        }
+    });
+
+    it('answers one 404 for a missing role or User, and 409 with the reason for a member who cannot receive the role', async () => {
+        const assigner = createAssigner();
+        const app = await withApp(assigner);
+
+        try {
+            for (const reasonCode of ['role-not-found', 'principal-not-found', 'invalid-command']) {
+                assigner.execute.mockReturnValueOnce({ status: 'denied', reasonCode, auditPersisted: true });
+                const refused = await assign(app, '/admin/roles/r-1/assignments/users/u-2');
+                expect(refused.statusCode, reasonCode).toBe(404);
+                expect(refused.json()).toEqual({ error: 'not-found' });
+            }
+
+            for (const reasonCode of ['principal-unavailable', 'scope-unavailable']) {
+                assigner.execute.mockReturnValueOnce({ status: 'denied', reasonCode, auditPersisted: true });
+                const refused = await assign(app, '/admin/roles/r-1/assignments/users/u-2');
+                expect(refused.statusCode, reasonCode).toBe(409);
+                expect(refused.json()).toEqual({ error: reasonCode });
+            }
+
+            assigner.execute.mockClear();
+
+            for (const url of ['/admin/roles/-bad/assignments/users/u-2', '/admin/roles/r-1/assignments/users/_bad']) {
+                expect((await assign(app, url)).statusCode, url).toBe(404);
+            }
+
+            expect(assigner.execute).not.toHaveBeenCalled();
+        } finally {
+            await app.close();
+        }
+    });
+
+    it('is refused by the guard before any write, asks for step-up when the proof is stale, and fails closed', async () => {
+        const authorizer = createAuthorizer();
+        const assigner = createAssigner();
+        const app = await withApp(assigner, authorizer);
+
+        try {
+            expect((await assign(app, '/admin/roles/r-1/assignments/users/u-2', {})).statusCode).toBe(401);
+
+            authorizer.execute.mockResolvedValueOnce({ status: 'denied', reason: 'no-role-assignment' });
+            expect((await assign(app, '/admin/roles/r-1/assignments/users/u-2')).statusCode).toBe(403);
+
+            authorizer.execute.mockResolvedValueOnce({ status: 'denied', reason: 'recent-proof-required' });
+            const stale = await assign(app, '/admin/roles/r-1/assignments/users/u-2');
+            expect(stale.statusCode).toBe(403);
+            expect(stale.json()).toEqual({ error: 'recent-proof-required' });
+
+            expect(assigner.execute).not.toHaveBeenCalled();
+
+            assigner.execute.mockImplementationOnce(() => {
+                throw new Error('database detail');
+            });
+            const outage = await assign(app, '/admin/roles/r-1/assignments/users/u-2');
+            expect(outage.statusCode).toBe(503);
+            expect(outage.body).not.toContain('database');
+        } finally {
+            await app.close();
+        }
+    });
+});
+
 const get = (app: Awaited<ReturnType<typeof createApp>>, url: string, headers: Record<string, string>) =>
     app.inject({ method: 'GET', url, headers });
 
@@ -434,6 +533,9 @@ const createReader = () => ({
     getRole: vi.fn((_command: unknown): unknown => DETAIL),
     listRolePermissions: vi.fn((_command: unknown): unknown => RULES),
 });
+const createAssigner = () => ({
+    execute: vi.fn((_command: unknown): unknown => ({ status: 'completed', value: { roleId: 'r-1', userId: 'u-2', outcome: 'assigned' } })),
+});
 const createRemover = () => ({
     execute: vi.fn((_command: unknown): unknown => ({ status: 'completed', value: { roleId: 'r-1', userId: 'u-2' } })),
 });
@@ -446,7 +548,8 @@ const createApp = async (
     roles: unknown,
     assignments: unknown = createAssignmentLister(),
     reader: unknown = createReader(),
-    remover: unknown = createRemover()
+    remover: unknown = createRemover(),
+    assigner: unknown = createAssigner()
 ) => {
     const testingModule = await Test.createTestingModule({
         controllers: [AdminRolesController],
@@ -456,6 +559,7 @@ const createApp = async (
             { provide: IAM_DI_TOKENS.ROLE_ASSIGNMENT_LISTER, useValue: assignments },
             { provide: IAM_DI_TOKENS.CUSTOMER_ROLE_READER, useValue: reader },
             { provide: IAM_DI_TOKENS.USER_ROLE_ASSIGNMENT_REMOVER, useValue: remover },
+            { provide: IAM_DI_TOKENS.USER_ROLE_ASSIGNER, useValue: assigner },
         ],
     }).compile();
     const app = testingModule.createNestApplication(new FastifyAdapter());
