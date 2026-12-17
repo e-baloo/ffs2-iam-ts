@@ -53,6 +53,12 @@ export type AuthorizedCustomerPrincipal = Extract<AuthorizeCustomerOperationResu
 export const RequireCustomerOperation = (requirement: CustomerOperationRequirement): MethodDecorator & ClassDecorator =>
     SetMetadata(REQUIREMENT_METADATA_KEY, requirement);
 
+/** Reads a route's declared requirement the way the guard does (handler first, then controller), for documentation. */
+export const readCustomerOperationRequirement = (handler: object, controller: object): CustomerOperationRequirement | undefined =>
+    (Reflect.getMetadata(REQUIREMENT_METADATA_KEY, handler) ?? Reflect.getMetadata(REQUIREMENT_METADATA_KEY, controller)) as
+        | CustomerOperationRequirement
+        | undefined;
+
 /** Injects the principal the guard attached after an `allowed` decision. */
 export const AuthorizedCustomer = createParamDecorator(
     (_data: unknown, context: ExecutionContext): AuthorizedCustomerPrincipal | undefined =>

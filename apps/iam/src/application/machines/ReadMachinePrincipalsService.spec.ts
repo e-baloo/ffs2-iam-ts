@@ -17,6 +17,11 @@ import { describe, expect, it } from 'vitest';
 import { SqliteApplicationRuntime } from '../../adapters/outbound/sqlite/SqliteApplicationRuntime';
 import { SqliteUnitOfWorkAdapter } from '../../adapters/outbound/sqlite/SqliteUnitOfWorkAdapter';
 import { parseCustomerId, parseMachineClientBindingId, parseServicePrincipalId } from '../../domain/identifiers';
+import {
+    MachineClientBindingItemSchema,
+    MachinePrincipalItemSchema,
+} from '../../contracts/http/MachinePrincipalHttpContract';
+import { numberedPageSchema } from '../../contracts/http/CommonHttpContract';
 import { ReadMachinePrincipalsService } from './ReadMachinePrincipalsService';
 
 const ALPHA = '1000000001';
@@ -97,6 +102,17 @@ describe('ReadMachinePrincipalsService', () => {
             expect(service.listBindings(id(0x101))?.items).toHaveLength(1);
             expect(service.listBindings(id(0x999))).toBeUndefined();
             expect(service.listBindings('nope')).toBeUndefined();
+        });
+    });
+
+    it('returns exactly what the HTTP contract schemas describe', () => {
+        withFixture(({ service }) => {
+            const principals = service.listCustomerPrincipals(ALPHA, { page_size: 10 });
+            const bindings = service.listBindings(id(0x100));
+
+            expect(numberedPageSchema(MachinePrincipalItemSchema).safeParse(principals).success).toBe(true);
+            expect(MachinePrincipalItemSchema.safeParse(service.getPrincipal(id(0x100))).success).toBe(true);
+            expect(numberedPageSchema(MachineClientBindingItemSchema).safeParse(bindings).success).toBe(true);
         });
     });
 

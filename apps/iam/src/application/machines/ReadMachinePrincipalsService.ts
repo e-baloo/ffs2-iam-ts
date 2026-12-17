@@ -19,23 +19,9 @@ import {
 } from '../pagination/NumberedPage';
 import type { IamUnitOfWorkPort } from '../ports/IamTransactionPort';
 import type { MachinePrincipalSummary } from '../ports/MachinePrincipalRepositoryPort';
+import type { MachineClientBindingItem, MachinePrincipalItem } from '../../contracts/http/MachinePrincipalHttpContract';
 
-export type MachinePrincipalItem = Readonly<{
-    service_principal_id: string;
-    customer_id: string;
-    is_active: boolean;
-    created_at_ms: number;
-    active_binding_count: number;
-}>;
-
-/** One exact client identity of a principal. Identifiers only: no secret is ever stored, so none can be read. */
-export type MachineClientBindingItem = Readonly<{
-    binding_id: string;
-    issuer: string;
-    client_identifier: string;
-    created_at_ms: number;
-    retired_at_ms: number | null;
-}>;
+export type { MachineClientBindingItem, MachinePrincipalItem };
 
 /**
  * Read-only views of a customer's machine principals and their client bindings, for an operator. It does not

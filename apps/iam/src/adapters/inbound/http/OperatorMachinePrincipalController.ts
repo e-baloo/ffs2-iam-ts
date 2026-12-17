@@ -16,6 +16,8 @@ import type { CreateMachinePrincipalService } from '../../../application/machine
 import type { ReadMachinePrincipalsService } from '../../../application/machines/ReadMachinePrincipalsService';
 import type { RetireMachineClientBindingService } from '../../../application/machines/RetireMachineClientBindingService';
 import { IAM_DI_TOKENS } from '../../../application/ports/di/tokens';
+import { ApiContract } from '../../../contracts/http/HttpOperationContract';
+import { ClientIdentityBodySchema, machinePrincipalContracts } from '../../../contracts/http/MachinePrincipalHttpContract';
 import { CustomerIdSchema, MachineClientBindingIdSchema, ServicePrincipalIdSchema } from '../../../domain/identifiers';
 import {
     AuthorizedPlatformOperator,
@@ -27,7 +29,6 @@ import {
     NOT_FOUND_BODY,
     UNAVAILABLE_BODY,
     hasJsonContentType,
-    isPlainObject,
     readNumberedPageQuery,
     sendJson,
     type HttpReply,
@@ -64,6 +65,7 @@ export class OperatorMachinePrincipalController {
 
     /** Creates a customer-bound principal with its first binding; body exactly `{issuer, client_identifier}`. `201`. */
     @Post('customers/:customerId/machine-principals')
+    @ApiContract(machinePrincipalContracts.create)
     @RequirePlatformOperator({ requireRecentProof: true })
     createPrincipal(
         @Param('customerId') customerId: string,
@@ -92,6 +94,7 @@ export class OperatorMachinePrincipalController {
 
     /** Adds the second (overlap) binding of a principal; same body as the creation. `201 {binding_id}`. */
     @Post('machine-principals/:servicePrincipalId/bindings')
+    @ApiContract(machinePrincipalContracts.addBinding)
     @RequirePlatformOperator({ requireRecentProof: true })
     addBinding(
         @Param('servicePrincipalId') servicePrincipalId: string,
@@ -117,6 +120,7 @@ export class OperatorMachinePrincipalController {
 
     /** Retires one binding terminally: `204`, and the same `204` when it was already retired (no new audit event). */
     @Delete('machine-principals/:servicePrincipalId/bindings/:bindingId')
+    @ApiContract(machinePrincipalContracts.retireBinding)
     @RequirePlatformOperator({ requireRecentProof: true })
     retireBinding(
         @Param('servicePrincipalId') servicePrincipalId: string,
@@ -155,6 +159,7 @@ export class OperatorMachinePrincipalController {
 
     /** Principals of one customer ordered by creation. An unknown customer has an empty list. */
     @Get('customers/:customerId/machine-principals')
+    @ApiContract(machinePrincipalContracts.listPrincipals)
     @RequirePlatformOperator({ requireRecentProof: false })
     listPrincipals(@Param('customerId') customerId: string, @Req() request: HttpRequest, @Res() reply: HttpReply): HttpReply {
         return this.read(
@@ -166,6 +171,7 @@ export class OperatorMachinePrincipalController {
     }
 
     @Get('machine-principals/:servicePrincipalId')
+    @ApiContract(machinePrincipalContracts.getPrincipal)
     @RequirePlatformOperator({ requireRecentProof: false })
     getPrincipal(@Param('servicePrincipalId') servicePrincipalId: string, @Res() reply: HttpReply): HttpReply {
         return this.one(reply, ServicePrincipalIdSchema.safeParse(servicePrincipalId).success, () =>
@@ -175,6 +181,7 @@ export class OperatorMachinePrincipalController {
 
     /** Every binding of a principal, retired ones included, ordered by creation. */
     @Get('machine-principals/:servicePrincipalId/bindings')
+    @ApiContract(machinePrincipalContracts.listBindings)
     @RequirePlatformOperator({ requireRecentProof: false })
     listBindings(
         @Param('servicePrincipalId') servicePrincipalId: string,
@@ -285,11 +292,9 @@ const sendDenied = (reply: HttpReply, result: DeniedResult): HttpReply => {
         : sendJson(reply, 409, { error: result.reasonCode });
 };
 
-/** Exactly `{issuer, client_identifier}` as strings; blank or NUL-bearing values are rejected by the use case. */
-const readClientIdentity = (body: unknown): ClientIdentity | undefined =>
-    isPlainObject(body) &&
-    Object.keys(body).length === 2 &&
-    typeof body.issuer === 'string' &&
-    typeof body.client_identifier === 'string'
-        ? { issuer: body.issuer, clientIdentifier: body.client_identifier }
-        : undefined;
+/** Exactly `{issuer, client_identifier}` as strings (the contract schema); blank or NUL values are the use case's call. */
+const readClientIdentity = (body: unknown): ClientIdentity | undefined => {
+    const parsed = ClientIdentityBodySchema.safeParse(body);
+
+    return parsed.success ? { issuer: parsed.data.issuer, clientIdentifier: parsed.data.client_identifier } : undefined;
+};

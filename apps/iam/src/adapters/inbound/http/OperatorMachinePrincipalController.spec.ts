@@ -15,6 +15,11 @@ import { FastifyAdapter } from '@nestjs/platform-fastify';
 import { Test } from '@nestjs/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { IAM_DI_TOKENS } from '../../../application/ports/di/tokens';
+import { HttpErrorBodySchema } from '../../../contracts/http/CommonHttpContract';
+import {
+    AddMachineClientBindingResponseSchema,
+    CreateMachinePrincipalResponseSchema,
+} from '../../../contracts/http/MachinePrincipalHttpContract';
 import { OperatorMachinePrincipalController } from './OperatorMachinePrincipalController';
 
 const BEARER = { authorization: 'Bearer header.payload.signature' };
@@ -35,6 +40,7 @@ describe('OperatorMachinePrincipalController (ADR-078)', () => {
 
                 expect(response.statusCode).toBe(201);
                 expect(response.json()).toEqual({ service_principal_id: PRINCIPAL_ID, binding_id: BINDING_ID });
+                expect(CreateMachinePrincipalResponseSchema.safeParse(response.json()).success).toBe(true);
                 expect(f.creator.execute).toHaveBeenCalledExactlyOnceWith({
                     customerId: '1000000001',
                     issuer: IDENTITY.issuer,
@@ -60,6 +66,7 @@ describe('OperatorMachinePrincipalController (ADR-078)', () => {
 
                 expect(added.statusCode).toBe(201);
                 expect(added.json()).toEqual({ binding_id: BINDING_ID });
+                expect(AddMachineClientBindingResponseSchema.safeParse(added.json()).success).toBe(true);
                 expect(f.adder.execute).toHaveBeenCalledExactlyOnceWith({
                     servicePrincipalId: PRINCIPAL_ID,
                     issuer: IDENTITY.issuer,
@@ -152,6 +159,7 @@ describe('OperatorMachinePrincipalController (ADR-078)', () => {
                     const response = await f.post('/operator/customers/1000000001/machine-principals', IDENTITY);
                     expect(response.statusCode, reasonCode).toBe(statusCode);
                     expect(response.json()).toEqual({ error });
+                    expect(HttpErrorBodySchema.safeParse(response.json()).success).toBe(true);
                 }
 
                 for (const [reasonCode, statusCode, error] of binding) {
