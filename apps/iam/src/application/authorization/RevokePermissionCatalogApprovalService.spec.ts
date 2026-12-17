@@ -138,6 +138,18 @@ describe('RevokePermissionCatalogApprovalService', () => {
         });
     });
 
+    it('records the http origin only when the caller says so, on success and on denial', () => {
+        withFixture(f => {
+            const denied = f.service.execute(f.command({ authenticatedOperator: f.plainUser, origin: 'http' }));
+            const completed = f.service.execute(f.command({ origin: 'http' }));
+            f.setApproval(ALPHA, ['crm:contact.read']);
+            const internal = f.service.execute(f.command({ origin: 'anything-else' }));
+
+            expect([denied.status, completed.status, internal.status]).toEqual(['denied', 'completed', 'completed']);
+            expect(f.audit().map(event => event.origin)).toEqual(['http', 'http', 'internal']);
+        });
+    });
+
     it('requires an active platform operator with strictly fresh proof, and reveals nothing to anyone else', () => {
         withFixture(f => {
             const attempt = (authenticatedOperator: unknown, input: Record<string, unknown> = {}) =>

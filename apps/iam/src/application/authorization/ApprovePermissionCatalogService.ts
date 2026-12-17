@@ -10,7 +10,6 @@
  * See LICENSE.md for the full license terms.
  */
 
-import type { AuthenticatedCustomerPrincipal } from '../authentication/AuthenticateCustomerAccessTokenService';
 import { executeAuditedCommand, IamCommandDenied } from '../commands/executeAuditedCommand';
 import type { ClockPort } from '../ports/ClockPort';
 import type {
@@ -20,6 +19,7 @@ import type {
 } from '../ports/PermissionCatalogAuditEventFactoryPort';
 import type { IamTransactionPort, IamUnitOfWorkPort } from '../ports/IamTransactionPort';
 import { hasActiveOperatorWithFreshProof, readAuthenticatedPrincipal } from './PlatformOperatorRecentProof';
+import { readOperatorCommandOrigin, type OperatorCommandOrigin } from './RoleManagementSupport';
 import type { PermissionCatalogRevision } from '../../domain/authorization/PermissionCatalogImportDecision';
 import { planPermissionCatalogScopeApprovalReplacement } from '../../domain/authorization/PermissionCatalogScopeApprovalReplacement';
 import { RESERVED_IAM_PERMISSION_CATALOG_NAMESPACE } from '../../domain/authorization/PermissionCatalogManifest';
@@ -35,7 +35,9 @@ export type ApprovePermissionCatalogCommand = Readonly<{
     /** Complete replacement set, including an empty set when no PermissionIds should be approved. */
     requestedPermissionIds: readonly string[];
     /** Must be the principal returned by current IAM access-token authentication, not request-supplied fields. */
-    authenticatedOperator: AuthenticatedCustomerPrincipal;
+    authenticatedOperator: unknown;
+    /** `http` when called by an operator route (audit origin); anything else is recorded as `internal`. */
+    origin?: OperatorCommandOrigin;
 }>;
 
 export type PermissionCatalogApprovalChange = Readonly<{
@@ -73,6 +75,7 @@ export class ApprovePermissionCatalogService {
                 ? command.requestedPermissionIds
                 : undefined;
             const principal = readAuthenticatedPrincipal(command?.authenticatedOperator);
+            const origin = readOperatorCommandOrigin(command?.origin);
             let actor: AuditEventActor | undefined;
 
             const deny = (
@@ -88,7 +91,7 @@ export class ApprovePermissionCatalogService {
                 }> = {}
             ): never => {
                 const context: PermissionCatalogAuditContext = Object.freeze({
-                    origin: 'internal',
+                    origin,
                     ...(actor === undefined ? {} : { actor }),
                 });
                 const auditEvent = this.auditEvents.catalogApprovalDenied({
@@ -203,7 +206,7 @@ export class ApprovePermissionCatalogService {
             });
 
             const context: PlatformOperatorPermissionCatalogAuditContext = Object.freeze({
-                origin: 'internal',
+                origin,
                 actor: { kind: 'platform-operator' as const, id: approverUserId },
             });
             const auditEvent = this.auditEvents.catalogApproved({

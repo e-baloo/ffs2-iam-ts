@@ -146,6 +146,23 @@ describe('ApprovePermissionCatalogService', () => {
         });
     });
 
+    it('records the http origin only when the caller says so, on success and on denial', () => {
+        withFixture(fixture => {
+            const denied = fixture.service.execute({
+                ...command({ authenticatedOperator: IMPORTER_PRINCIPAL }),
+                origin: 'http',
+            });
+            const completed = fixture.service.execute({ ...command(), origin: 'http' });
+            const internal = fixture.service.execute({
+                ...command({ requestedPermissionIds: [] }),
+                origin: 'anything-else' as never,
+            });
+
+            expect([denied.status, completed.status, internal.status]).toEqual(['denied', 'completed', 'completed']);
+            expect(readAudit(fixture.writer).map(event => event.origin)).toEqual(['http', 'http', 'internal']);
+        });
+    });
+
     it('rejects the importer as approver and leaves policy rows unchanged', () => {
         withFixture(fixture => {
             const result = fixture.service.execute(

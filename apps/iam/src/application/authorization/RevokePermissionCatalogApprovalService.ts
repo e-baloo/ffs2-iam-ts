@@ -24,6 +24,7 @@ import {
     readAuthenticatedPrincipal,
     type AuthenticatedPlatformOperatorPrincipal,
 } from './PlatformOperatorRecentProof';
+import { readOperatorCommandOrigin, type OperatorCommandOrigin } from './RoleManagementSupport';
 import type { PermissionCatalogRevision } from '../../domain/authorization/PermissionCatalogImportDecision';
 import { RESERVED_IAM_PERMISSION_CATALOG_NAMESPACE } from '../../domain/authorization/PermissionCatalogManifest';
 import { CustomerIdSchema } from '../../domain/identifiers';
@@ -35,6 +36,8 @@ export type RevokePermissionCatalogApprovalCommand = Readonly<{
     catalogNamespace: string;
     /** Must be the principal returned by current IAM access-token authentication, not request-supplied fields. */
     authenticatedOperator: unknown;
+    /** `http` when called by an operator route (audit origin); anything else is recorded as `internal`. */
+    origin?: OperatorCommandOrigin;
 }>;
 
 export type PermissionCatalogRevocation = Readonly<{
@@ -72,6 +75,7 @@ export class RevokePermissionCatalogApprovalService {
             const principal: AuthenticatedPlatformOperatorPrincipal | undefined = readAuthenticatedPrincipal(
                 command?.authenticatedOperator
             );
+            const origin = readOperatorCommandOrigin(command?.origin);
             let actor: NonNullable<PermissionCatalogAuditContext['actor']> | undefined;
 
             const deny = (
@@ -83,7 +87,7 @@ export class RevokePermissionCatalogApprovalService {
                 }> = {}
             ): never => {
                 const context: PermissionCatalogAuditContext = Object.freeze({
-                    origin: 'internal',
+                    origin,
                     ...(actor === undefined ? {} : { actor }),
                 });
 
@@ -144,7 +148,7 @@ export class RevokePermissionCatalogApprovalService {
             }
 
             const context: PlatformOperatorPermissionCatalogAuditContext = Object.freeze({
-                origin: 'internal',
+                origin,
                 actor: { kind: 'platform-operator' as const, id: principal.userId },
             });
 

@@ -502,9 +502,260 @@ describe('OperatorController', () => {
             }
         });
     });
+
+    describe('permission catalog routes (ADR-072)', () => {
+        const MANIFEST = {
+            catalogNamespace: 'crm',
+            catalogVersion: 2,
+            resourceIdentifier: 'https://crm.example.test/api',
+            permissionIds: ['crm:contact.read'],
+        };
+        const APPROVAL = {
+            expected_revision: { catalog_version: 2, manifest_sha256: 'a'.repeat(64) },
+            permission_ids: ['crm:contact.read'],
+        };
+        const PATH = '1000000001/permission-catalogs/crm';
+
+        it('imports a manifest with the strict-proof guard, the http origin and the untouched body', async () => {
+            const f = await fixture();
+
+            try {
+                const created = await f.importCatalog(MANIFEST);
+
+                expect(created.statusCode).toBe(201);
+                expect(created.json()).toEqual({
+                    catalog_namespace: 'crm',
+                    revision: { catalog_version: 2, manifest_sha256: 'a'.repeat(64) },
+                    change: 'created',
+                    added_permission_ids: ['crm:contact.read'],
+                    removed_permission_ids: [],
+                });
+                expect(f.importer.execute).toHaveBeenCalledExactlyOnceWith({
+                    manifest: MANIFEST,
+                    authenticatedOperator: OPERATOR,
+                    origin: 'http',
+                });
+                expect(f.authorizer.execute).toHaveBeenLastCalledWith({
+                    accessToken: 'header.payload.signature',
+                    requireRecentProof: true,
+                });
+
+                f.importer.execute.mockReturnValueOnce({
+                    status: 'completed',
+                    value: {
+                        catalogNamespace: 'crm',
+                        revision: { catalogVersion: 2, manifestSha256: 'a'.repeat(64) },
+                        change: 'unchanged',
+                        addedPermissionIds: [],
+                        removedPermissionIds: [],
+                    },
+                });
+                expect((await f.importCatalog(MANIFEST)).statusCode).toBe(200);
+            } finally {
+                await f.close();
+            }
+        });
+
+        it('maps import denials without leaking detail, and requires a JSON body', async () => {
+            const f = await fixture();
+
+            try {
+                for (const [reasonCode, statusCode, error] of [
+                    ['schema-rejected', 400, 'invalid-manifest'],
+                    ['revision-stale', 409, 'revision-stale'],
+                    ['invalid-command', 409, 'catalog-conflict'],
+                    ['source-untrusted', 403, 'forbidden'],
+                ] as const) {
+                    f.importer.execute.mockReturnValueOnce({ status: 'denied', reasonCode, auditPersisted: true });
+                    const response = await f.importCatalog(MANIFEST);
+
+                    expect(response.statusCode, reasonCode).toBe(statusCode);
+                    expect(response.json()).toEqual({ error });
+                }
+
+                expect((await f.importCatalog('manifest', { ...BEARER, 'content-type': 'text/plain' })).statusCode).toBe(415);
+                f.importer.execute.mockImplementationOnce(() => {
+                    throw new Error('database detail');
+                });
+                const outage = await f.importCatalog(MANIFEST);
+
+                expect(outage.statusCode).toBe(503);
+                expect(outage.body).not.toContain('database');
+            } finally {
+                await f.close();
+            }
+        });
+
+        it('approves with the reviewed revision and the complete PermissionId set taken from the body', async () => {
+            const f = await fixture();
+
+            try {
+                const created = await f.approveCatalog(PATH, APPROVAL);
+
+                expect(created.statusCode).toBe(201);
+                expect(created.json()).toEqual({
+                    catalog_namespace: 'crm',
+                    customer_id: '1000000001',
+                    revision: { catalog_version: 2, manifest_sha256: 'a'.repeat(64) },
+                    permission_ids: ['crm:contact.read'],
+                    change: 'created',
+                });
+                expect(f.approver.execute).toHaveBeenCalledExactlyOnceWith({
+                    customerId: '1000000001',
+                    catalogNamespace: 'crm',
+                    expectedRevision: { catalogVersion: 2, manifestSha256: 'a'.repeat(64) },
+                    requestedPermissionIds: ['crm:contact.read'],
+                    authenticatedOperator: OPERATOR,
+                    origin: 'http',
+                });
+                expect((await f.approveCatalog(PATH, { ...APPROVAL, permission_ids: [] })).statusCode).toBe(201);
+
+                f.approver.execute.mockReturnValueOnce({
+                    status: 'completed',
+                    value: {
+                        catalogNamespace: 'crm',
+                        customerId: '1000000001',
+                        revision: { catalogVersion: 2, manifestSha256: 'a'.repeat(64) },
+                        permissionIds: [],
+                        change: 'replaced',
+                    },
+                });
+                expect((await f.approveCatalog(PATH, APPROVAL)).statusCode).toBe(200);
+            } finally {
+                await f.close();
+            }
+        });
+
+        it('rejects malformed approval bodies and paths before any use case runs', async () => {
+            const f = await fixture();
+
+            try {
+                const hash = 'a'.repeat(64);
+                const bad = [
+                    {},
+                    { ...APPROVAL, extra: true },
+                    { permission_ids: [] },
+                    { ...APPROVAL, permission_ids: 'crm:contact.read' },
+                    { ...APPROVAL, permission_ids: [1] },
+                    { ...APPROVAL, expected_revision: { catalog_version: 0, manifest_sha256: hash } },
+                    { ...APPROVAL, expected_revision: { catalog_version: 1.5, manifest_sha256: hash } },
+                    { ...APPROVAL, expected_revision: { catalog_version: 1, manifest_sha256: 'A'.repeat(64) } },
+                    { ...APPROVAL, expected_revision: { catalog_version: 1, manifest_sha256: hash, extra: 1 } },
+                    [],
+                ];
+
+                for (const body of bad) {
+                    expect((await f.approveCatalog(PATH, body)).statusCode, JSON.stringify(body)).toBe(400);
+                }
+
+                expect((await f.approveCatalog(PATH, 'approval', { ...BEARER, 'content-type': 'text/plain' })).statusCode).toBe(415);
+                expect((await f.approveCatalog('abc/permission-catalogs/crm', APPROVAL)).statusCode).toBe(404);
+                expect((await f.approveCatalog('1000000001/permission-catalogs/Bad_Name', APPROVAL)).statusCode).toBe(404);
+                expect(f.approver.execute).not.toHaveBeenCalled();
+            } finally {
+                await f.close();
+            }
+        });
+
+        it('maps approval denials, including the importer-cannot-approve rule as a plain 403', async () => {
+            const f = await fixture();
+
+            try {
+                for (const [reasonCode, statusCode, error] of [
+                    ['revision-not-imported', 409, 'revision-not-imported'],
+                    ['invalid-command', 409, 'invalid-command'],
+                    ['catalog-not-found', 404, 'not-found'],
+                    ['approver-not-authorized', 403, 'forbidden'],
+                ] as const) {
+                    f.approver.execute.mockReturnValueOnce({ status: 'denied', reasonCode, auditPersisted: true });
+                    const response = await f.approveCatalog(PATH, APPROVAL);
+
+                    expect(response.statusCode, reasonCode).toBe(statusCode);
+                    expect(response.json()).toEqual({ error });
+                }
+
+                f.approver.execute.mockImplementationOnce(() => {
+                    throw new Error('database detail');
+                });
+                expect((await f.approveCatalog(PATH, APPROVAL)).statusCode).toBe(503);
+            } finally {
+                await f.close();
+            }
+        });
+
+        it('revokes a customer approval with 200 and maps its refusals', async () => {
+            const f = await fixture();
+
+            try {
+                const revoked = await f.revokeCatalog(PATH);
+
+                expect(revoked.statusCode).toBe(200);
+                expect(revoked.json()).toEqual({
+                    catalog_namespace: 'crm',
+                    customer_id: '1000000001',
+                    revision: { catalog_version: 2, manifest_sha256: 'a'.repeat(64) },
+                    revoked_permission_ids: ['crm:contact.read'],
+                });
+                expect(f.revoker.execute).toHaveBeenCalledExactlyOnceWith({
+                    customerId: '1000000001',
+                    catalogNamespace: 'crm',
+                    authenticatedOperator: OPERATOR,
+                    origin: 'http',
+                });
+
+                for (const [reasonCode, statusCode, error] of [
+                    ['role-references-remain', 409, 'role-references-remain'],
+                    ['catalog-not-found', 404, 'not-found'],
+                    ['approval-not-found', 404, 'not-found'],
+                    ['invalid-command', 404, 'not-found'],
+                    ['operator-not-authorized', 403, 'forbidden'],
+                ] as const) {
+                    f.revoker.execute.mockReturnValueOnce({ status: 'denied', reasonCode, auditPersisted: true });
+                    const response = await f.revokeCatalog(PATH);
+
+                    expect(response.statusCode, reasonCode).toBe(statusCode);
+                    expect(response.json()).toEqual({ error });
+                }
+
+                expect((await f.revokeCatalog('abc/permission-catalogs/crm')).statusCode).toBe(404);
+                expect(f.revoker.execute).toHaveBeenCalledTimes(6);
+            } finally {
+                await f.close();
+            }
+        });
+
+        it('requires the strict operator guard and is unavailable when a use case is not configured', async () => {
+            const f = await fixture();
+
+            try {
+                expect((await f.importCatalog(MANIFEST, { 'content-type': 'application/json' })).statusCode).toBe(401);
+                expect((await f.revokeCatalog(PATH, {})).statusCode).toBe(401);
+
+                f.authorizer.execute.mockResolvedValueOnce({ status: 'denied', reason: 'not-operator' });
+                expect((await f.approveCatalog(PATH, APPROVAL)).statusCode).toBe(404);
+                f.authorizer.execute.mockResolvedValueOnce({ status: 'denied', reason: 'recent-proof-required' });
+                expect((await f.revokeCatalog(PATH)).statusCode).toBe(403);
+                expect(f.importer.execute).not.toHaveBeenCalled();
+                expect(f.approver.execute).not.toHaveBeenCalled();
+                expect(f.revoker.execute).not.toHaveBeenCalled();
+            } finally {
+                await f.close();
+            }
+
+            const unconfigured = await fixture({ importer: null, approver: null, revoker: null });
+
+            try {
+                expect((await unconfigured.importCatalog(MANIFEST)).statusCode).toBe(503);
+                expect((await unconfigured.approveCatalog(PATH, APPROVAL)).statusCode).toBe(503);
+                expect((await unconfigured.revokeCatalog(PATH)).statusCode).toBe(503);
+            } finally {
+                await unconfigured.close();
+            }
+        });
+    });
 });
 
-type Overrides = Partial<{ authorizer: unknown; statuses: unknown; provisioner: unknown; operators: unknown; lister: unknown }>;
+type Overrides = Partial<{ authorizer: unknown; statuses: unknown; provisioner: unknown; operators: unknown; lister: unknown; importer: unknown; approver: unknown; revoker: unknown }>;
 
 const fixture = async (overrides: Overrides = {}) => {
     const authorizer = { execute: vi.fn(async (): Promise<unknown> => ({ status: 'allowed', principal: OPERATOR })) };
@@ -527,6 +778,42 @@ const fixture = async (overrides: Overrides = {}) => {
         pagination: { page: 1, page_size: 25, total_items: 1, total_pages: 1 },
     };
     const lister = { execute: vi.fn((_page: unknown): unknown => PAGE) };
+    const REVISION = { catalogVersion: 2, manifestSha256: 'a'.repeat(64) };
+    const importer = {
+        execute: vi.fn((_command: unknown): unknown => ({
+            status: 'completed',
+            value: {
+                catalogNamespace: 'crm',
+                revision: REVISION,
+                change: 'created',
+                addedPermissionIds: ['crm:contact.read'],
+                removedPermissionIds: [],
+            },
+        })),
+    };
+    const approver = {
+        execute: vi.fn((_command: unknown): unknown => ({
+            status: 'completed',
+            value: {
+                catalogNamespace: 'crm',
+                customerId: '1000000001',
+                revision: REVISION,
+                permissionIds: ['crm:contact.read'],
+                change: 'created',
+            },
+        })),
+    };
+    const revoker = {
+        execute: vi.fn((_command: unknown): unknown => ({
+            status: 'completed',
+            value: {
+                catalogNamespace: 'crm',
+                customerId: '1000000001',
+                revision: REVISION,
+                revokedPermissionIds: ['crm:contact.read'],
+            },
+        })),
+    };
     const testingModule = await Test.createTestingModule({
         controllers: [OperatorController],
         providers: [
@@ -534,6 +821,9 @@ const fixture = async (overrides: Overrides = {}) => {
             { provide: IAM_DI_TOKENS.USER_STATUS_MANAGER, useValue: 'statuses' in overrides ? overrides.statuses : statuses },
             { provide: IAM_DI_TOKENS.CUSTOMER_IAM_ADMIN_PROVISIONER, useValue: 'provisioner' in overrides ? overrides.provisioner : provisioner },
             { provide: IAM_DI_TOKENS.PLATFORM_OPERATOR_LISTER, useValue: 'lister' in overrides ? overrides.lister : lister },
+            { provide: IAM_DI_TOKENS.PERMISSION_CATALOG_IMPORTER, useValue: 'importer' in overrides ? overrides.importer : importer },
+            { provide: IAM_DI_TOKENS.PERMISSION_CATALOG_APPROVER, useValue: 'approver' in overrides ? overrides.approver : approver },
+            { provide: IAM_DI_TOKENS.PERMISSION_CATALOG_REVOKER, useValue: 'revoker' in overrides ? overrides.revoker : revoker },
             { provide: IAM_DI_TOKENS.PLATFORM_OPERATOR_MANAGER, useValue: 'operators' in overrides ? overrides.operators : operators },
         ],
     }).compile();
@@ -548,9 +838,18 @@ const fixture = async (overrides: Overrides = {}) => {
         provisioner,
         operators,
         lister,
+        importer,
+        approver,
+        revoker,
         close: () => nest.close(),
         status: (userId: string, body: unknown, headers: Record<string, string> = JSON_HEADERS) =>
             app.inject({ method: 'PUT', url: `/operator/users/${userId}/status`, headers, payload: body as never }),
+        importCatalog: (body: unknown, headers: Record<string, string> = JSON_HEADERS) =>
+            app.inject({ method: 'POST', url: '/operator/permission-catalogs', headers, payload: body as never }),
+        approveCatalog: (path: string, body: unknown, headers: Record<string, string> = JSON_HEADERS) =>
+            app.inject({ method: 'PUT', url: `/operator/customers/${path}/approval`, headers, payload: body as never }),
+        revokeCatalog: (path: string, headers: Record<string, string> = BEARER) =>
+            app.inject({ method: 'DELETE', url: `/operator/customers/${path}/approval`, headers }),
         list: (query = '', headers: Record<string, string> = BEARER) =>
             app.inject({ method: 'GET', url: `/operator/operators${query}`, headers }),
         grant: (userId: string, headers: Record<string, string> = BEARER) =>

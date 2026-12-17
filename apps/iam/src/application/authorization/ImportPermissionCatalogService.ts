@@ -10,7 +10,6 @@
  * See LICENSE.md for the full license terms.
  */
 
-import type { AuthenticatedCustomerPrincipal } from '../authentication/AuthenticateCustomerAccessTokenService';
 import { executeAuditedCommand, IamCommandDenied } from '../commands/executeAuditedCommand';
 import type { PreparePermissionCatalogImportService } from '../permissions/PreparePermissionCatalogImportService';
 import type { ClockPort } from '../ports/ClockPort';
@@ -24,12 +23,15 @@ import type {
 import { decidePermissionCatalogImport } from '../../domain/authorization/PermissionCatalogImportDecision';
 import type { PermissionCatalogRevision } from '../../domain/authorization/PermissionCatalogImportDecision';
 import { hasActiveOperatorWithFreshProof, readAuthenticatedPrincipal } from './PlatformOperatorRecentProof';
+import { readOperatorCommandOrigin, type OperatorCommandOrigin } from './RoleManagementSupport';
 
 export type ImportPermissionCatalogCommand = Readonly<{
     /** Untrusted manifest body; only its validated canonical form is fingerprinted and persisted. */
     manifest: unknown;
     /** Must be the principal returned by current IAM access-token authentication, not request-supplied fields. */
-    authenticatedOperator: AuthenticatedCustomerPrincipal;
+    authenticatedOperator: unknown;
+    /** `http` when called by an operator route (audit origin); anything else is recorded as `internal`. */
+    origin?: OperatorCommandOrigin;
 }>;
 
 export type PermissionCatalogImportChange = Readonly<{
@@ -62,6 +64,7 @@ export class ImportPermissionCatalogService {
         return executeAuditedCommand<IamTransactionPort, PermissionCatalogImportChange>(this.unitOfWork, transaction => {
             const nowMs = this.readNowMs();
             const principal = readAuthenticatedPrincipal(command?.authenticatedOperator);
+            const origin = readOperatorCommandOrigin(command?.origin);
             let actor: PermissionCatalogAuditContext['actor'];
 
             const deny = (
@@ -69,7 +72,7 @@ export class ImportPermissionCatalogService {
                 target: Readonly<{ catalogNamespace?: string; revision?: PermissionCatalogRevision }> = {}
             ): never => {
                 const context: PermissionCatalogAuditContext = Object.freeze({
-                    origin: 'internal',
+                    origin,
                     ...(actor === undefined ? {} : { actor }),
                 });
                 const auditEvent = this.auditEvents.catalogImportDenied({
@@ -178,7 +181,7 @@ export class ImportPermissionCatalogService {
             });
 
             const context: PlatformOperatorPermissionCatalogAuditContext = Object.freeze({
-                origin: 'internal',
+                origin,
                 actor: { kind: 'platform-operator' as const, id: importerUserId },
             });
             const auditEvent = this.auditEvents.catalogImported({

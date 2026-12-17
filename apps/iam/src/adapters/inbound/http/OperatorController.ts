@@ -12,11 +12,15 @@
 
 import { Controller, Delete, Get, Inject, Param, Post, Put, Req, Res, UseGuards } from '@nestjs/common';
 import type { ProvisionCustomerIamAdminService } from '../../../application/authorization/ProvisionCustomerIamAdminService';
+import type { ApprovePermissionCatalogService } from '../../../application/authorization/ApprovePermissionCatalogService';
+import type { ImportPermissionCatalogService } from '../../../application/authorization/ImportPermissionCatalogService';
 import type { ListPlatformOperatorsService } from '../../../application/authorization/ListPlatformOperatorsService';
+import type { RevokePermissionCatalogApprovalService } from '../../../application/authorization/RevokePermissionCatalogApprovalService';
 import type { ManagePlatformOperatorService } from '../../../application/identities/ManagePlatformOperatorService';
 import type { ManageUserStatusService } from '../../../application/identities/ManageUserStatusService';
 import { IAM_DI_TOKENS } from '../../../application/ports/di/tokens';
 import { CustomerIdSchema } from '../../../domain/identifiers';
+import { SlugSchema } from '../../../types/Slug';
 import {
     AuthorizedPlatformOperator,
     PlatformOperatorGuard,
@@ -28,6 +32,7 @@ import {
     UNAVAILABLE_BODY,
     USER_ID_PATTERN,
     hasJsonContentType,
+    isPlainObject,
     readNumberedPageQuery,
     readStatusBody,
     sendJson,
@@ -52,7 +57,13 @@ export class OperatorController {
         @Inject(IAM_DI_TOKENS.PLATFORM_OPERATOR_MANAGER)
         private readonly platformOperators: ManagePlatformOperatorService | null,
         @Inject(IAM_DI_TOKENS.PLATFORM_OPERATOR_LISTER)
-        private readonly operatorLister: ListPlatformOperatorsService | null
+        private readonly operatorLister: ListPlatformOperatorsService | null,
+        @Inject(IAM_DI_TOKENS.PERMISSION_CATALOG_IMPORTER)
+        private readonly catalogImporter: ImportPermissionCatalogService | null,
+        @Inject(IAM_DI_TOKENS.PERMISSION_CATALOG_APPROVER)
+        private readonly catalogApprover: ApprovePermissionCatalogService | null,
+        @Inject(IAM_DI_TOKENS.PERMISSION_CATALOG_REVOKER)
+        private readonly catalogRevoker: RevokePermissionCatalogApprovalService | null
     ) {}
 
     /**
@@ -227,6 +238,201 @@ export class OperatorController {
         return this.changeOperatorBinding('revokeOperator', userId, operator, reply);
     }
 
+    /**
+     * Imports one business-BC permission catalog revision (ADR-072). The JSON body is the whole manifest
+     * `{catalogNamespace, catalogVersion, resourceIdentifier, permissionIds}`; the use case validates it after
+     * authorizing the operator. `201` for a new catalog, `200` when the revision advanced or is unchanged, with the
+     * revision and the added and removed PermissionIds. `400 invalid-manifest`, `409 revision-stale` for an older or
+     * conflicting revision and `409 catalog-conflict` for a rebound resource or a removal of a PermissionId a role
+     * still references; `403` when the caller is not an authorized operator.
+     */
+    @Post('permission-catalogs')
+    @RequirePlatformOperator({ requireRecentProof: true })
+    importPermissionCatalog(
+        @Req() request: HttpRequest,
+        @AuthorizedPlatformOperator() operator: AuthorizedPlatformOperatorPrincipal | undefined,
+        @Res() reply: HttpReply
+    ): HttpReply {
+        if (!hasJsonContentType(request)) {
+            return sendJson(reply, 415, { error: 'unsupported-media-type' });
+        }
+
+        if (operator === undefined) {
+            return sendJson(reply, 403, { error: 'forbidden' });
+        }
+
+        if (this.catalogImporter === null) {
+            return sendJson(reply, 503, UNAVAILABLE_BODY);
+        }
+
+        try {
+            const result = this.catalogImporter.execute({
+                manifest: request.body,
+                authenticatedOperator: operator,
+                origin: 'http',
+            });
+
+            if (result.status === 'completed') {
+                const change = result.value;
+
+                return sendJson(reply, change.change === 'created' ? 201 : 200, {
+                    catalog_namespace: change.catalogNamespace,
+                    revision: toRevisionBody(change.revision),
+                    change: change.change,
+                    added_permission_ids: change.addedPermissionIds,
+                    removed_permission_ids: change.removedPermissionIds,
+                });
+            }
+
+            switch (result.reasonCode) {
+                case 'schema-rejected':
+                    return sendJson(reply, 400, { error: 'invalid-manifest' });
+                case 'revision-stale':
+                    return sendJson(reply, 409, { error: 'revision-stale' });
+                case 'invalid-command':
+                    return sendJson(reply, 409, { error: 'catalog-conflict' });
+                default:
+                    return sendJson(reply, 403, { error: 'forbidden' });
+            }
+        } catch {
+            return sendJson(reply, 503, UNAVAILABLE_BODY);
+        }
+    }
+
+    /**
+     * Replaces one customer's complete approval of a catalog (ADR-072). The body is exactly
+     * `{"expected_revision": {"catalog_version", "manifest_sha256"}, "permission_ids": [...]}`: the revision the
+     * operator reviewed, and the full set of PermissionIds the customer's machine scopes may use (empty allowed).
+     * `201` when the approval is created, `200` when it is replaced or unchanged. The approver must differ from the
+     * operator who imported the revision (`403`); `409 revision-not-imported` if the catalog moved; `409
+     * invalid-command` for an unknown customer or PermissionIds outside the catalog; `404` for an unknown catalog or
+     * a malformed path.
+     */
+    @Put('customers/:customerId/permission-catalogs/:catalogNamespace/approval')
+    @RequirePlatformOperator({ requireRecentProof: true })
+    approvePermissionCatalog(
+        @Param('customerId') customerId: string,
+        @Param('catalogNamespace') catalogNamespace: string,
+        @Req() request: HttpRequest,
+        @AuthorizedPlatformOperator() operator: AuthorizedPlatformOperatorPrincipal | undefined,
+        @Res() reply: HttpReply
+    ): HttpReply {
+        if (!hasJsonContentType(request)) {
+            return sendJson(reply, 415, { error: 'unsupported-media-type' });
+        }
+
+        const body = readCatalogApprovalBody(request.body);
+
+        if (body === undefined) {
+            return sendJson(reply, 400, { error: 'invalid-request' });
+        }
+
+        if (operator === undefined) {
+            return sendJson(reply, 403, { error: 'forbidden' });
+        }
+
+        if (this.catalogApprover === null) {
+            return sendJson(reply, 503, UNAVAILABLE_BODY);
+        }
+
+        if (!isCatalogPath(customerId, catalogNamespace)) {
+            return sendJson(reply, 404, NOT_FOUND_BODY);
+        }
+
+        try {
+            const result = this.catalogApprover.execute({
+                customerId,
+                catalogNamespace,
+                expectedRevision: body.expectedRevision,
+                requestedPermissionIds: body.permissionIds,
+                authenticatedOperator: operator,
+                origin: 'http',
+            });
+
+            if (result.status === 'completed') {
+                const approval = result.value;
+
+                return sendJson(reply, approval.change === 'created' ? 201 : 200, {
+                    catalog_namespace: approval.catalogNamespace,
+                    customer_id: approval.customerId,
+                    revision: toRevisionBody(approval.revision),
+                    permission_ids: approval.permissionIds,
+                    change: approval.change,
+                });
+            }
+
+            switch (result.reasonCode) {
+                case 'revision-not-imported':
+                case 'invalid-command':
+                    return sendJson(reply, 409, { error: result.reasonCode });
+                case 'catalog-not-found':
+                    return sendJson(reply, 404, NOT_FOUND_BODY);
+                default:
+                    return sendJson(reply, 403, { error: 'forbidden' });
+            }
+        } catch {
+            return sendJson(reply, 503, UNAVAILABLE_BODY);
+        }
+    }
+
+    /**
+     * Withdraws one catalog from one customer: its availability approval and every scope approval (ADR-072). No
+     * body. `200` with the withdrawn PermissionIds; `409 role-references-remain` while a customer role still allows
+     * or denies a PermissionId of the catalog (nothing is cascaded); `404` for an unknown catalog, a customer
+     * without approval, or a malformed path. Machine tokens already issued keep their ceiling until they expire.
+     */
+    @Delete('customers/:customerId/permission-catalogs/:catalogNamespace/approval')
+    @RequirePlatformOperator({ requireRecentProof: true })
+    revokePermissionCatalogApproval(
+        @Param('customerId') customerId: string,
+        @Param('catalogNamespace') catalogNamespace: string,
+        @AuthorizedPlatformOperator() operator: AuthorizedPlatformOperatorPrincipal | undefined,
+        @Res() reply: HttpReply
+    ): HttpReply {
+        if (operator === undefined) {
+            return sendJson(reply, 403, { error: 'forbidden' });
+        }
+
+        if (this.catalogRevoker === null) {
+            return sendJson(reply, 503, UNAVAILABLE_BODY);
+        }
+
+        if (!isCatalogPath(customerId, catalogNamespace)) {
+            return sendJson(reply, 404, NOT_FOUND_BODY);
+        }
+
+        try {
+            const result = this.catalogRevoker.execute({
+                customerId,
+                catalogNamespace,
+                authenticatedOperator: operator,
+                origin: 'http',
+            });
+
+            if (result.status === 'completed') {
+                const revocation = result.value;
+
+                return sendJson(reply, 200, {
+                    catalog_namespace: revocation.catalogNamespace,
+                    customer_id: revocation.customerId,
+                    revision: toRevisionBody(revocation.revision),
+                    revoked_permission_ids: revocation.revokedPermissionIds,
+                });
+            }
+
+            switch (result.reasonCode) {
+                case 'role-references-remain':
+                    return sendJson(reply, 409, { error: 'role-references-remain' });
+                case 'operator-not-authorized':
+                    return sendJson(reply, 403, { error: 'forbidden' });
+                default:
+                    return sendJson(reply, 404, NOT_FOUND_BODY);
+            }
+        } catch {
+            return sendJson(reply, 503, UNAVAILABLE_BODY);
+        }
+    }
+
     private changeOperatorBinding(
         change: 'grantOperator' | 'revokeOperator',
         userId: string,
@@ -266,3 +472,52 @@ export class OperatorController {
         }
     }
 }
+
+const isCatalogPath = (customerId: string, catalogNamespace: string): boolean =>
+    CustomerIdSchema.safeParse(customerId).success && SlugSchema.safeParse(catalogNamespace).success;
+
+const toRevisionBody = (revision: Readonly<{ catalogVersion: number; manifestSha256: string }>) => ({
+    catalog_version: revision.catalogVersion,
+    manifest_sha256: revision.manifestSha256,
+});
+
+const REVISION_HASH_PATTERN = /^[0-9a-f]{64}$/;
+
+/**
+ * Exactly `{expected_revision: {catalog_version, manifest_sha256}, permission_ids: string[]}`; any other shape is
+ * rejected (never coerced). Whether the PermissionIds belong to the catalog is the use case's decision.
+ */
+const readCatalogApprovalBody = (
+    body: unknown
+): Readonly<{
+    expectedRevision: Readonly<{ catalogVersion: number; manifestSha256: string }>;
+    permissionIds: readonly string[];
+}> | undefined => {
+    if (!isPlainObject(body) || Object.keys(body).length !== 2) {
+        return undefined;
+    }
+
+    const revision = body.expected_revision;
+    const permissionIds = body.permission_ids;
+
+    if (
+        !isPlainObject(revision) ||
+        Object.keys(revision).length !== 2 ||
+        !Number.isSafeInteger(revision.catalog_version) ||
+        (revision.catalog_version as number) < 1 ||
+        typeof revision.manifest_sha256 !== 'string' ||
+        !REVISION_HASH_PATTERN.test(revision.manifest_sha256) ||
+        !Array.isArray(permissionIds) ||
+        permissionIds.some(id => typeof id !== 'string')
+    ) {
+        return undefined;
+    }
+
+    return Object.freeze({
+        expectedRevision: Object.freeze({
+            catalogVersion: revision.catalog_version as number,
+            manifestSha256: revision.manifest_sha256,
+        }),
+        permissionIds: Object.freeze([...(permissionIds as string[])]),
+    });
+};

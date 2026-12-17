@@ -197,6 +197,23 @@ describe('ImportPermissionCatalogService', () => {
         });
     });
 
+    it('records the http origin only when the caller says so, on success and on denial', () => {
+        withFixture(fixture => {
+            const denied = fixture.service.execute({
+                ...command({ not: 'a manifest' }, createPrincipal(NON_OPERATOR_USER_ID, NON_OPERATOR_SESSION_ID)),
+                origin: 'http',
+            });
+            const completed = fixture.service.execute({ ...command(manifest(1, ['orders:order.read'])), origin: 'http' });
+            const internal = fixture.service.execute({
+                ...command(manifest(2, ['orders:order.read'])),
+                origin: 'anything-else' as never,
+            });
+
+            expect([denied.status, completed.status, internal.status]).toEqual(['denied', 'completed', 'completed']);
+            expect(readAudit(fixture.writer).map(event => event.origin)).toEqual(['http', 'http', 'internal']);
+        });
+    });
+
     it('rejects a non-operator before inspecting the manifest', () => {
         withFixture(fixture => {
             const result = fixture.service.execute(
