@@ -123,6 +123,25 @@ All three variables are required together; omit all to leave the routes answerin
 
 Routes: `GET /auth/login/start`, `GET /auth/login/callback`, `GET /auth/customer-selection`, `POST /auth/customer-selection/confirm`, `POST /auth/customer-selection/cancel`. Session lifecycle: `POST /auth/refresh` (refresh cookie), `POST /auth/logout` and `POST /auth/switch-customer` (Bearer access token). Credentials travel only in `__Host-` Secure/HttpOnly cookies; the access token is returned only in the JSON body of a successful confirmation.
 
+#### Platform-operator login
+
+Optional and independent of the human login: it signs a platform operator in on a dedicated Keycloak client and creates a global operator session (ADR-066). It requires the human HTTP transport, `IAM_OPERATOR_ACCESS_TOKEN_AUDIENCE` (or the manifest `operatorAudience`) with the signer, and the human-login clock bound `IAM_KEYCLOAK_HUMAN_LOGIN_CLOCK_UNCERTAINTY_MS`; IAM refuses to start otherwise. All nine variables are required together; omit all to leave the routes answering `503`.
+
+| Variable | Description |
+| --- | --- |
+| `IAM_KEYCLOAK_OPERATOR_LOGIN_CONNECTION_ID` | IAM connection identifier, distinct from the human-login and bootstrap ones. |
+| `IAM_KEYCLOAK_OPERATOR_LOGIN_ISSUER` | Exact trusted Keycloak issuer URL. |
+| `IAM_KEYCLOAK_OPERATOR_LOGIN_CLIENT_ID` | Dedicated operator client ID, distinct from the other flows' clients. |
+| `IAM_KEYCLOAK_OPERATOR_LOGIN_CLIENT_SECRET` | Secret of that client; never shared with another flow. |
+| `IAM_KEYCLOAK_OPERATOR_LOGIN_AUTHORIZATION_ENDPOINT` | Keycloak authorization endpoint. |
+| `IAM_KEYCLOAK_OPERATOR_LOGIN_TOKEN_ENDPOINT` | Keycloak token endpoint. |
+| `IAM_KEYCLOAK_OPERATOR_LOGIN_JWKS_URI` | Trusted issuer JWKS endpoint. |
+| `IAM_KEYCLOAK_OPERATOR_LOGIN_REDIRECT_URI` | Callback URI; path exactly `/operator/auth/login/callback` on `IAM_HUMAN_HTTP_PUBLIC_ORIGIN`, no query or fragment. |
+| `IAM_KEYCLOAK_OPERATOR_LOGIN_SIGNED_IN_PATH` | Operator console path the callback redirects to. |
+| `IAM_KEYCLOAK_OPERATOR_LOGIN_ALLOW_INSECURE_LOCALHOST` | Optional `true`/`false`; `true` only outside production and only for loopback HTTP endpoints. |
+
+Routes: `GET /operator/auth/login/start`, `GET /operator/auth/login/callback`, `POST /operator/auth/refresh` (`__Host-iam_operator_refresh` cookie) and `POST /operator/auth/logout` (Bearer operator token). The `/operator` routes accept only the operator access token. No live qualification has been run.
+
 ### Separate local tooling variables
 
 These are for the isolated Keycloak POC or its browser test helper, not the IAM service:

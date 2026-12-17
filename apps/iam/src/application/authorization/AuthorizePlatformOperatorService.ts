@@ -11,13 +11,13 @@
  */
 
 import { isAuthenticationProofFreshAt } from '../authentication/AuthenticationProof';
-import { resolveAuthenticatedCustomerPrincipal } from '../authentication/AuthenticateCustomerAccessTokenService';
 import type { ClockPort } from '../ports/ClockPort';
-import type { CustomerAccessTokenVerifierPort } from '../ports/CustomerAccessTokenPort';
 import type { IamTransactionPort, IamUnitOfWorkPort } from '../ports/IamTransactionPort';
 import type { OperatorAccessTokenVerifierPort } from '../ports/OperatorAccessTokenPort';
-import { resolveAuthenticatedOperatorPrincipal } from '../operator-sessions/AuthenticateOperatorAccessTokenService';
-import type { AuthenticatedPlatformOperatorPrincipal } from './PlatformOperatorRecentProof';
+import {
+    resolveAuthenticatedOperatorPrincipal,
+    type AuthenticatedOperatorSessionPrincipal,
+} from '../operator-sessions/AuthenticateOperatorAccessTokenService';
 
 export type AuthorizePlatformOperatorCommand = Readonly<{
     /** Bearer token from a trusted ingress boundary; never included in the result. */
@@ -37,27 +37,25 @@ export type AuthorizePlatformOperatorResult =
            * The IAM-authenticated principal, to hand to an operator use case, which re-derives operator authority
            * and proof freshness from its own transaction: this decision is a transport gate, not the final check.
            */
-          principal: AuthenticatedPlatformOperatorPrincipal;
+          principal: AuthenticatedOperatorSessionPrincipal;
       }>;
 
 /**
- * Transport-level decision for an HTTP route reserved to platform operators. The Bearer token is, in order, the
- * global operator access token (ADR-065: a session of their own, no customer) or, until the operator login exists
- * (ADR-064), the customer-bound access token of a customer where the operator holds an active membership. Each is
- * re-derived exactly as for its own session kind (token, session, User epoch, plus the membership for a customer
- * token). On top of that the decision requires an active platform-operator binding and, for a sensitive effect,
- * strictly fresh (`PT5M`) proof, and only on allow records the session activity. The binding grants no customer
- * permission and any customer in the token confers nothing: the target of an operator route comes from the path.
+ * Transport-level decision for an HTTP route reserved to platform operators. The Bearer token must be a global
+ * operator access token (ADR-065): a session of its own with no customer, verified against its own audience.
+ * A customer access token never authenticates here, whatever memberships its holder has (ADR-066 removed the
+ * ADR-064 transitional path). The session, User and epoch are re-derived exactly as for an operator session, then
+ * the decision requires an active platform-operator binding and, for a sensitive effect, strictly fresh (`PT5M`)
+ * proof, and only on allow records the session activity. The binding grants no customer permission: the target of
+ * an operator route comes from the path.
  */
 export class AuthorizePlatformOperatorService {
     constructor(
-        private readonly accessTokens: CustomerAccessTokenVerifierPort,
+        private readonly operatorAccessTokens: OperatorAccessTokenVerifierPort,
         private readonly unitOfWork: IamUnitOfWorkPort,
         private readonly clock: ClockPort,
         /** Maximum provider-to-IAM clock uncertainty used by the strict proof freshness predicate. */
-        private readonly clockUncertaintyMs: number,
-        /** Null or unset disables the global operator token profile; only the customer-token path remains. */
-        private readonly operatorAccessTokens?: OperatorAccessTokenVerifierPort | null
+        private readonly clockUncertaintyMs: number
     ) {
         if (!Number.isSafeInteger(clockUncertaintyMs) || clockUncertaintyMs < 0) {
             throw new RangeError('Clock uncertainty is invalid.');
@@ -69,48 +67,29 @@ export class AuthorizePlatformOperatorService {
             return UNAUTHENTICATED;
         }
 
-        // The profiles have different audiences, so at most one verifier ever accepts a given token.
-        const operatorClaims =
-            this.operatorAccessTokens == null
-                ? undefined
-                : await this.operatorAccessTokens.verifyOperatorAccessToken(command.accessToken, this.readNowSeconds());
-
-        if (operatorClaims !== undefined) {
-            return this.unitOfWork.runInTransaction(transaction => {
-                // Sampled after BEGIN IMMEDIATE so every freshness check uses this serialized transaction's time.
-                const nowSeconds = this.readNowSeconds();
-                const principal = resolveAuthenticatedOperatorPrincipal(transaction, operatorClaims, nowSeconds);
-
-                return principal === undefined
-                    ? UNAUTHENTICATED
-                    : this.decide(transaction, principal, nowSeconds, command, () =>
-                          transaction.operatorSessions.recordAuthorizedActivity(principal.sessionId, nowSeconds * 1_000).status ===
-                          'recorded'
-                      );
-            });
-        }
-
-        const claims = await this.accessTokens.verifyCustomerAccessToken(command.accessToken, this.readNowSeconds());
+        const claims = await this.operatorAccessTokens.verifyOperatorAccessToken(command.accessToken, this.readNowSeconds());
 
         if (claims === undefined) {
             return UNAUTHENTICATED;
         }
 
         return this.unitOfWork.runInTransaction(transaction => {
+            // Sampled after BEGIN IMMEDIATE so every freshness check uses this serialized transaction's time.
             const nowSeconds = this.readNowSeconds();
-            const principal = resolveAuthenticatedCustomerPrincipal(transaction, claims, nowSeconds);
+            const principal = resolveAuthenticatedOperatorPrincipal(transaction, claims, nowSeconds);
 
             return principal === undefined
                 ? UNAUTHENTICATED
                 : this.decide(transaction, principal, nowSeconds, command, () =>
-                      transaction.sessions.recordAuthorizedActivity(principal.sessionId, nowSeconds * 1_000).status === 'recorded'
+                      transaction.operatorSessions.recordAuthorizedActivity(principal.sessionId, nowSeconds * 1_000).status ===
+                      'recorded'
                   );
         });
     }
 
     private decide(
         transaction: IamTransactionPort,
-        principal: AuthenticatedPlatformOperatorPrincipal,
+        principal: AuthenticatedOperatorSessionPrincipal,
         nowSeconds: number,
         command: AuthorizePlatformOperatorCommand,
         recordActivity: () => boolean

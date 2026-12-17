@@ -20,6 +20,7 @@ export const LOGIN_BINDING_COOKIE_PREFIX = '__Host-iam_login_';
 export const SELECTION_TICKET_COOKIE = '__Host-iam_selection_ticket';
 export const SELECTION_BINDING_COOKIE = '__Host-iam_selection_binding';
 export const REFRESH_COOKIE = '__Host-iam_refresh';
+export const OPERATOR_REFRESH_COOKIE = '__Host-iam_operator_refresh';
 
 const LOGIN_BINDING_MAX_AGE_SECONDS = 300;
 

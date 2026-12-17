@@ -64,6 +64,7 @@ import type { RefreshOperatorSessionService } from '../../operator-sessions/Refr
 import type { LogoutOperatorSessionService } from '../../operator-sessions/LogoutOperatorSessionService';
 import type { SwitchCustomerSessionService } from '../../sessions/SwitchCustomerSessionService';
 import type { KeycloakHumanLoginFlowPort } from '../../authentication/KeycloakHumanLoginFlowPort';
+import type { KeycloakOperatorLoginFlowPort } from '../../operator-sessions/CompleteKeycloakOperatorLoginFlowService';
 import type { CustomerAccessTokenPort, CustomerAccessTokenVerifierPort } from '../CustomerAccessTokenPort';
 import type { CustomerAccessTokenRuntimePort } from '../CustomerAccessTokenRuntimeConfigurationPort';
 import type { MachineClientCredentialsAuthenticatorPort } from '../MachineClientCredentialsAuthenticatorPort';
@@ -289,6 +290,14 @@ export const IAM_DI_TOKENS = Object.freeze({
     KEYCLOAK_HUMAN_LOGIN_FLOW: createDiToken<KeycloakHumanLoginFlowPort | null>({
         bc: 'iam',
         binding: 'keycloak-human-login-flow',
+    }),
+    KEYCLOAK_OPERATOR_LOGIN_FLOW: createDiToken<KeycloakOperatorLoginFlowPort | null>({
+        bc: 'iam',
+        binding: 'keycloak-operator-login-flow',
+    }),
+    OPERATOR_LOGIN_SIGNED_IN_PATH: createDiToken<string | null>({
+        bc: 'iam',
+        binding: 'operator-login-signed-in-path',
     }),
     ORGANIZATION_DIRECTORY: createDiToken<OrganizationDirectoryPort>({
         bc: 'iam',

@@ -35,8 +35,8 @@ import {
 /**
  * Platform-operator routes (ADR-064). The guard admits only an active platform operator with strictly fresh
  * (`PT5M`) proof, every route here being a sensitive effect; anyone else authenticated gets the generic `404` of
- * an unknown route. The target (User, customer) always comes from the path, never from the token, whose customer
- * is just the one the operator signed in through. The use cases re-derive operator authority and proof inside
+ * an unknown route. The target (User, customer) always comes from the path; the global operator token (ADR-065/066)
+ * carries no customer at all. The use cases re-derive operator authority and proof inside
  * their own transaction and write the audit evidence; this controller only maps their outcome to HTTP.
  */
 @Controller('operator')

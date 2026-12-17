@@ -105,6 +105,7 @@ import {
 import { ListCustomerSelectionOptionsService } from './application/customer-selection/ListCustomerSelectionOptionsService';
 import { CancelCustomerSelectionContextService } from './application/customer-selection/CancelCustomerSelectionContextService';
 import { HumanLoginController } from './adapters/inbound/http/HumanLoginController';
+import { OperatorAuthController } from './adapters/inbound/http/OperatorAuthController';
 import { AdminMembershipsController } from './adapters/inbound/http/AdminMembershipsController';
 import { AdminRolesController } from './adapters/inbound/http/AdminRolesController';
 import { OperatorController } from './adapters/inbound/http/OperatorController';
@@ -112,6 +113,15 @@ import { AuthorizePlatformOperatorService } from './application/authorization/Au
 import { CustomerSelectionController } from './adapters/inbound/http/CustomerSelectionController';
 import { CustomerSessionController } from './adapters/inbound/http/CustomerSessionController';
 import { readKeycloakHumanLoginConfiguration } from './adapters/outbound/config/KeycloakHumanLoginConfiguration';
+import {
+    assertOperatorLoginRedirectMatchesHttpConfiguration,
+    readKeycloakOperatorLoginConfiguration,
+} from './adapters/outbound/config/KeycloakOperatorLoginConfiguration';
+import {
+    CompleteKeycloakOperatorLoginFlowService,
+    type CompleteKeycloakOperatorLoginFlowCommand,
+    type KeycloakOperatorLoginFlowPort,
+} from './application/operator-sessions/CompleteKeycloakOperatorLoginFlowService';
 import { readKeycloakMachineClientCredentialsConfiguration } from './adapters/outbound/config/KeycloakMachineClientCredentialsConfiguration';
 import { readKeycloakAccountStatusSyncConfiguration } from './adapters/outbound/config/KeycloakAccountStatusSyncConfiguration';
 import { KeycloakAccountStatusReaderAdapter } from './adapters/outbound/oidc/KeycloakAccountStatusReaderAdapter';
@@ -318,6 +328,88 @@ const KEYCLOAK_HUMAN_LOGIN_FLOW_PROVIDER = {
     },
 };
 
+const KEYCLOAK_OPERATOR_LOGIN_FLOW_PROVIDER = {
+    provide: IAM_DI_TOKENS.KEYCLOAK_OPERATOR_LOGIN_FLOW,
+    inject: [
+        IAM_DI_TOKENS.SQLITE_RUNTIME,
+        COMMON_DI_TOKENS.CLOCK,
+        IAM_DI_TOKENS.OPERATOR_SESSION_CREATOR,
+        IAM_DI_TOKENS.HUMAN_HTTP_CONFIGURATION,
+    ],
+    useFactory: (
+        unitOfWork: IamUnitOfWorkPort,
+        clock: ClockPort,
+        sessions: CreateOperatorSessionService | null,
+        httpConfiguration: HumanHttpConfiguration | null
+    ): KeycloakOperatorLoginFlowPort | null => {
+        const configuration = readKeycloakOperatorLoginConfiguration();
+
+        if (configuration === undefined) {
+            return null;
+        }
+
+        const humanLoginConfiguration = readKeycloakHumanLoginConfiguration();
+
+        // Fail at startup rather than expose a login that can never create a session or redirect back.
+        if (sessions === null || humanLoginConfiguration === undefined || httpConfiguration === null) {
+            throw new Error(
+                'Configured Keycloak operator login requires the operator token signer, the Keycloak human-login provider clock bound and the human HTTP transport.'
+            );
+        }
+
+        const transactions = new InMemoryOidcLoginTransactionAdapter(128);
+        const authorization = new StartKeycloakAuthorizationService(
+            {
+                connectionId: configuration.connectionId,
+                issuer: configuration.issuer,
+                clientId: configuration.clientId,
+                authorizationEndpoint: configuration.authorizationEndpoint,
+                redirectUri: configuration.redirectUri,
+                allowInsecureLocalhost: configuration.allowInsecureLocalhost,
+            },
+            transactions,
+            clock
+        );
+        const callback = new CompleteKeycloakHumanLoginCallbackService(
+            {
+                connectionId: configuration.connectionId,
+                issuer: configuration.issuer,
+                clientId: configuration.clientId,
+                redirectUri: configuration.redirectUri,
+                clockUncertaintyMs: humanLoginConfiguration.clockUncertaintyMs,
+            },
+            transactions,
+            new KeycloakAuthorizationCodeExchangeAdapter({
+                issuer: configuration.issuer,
+                tokenEndpoint: configuration.tokenEndpoint,
+                clientId: configuration.clientId,
+                clientSecret: configuration.clientSecret,
+                redirectUri: configuration.redirectUri,
+                allowInsecureLocalhost: configuration.allowInsecureLocalhost,
+            }),
+            new KeycloakAuthenticationEvidenceAdapter({
+                issuer: configuration.issuer,
+                clientId: configuration.clientId,
+                jwksUri: configuration.jwksUri,
+                allowInsecureLocalhost: configuration.allowInsecureLocalhost,
+            }),
+            new ResolveExistingUserForLoginService(unitOfWork),
+            clock
+        );
+        const flow = new CompleteKeycloakOperatorLoginFlowService(callback, sessions);
+
+        return Object.freeze({
+            startAuthorization: () => authorization.execute(),
+            completeLogin: (command: CompleteKeycloakOperatorLoginFlowCommand) => flow.execute(command),
+        });
+    },
+};
+
+const OPERATOR_LOGIN_SIGNED_IN_PATH_PROVIDER = {
+    provide: IAM_DI_TOKENS.OPERATOR_LOGIN_SIGNED_IN_PATH,
+    useFactory: (): string | null => readKeycloakOperatorLoginConfiguration()?.signedInPath ?? null,
+};
+
 const CUSTOMER_SELECTION_CONFIRMER_PROVIDER = {
     provide: IAM_DI_TOKENS.CUSTOMER_SELECTION_CONFIRMER,
     inject: [
@@ -422,6 +514,12 @@ const HUMAN_HTTP_CONFIGURATION_PROVIDER = {
             assertHumanLoginRedirectMatchesHttpConfiguration(configuration, humanLogin.redirectUri);
         }
 
+        const operatorLogin = readKeycloakOperatorLoginConfiguration();
+
+        if (operatorLogin !== undefined) {
+            assertOperatorLoginRedirectMatchesHttpConfiguration(configuration, operatorLogin.redirectUri);
+        }
+
         return configuration;
     },
 };
@@ -516,6 +614,7 @@ const readSqliteDatabasePath = (): string => {
         AdminRolesController,
         AdminMembershipsController,
         OperatorController,
+        OperatorAuthController,
     ],
     providers: [
         { provide: COMMON_DI_TOKENS.CLOCK, useClass: SystemClockAdapter },
@@ -1043,29 +1142,22 @@ const readSqliteDatabasePath = (): string => {
         },
         {
             provide: IAM_DI_TOKENS.PLATFORM_OPERATOR_AUTHORIZER,
-            inject: [
-                IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_VERIFIER,
-                IAM_DI_TOKENS.SQLITE_RUNTIME,
-                COMMON_DI_TOKENS.CLOCK,
-                IAM_DI_TOKENS.OPERATOR_ACCESS_TOKEN_VERIFIER,
-            ],
+            inject: [IAM_DI_TOKENS.OPERATOR_ACCESS_TOKEN_VERIFIER, IAM_DI_TOKENS.SQLITE_RUNTIME, COMMON_DI_TOKENS.CLOCK],
             useFactory: (
-                verifier: CustomerAccessTokenVerifierPort | null,
+                operatorVerifier: OperatorAccessTokenVerifierPort | null,
                 unitOfWork: IamUnitOfWorkPort,
-                clock: ClockPort,
-                operatorVerifier: OperatorAccessTokenVerifierPort | null
+                clock: ClockPort
             ): AuthorizePlatformOperatorService | null => {
                 // Same gate as the other operator use cases: proof freshness needs the configured provider clock bound.
                 const humanLoginConfiguration = readKeycloakHumanLoginConfiguration();
 
-                return verifier === null || humanLoginConfiguration === undefined
+                return operatorVerifier === null || humanLoginConfiguration === undefined
                     ? null
                     : new AuthorizePlatformOperatorService(
-                          verifier,
+                          operatorVerifier,
                           unitOfWork,
                           clock,
-                          humanLoginConfiguration.clockUncertaintyMs,
-                          operatorVerifier
+                          humanLoginConfiguration.clockUncertaintyMs
                       );
             },
         },
@@ -1213,6 +1305,8 @@ const readSqliteDatabasePath = (): string => {
         CUSTOMER_SELECTION_CANCELLER_PROVIDER,
         HUMAN_HTTP_CONFIGURATION_PROVIDER,
         KEYCLOAK_HUMAN_LOGIN_FLOW_PROVIDER,
+        KEYCLOAK_OPERATOR_LOGIN_FLOW_PROVIDER,
+        OPERATOR_LOGIN_SIGNED_IN_PATH_PROVIDER,
         KEYCLOAK_MACHINE_CREDENTIALS_AUTHENTICATOR_PROVIDER,
         MACHINE_CLIENT_CREDENTIALS_FLOW_PROVIDER,
         MACHINE_TOKEN_ISSUANCE_FLOW_PROVIDER,

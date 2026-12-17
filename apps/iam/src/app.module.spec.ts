@@ -31,6 +31,7 @@ import { ReloadCustomerAccessTokenRuntimeConfigurationService } from './applicat
 import { AppModule } from './app.module';
 import type { KeycloakHumanLoginFlowPort } from './application/authentication/KeycloakHumanLoginFlowPort';
 import { AdminMembershipsController } from './adapters/inbound/http/AdminMembershipsController';
+import { OperatorAuthController } from './adapters/inbound/http/OperatorAuthController';
 import { OperatorController } from './adapters/inbound/http/OperatorController';
 import { AdminRolesController } from './adapters/inbound/http/AdminRolesController';
 import { CustomerSelectionController } from './adapters/inbound/http/CustomerSelectionController';
@@ -90,6 +91,16 @@ const CONFIGURATION_KEYS = [
     'IAM_KEYCLOAK_HUMAN_LOGIN_REDIRECT_URI',
     'IAM_KEYCLOAK_HUMAN_LOGIN_CLOCK_UNCERTAINTY_MS',
     'IAM_KEYCLOAK_HUMAN_LOGIN_ALLOW_INSECURE_LOCALHOST',
+    'IAM_KEYCLOAK_OPERATOR_LOGIN_CONNECTION_ID',
+    'IAM_KEYCLOAK_OPERATOR_LOGIN_ISSUER',
+    'IAM_KEYCLOAK_OPERATOR_LOGIN_CLIENT_ID',
+    'IAM_KEYCLOAK_OPERATOR_LOGIN_CLIENT_SECRET',
+    'IAM_KEYCLOAK_OPERATOR_LOGIN_AUTHORIZATION_ENDPOINT',
+    'IAM_KEYCLOAK_OPERATOR_LOGIN_TOKEN_ENDPOINT',
+    'IAM_KEYCLOAK_OPERATOR_LOGIN_JWKS_URI',
+    'IAM_KEYCLOAK_OPERATOR_LOGIN_REDIRECT_URI',
+    'IAM_KEYCLOAK_OPERATOR_LOGIN_SIGNED_IN_PATH',
+    'IAM_KEYCLOAK_OPERATOR_LOGIN_ALLOW_INSECURE_LOCALHOST',
     'IAM_KEYCLOAK_MACHINE_ISSUER',
     'IAM_KEYCLOAK_MACHINE_TOKEN_ENDPOINT',
     'IAM_KEYCLOAK_MACHINE_JWKS_URI',
@@ -148,6 +159,8 @@ describe('AppModule human HTTP transport composition', () => {
             expect(testingModule.get(IAM_DI_TOKENS.PLATFORM_OPERATOR_AUTHORIZER)).toBeNull();
             expect(testingModule.get(IAM_DI_TOKENS.OPERATOR_ACCESS_TOKEN_SIGNER)).toBeNull();
             expect(testingModule.get(IAM_DI_TOKENS.OPERATOR_ACCESS_TOKEN_VERIFIER)).toBeNull();
+            expect(testingModule.get(IAM_DI_TOKENS.KEYCLOAK_OPERATOR_LOGIN_FLOW)).toBeNull();
+            expect(testingModule.get(IAM_DI_TOKENS.OPERATOR_LOGIN_SIGNED_IN_PATH)).toBeNull();
             expect(testingModule.get(IAM_DI_TOKENS.OPERATOR_SESSION_CREATOR)).toBeNull();
             expect(testingModule.get(IAM_DI_TOKENS.OPERATOR_SESSION_REFRESHER)).toBeNull();
             expect(testingModule.get(IAM_DI_TOKENS.OPERATOR_SESSION_LOGOUT)).toBeNull();
@@ -159,6 +172,44 @@ describe('AppModule human HTTP transport composition', () => {
         } finally {
             await testingModule.close();
         }
+    });
+
+    describe('operator login', () => {
+        const OPERATOR_LOGIN_ENVIRONMENT = {
+            IAM_KEYCLOAK_OPERATOR_LOGIN_CONNECTION_ID: 'keycloak-operator-login',
+            IAM_KEYCLOAK_OPERATOR_LOGIN_ISSUER: 'https://keycloak.example.test/realms/operators',
+            IAM_KEYCLOAK_OPERATOR_LOGIN_CLIENT_ID: 'synthetic-operator-client',
+            IAM_KEYCLOAK_OPERATOR_LOGIN_CLIENT_SECRET: 'synthetic-operator-client-secret',
+            IAM_KEYCLOAK_OPERATOR_LOGIN_AUTHORIZATION_ENDPOINT:
+                'https://keycloak.example.test/realms/operators/protocol/openid-connect/auth',
+            IAM_KEYCLOAK_OPERATOR_LOGIN_TOKEN_ENDPOINT:
+                'https://keycloak.example.test/realms/operators/protocol/openid-connect/token',
+            IAM_KEYCLOAK_OPERATOR_LOGIN_JWKS_URI:
+                'https://keycloak.example.test/realms/operators/protocol/openid-connect/certs',
+            IAM_KEYCLOAK_OPERATOR_LOGIN_REDIRECT_URI: 'https://iam.example.test/operator/auth/login/callback',
+            IAM_KEYCLOAK_OPERATOR_LOGIN_SIGNED_IN_PATH: '/operator-console',
+        };
+        const HTTP_ENVIRONMENT = {
+            IAM_HUMAN_HTTP_PUBLIC_ORIGIN: 'https://iam.example.test',
+            IAM_HUMAN_HTTP_SELECTION_PATH: '/select-customer',
+            IAM_HUMAN_HTTP_SIGNED_IN_PATH: '/',
+        };
+
+        it('refuses to start when the operator login lacks the operator token signer and the provider clock bound', async () => {
+            await expect(composeWith({ ...HTTP_ENVIRONMENT, ...OPERATOR_LOGIN_ENVIRONMENT })).rejects.toThrow(
+                'Configured Keycloak operator login requires'
+            );
+        });
+
+        it('refuses to start when the operator callback is not served by the configured public origin', async () => {
+            await expect(
+                composeWith({
+                    ...HTTP_ENVIRONMENT,
+                    ...OPERATOR_LOGIN_ENVIRONMENT,
+                    IAM_KEYCLOAK_OPERATOR_LOGIN_REDIRECT_URI: 'https://other.example.test/operator/auth/login/callback',
+                })
+            ).rejects.toThrow('The Keycloak operator-login configuration is invalid.');
+        });
     });
 
     it('loads the HTTP configuration on its own without enabling any login service', async () => {
@@ -196,6 +247,7 @@ describe('AppModule ordinary human-login composition', () => {
             AdminRolesController,
             AdminMembershipsController,
             OperatorController,
+            OperatorAuthController,
         ]);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.KEYCLOAK_HUMAN_LOGIN_FLOW);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_VERIFIER);
@@ -204,6 +256,8 @@ describe('AppModule ordinary human-login composition', () => {
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.PLATFORM_OPERATOR_AUTHORIZER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.OPERATOR_ACCESS_TOKEN_SIGNER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.OPERATOR_ACCESS_TOKEN_VERIFIER);
+        expect(exportedProviders).not.toContain(IAM_DI_TOKENS.KEYCLOAK_OPERATOR_LOGIN_FLOW);
+        expect(exportedProviders).not.toContain(IAM_DI_TOKENS.OPERATOR_LOGIN_SIGNED_IN_PATH);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.OPERATOR_SESSION_CREATOR);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.OPERATOR_SESSION_REFRESHER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.OPERATOR_SESSION_LOGOUT);
