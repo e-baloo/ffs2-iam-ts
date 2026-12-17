@@ -208,6 +208,15 @@ const createService = (runtime: SqliteApplicationRuntime): CreateCustomerMembers
         membershipLabelChangeDenied: () => {
             throw new Error('Label audit factory is not used by this test.');
         },
+        membershipSuspended: () => {
+            throw new Error('Status audit factory is not used by this test.');
+        },
+        membershipReactivated: () => {
+            throw new Error('Status audit factory is not used by this test.');
+        },
+        membershipStatusChangeDenied: () => {
+            throw new Error('Status audit factory is not used by this test.');
+        },
         tenantMembershipCreated: () => {
             throw new Error('Tenant membership audit factory is not used by this test.');
         },

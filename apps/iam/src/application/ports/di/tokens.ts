@@ -47,6 +47,7 @@ import type { CustomerSessionAuditEventFactoryPort } from '../CustomerSessionAud
 import type { KeycloakBootstrapFlowPort } from '../../authentication/KeycloakBootstrapFlowPort';
 import type { AuthenticateCustomerAccessTokenService } from '../../authentication/AuthenticateCustomerAccessTokenService';
 import type { AuthorizeCustomerOperationService } from '../../authorization/AuthorizeCustomerOperationService';
+import type { SetMembershipStatusService } from '../../memberships/SetMembershipStatusService';
 import type { SetMembershipDisplayLabelService } from '../../memberships/SetMembershipDisplayLabelService';
 import type { ReadCustomerRoleService } from '../../authorization/ReadCustomerRoleService';
 import type { ListMembershipsService } from '../../authorization/ListMembershipsService';
@@ -219,6 +220,7 @@ export const IAM_DI_TOKENS = Object.freeze({
         bc: 'iam',
         binding: 'customer-membership-lister',
     }),
+    MEMBERSHIP_STATUS_SETTER: createDiToken<SetMembershipStatusService>({ bc: 'iam', binding: 'membership-status-setter' }),
     MEMBERSHIP_LABEL_SETTER: createDiToken<SetMembershipDisplayLabelService>({
         bc: 'iam',
         binding: 'membership-label-setter',

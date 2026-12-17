@@ -20,10 +20,8 @@ import type {
     RoleAuditTarget,
     RoleManagementAuditEventFactoryPort,
 } from '../ports/RoleManagementAuditEventFactoryPort';
-import {
-    CUSTOMER_IAM_ADMIN_ROLE_NAME,
-} from '../../domain/authorization/IamAdministrativePermissions';
 import { CustomerIdSchema } from '../../domain/identifiers';
+import { findCustomerAdministratorRoleId, wouldLeaveNoActiveAdministrator } from './LastAdministratorRule';
 import { ownerCustomerId, readNowMs, readRoleId, toRoleAuditTarget } from './RoleManagementSupport';
 
 export type RemoveUserRoleAssignmentCommand = Readonly<{
@@ -106,21 +104,12 @@ export class RemoveUserRoleAssignmentService {
                     return deny('assignment-not-found', target);
                 }
 
-                const isAdministratorRole =
+                if (
                     role.scope.kind === 'customer' &&
-                    transaction.roles.findRoleIdByScopeAndName(role.scope, CUSTOMER_IAM_ADMIN_ROLE_NAME) === roleId;
-
-                if (isAdministratorRole) {
-                    const isActiveAdministrator =
-                        transaction.identities.findUserStatus(userId) === 'active' &&
-                        transaction.memberships.findCustomerMembership(userId, customerId)?.status === 'active';
-
-                    if (
-                        isActiveAdministrator &&
-                        transaction.roles.countActiveUserRoleHolders({ roleId, customerId, excludingUserId: userId }) === 0
-                    ) {
-                        return deny('last-administrator', target);
-                    }
+                    findCustomerAdministratorRoleId(transaction, customerId) === roleId &&
+                    wouldLeaveNoActiveAdministrator(transaction, { customerId, administratorRoleId: roleId, userId })
+                ) {
+                    return deny('last-administrator', target);
                 }
 
                 if (!transaction.roles.removeUserRoleAssignment(userId, roleId)) {

@@ -63,6 +63,13 @@ export type MembershipRepositoryPort = {
     setCustomerMembershipDisplayLabel(
         query: Readonly<{ userId: string; customerId: CustomerId; displayLabel: string | undefined; updatedAtMs: number }>
     ): 'changed' | 'unchanged' | 'missing';
+    /**
+     * Sets the status of an existing customer membership. `unchanged` writes nothing; `missing` means this
+     * customer has no such membership. It never touches sessions or roles: the caller does, in its transaction.
+     */
+    setCustomerMembershipStatus(
+        query: Readonly<{ userId: string; customerId: CustomerId; status: 'active' | 'suspended'; updatedAtMs: number }>
+    ): 'changed' | 'unchanged' | 'missing';
     findTenantMembership(userId: string, key: TenantKey): TenantMembership<string> | undefined;
     /** `displayLabel` must already be a parsed membership display label. */
     createCustomerMembership(membership: CustomerMembership<string>, createdAtMs: number, displayLabel?: string): void;

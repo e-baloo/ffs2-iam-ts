@@ -62,6 +62,9 @@ export const AUDIT_EVENT_CATALOG = Object.freeze({
     ] as const),
     'membership.customer.label_changed': Object.freeze(['completed'] as const),
     'membership.customer.label_change_denied': Object.freeze(['membership-not-found'] as const),
+    'membership.customer.suspended': Object.freeze(['completed'] as const),
+    'membership.customer.reactivated': Object.freeze(['completed'] as const),
+    'membership.customer.status_change_denied': Object.freeze(['membership-not-found', 'last-administrator'] as const),
     'session.customer.created': Object.freeze(['completed'] as const),
     'session.customer.creation_denied': Object.freeze([
         'resolved-session-deadline-expired',

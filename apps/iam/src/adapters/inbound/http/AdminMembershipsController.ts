@@ -12,6 +12,7 @@
 
 import { Controller, Get, Inject, Param, Put, Req, Res, UseGuards } from '@nestjs/common';
 import type { ListMembershipsService } from '../../../application/authorization/ListMembershipsService';
+import type { SetMembershipStatusService } from '../../../application/memberships/SetMembershipStatusService';
 import type { SetMembershipDisplayLabelService } from '../../../application/memberships/SetMembershipDisplayLabelService';
 import { parseMembershipDisplayLabel, parseMembershipSearchQuery } from '../../../domain/memberships';
 import { IAM_DI_TOKENS } from '../../../application/ports/di/tokens';
@@ -46,7 +47,8 @@ import {
 export class AdminMembershipsController {
     constructor(
         @Inject(IAM_DI_TOKENS.CUSTOMER_MEMBERSHIP_LISTER) private readonly memberships: ListMembershipsService,
-        @Inject(IAM_DI_TOKENS.MEMBERSHIP_LABEL_SETTER) private readonly labels: SetMembershipDisplayLabelService
+        @Inject(IAM_DI_TOKENS.MEMBERSHIP_LABEL_SETTER) private readonly labels: SetMembershipDisplayLabelService,
+        @Inject(IAM_DI_TOKENS.MEMBERSHIP_STATUS_SETTER) private readonly statuses: SetMembershipStatusService
     ) {}
 
     @Get('memberships')
@@ -145,6 +147,64 @@ export class AdminMembershipsController {
             return sendJson(reply, 503, UNAVAILABLE_BODY);
         }
     }
+
+    /**
+     * Suspends or reactivates a member of the caller's customer (ADR-061). Suspending an administrator is an
+     * effective administrator removal, so the route requires `bc-iam:membership.write` and proof younger than five
+     * minutes (otherwise `403 recent-proof-required`), for both directions. The body is exactly
+     * `{"status": "active" | "suspended"}`. Suspension revokes that User's sessions in this customer; suspending
+     * the customer's last active administrator is `409 last-administrator`. A User who is not a member is the same
+     * `404` as an unknown one; a member already in the requested status is still `204`.
+     */
+    @Put('memberships/:userId/status')
+    @RequireCustomerOperation({
+        permissionId: IAM_ADMINISTRATIVE_PERMISSIONS.membershipWrite,
+        target: { kind: 'customer' },
+        requireRecentProof: true,
+    })
+    setMembershipStatus(
+        @Param('userId') userId: string,
+        @Req() request: HttpRequest,
+        @AuthorizedCustomer() principal: AuthorizedCustomerPrincipal | undefined,
+        @Res() reply: HttpReply
+    ): HttpReply {
+        if (!hasJsonContentType(request)) {
+            return sendJson(reply, 415, { error: 'unsupported-media-type' });
+        }
+
+        const status = readStatusBody(request.body);
+
+        if (status === undefined) {
+            return sendJson(reply, 400, { error: 'invalid-request' });
+        }
+
+        if (principal === undefined) {
+            return sendJson(reply, 403, { error: 'forbidden' });
+        }
+
+        if (!USER_ID_PATTERN.test(userId)) {
+            return sendJson(reply, 404, NOT_FOUND_BODY);
+        }
+
+        try {
+            const result = this.statuses.execute({
+                customerId: principal.customerId,
+                userId,
+                status,
+                auditContext: { origin: 'http', actor: { kind: 'user', id: principal.userId } },
+            });
+
+            if (result.status === 'completed') {
+                return reply.code(204).send();
+            }
+
+            return result.reasonCode === 'last-administrator'
+                ? sendJson(reply, 409, { error: 'last-administrator' })
+                : sendJson(reply, 404, NOT_FOUND_BODY);
+        } catch {
+            return sendJson(reply, 503, UNAVAILABLE_BODY);
+        }
+    }
 }
 
 /** ADR-029 paging plus the optional plain-text label search `q`; anything else, or an invalid `q`, is `undefined`. */
@@ -187,3 +247,9 @@ const readLabelBody = (body: unknown): string | null | undefined => {
         return undefined;
     }
 };
+
+/** `active` or `suspended` for exactly `{status}`; `undefined` for any other body (reject, never coerce). */
+const readStatusBody = (body: unknown): 'active' | 'suspended' | undefined =>
+    isPlainObject(body) && Object.keys(body).length === 1 && (body.status === 'active' || body.status === 'suspended')
+        ? body.status
+        : undefined;

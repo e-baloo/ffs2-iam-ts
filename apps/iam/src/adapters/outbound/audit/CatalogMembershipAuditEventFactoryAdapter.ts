@@ -54,6 +54,18 @@ export class CatalogMembershipAuditEventFactoryAdapter implements MembershipAudi
         return this.labelEvent(input, 'membership.customer.label_change_denied', input.reasonCode);
     }
 
+    membershipSuspended(input: Parameters<MembershipAuditEventFactoryPort['membershipSuspended']>[0]) {
+        return this.labelEvent(input, 'membership.customer.suspended', 'completed');
+    }
+
+    membershipReactivated(input: Parameters<MembershipAuditEventFactoryPort['membershipReactivated']>[0]) {
+        return this.labelEvent(input, 'membership.customer.reactivated', 'completed');
+    }
+
+    membershipStatusChangeDenied(input: Parameters<MembershipAuditEventFactoryPort['membershipStatusChangeDenied']>[0]) {
+        return this.labelEvent(input, 'membership.customer.status_change_denied', input.reasonCode);
+    }
+
     private labelEvent(
         input: Parameters<MembershipAuditEventFactoryPort['membershipLabelChanged']>[0],
         action: string,

@@ -205,6 +205,37 @@ export class SqliteMembershipRepository implements MembershipRepositoryPort {
         return 'changed';
     }
 
+    setCustomerMembershipStatus(
+        query: Readonly<{ userId: string; customerId: CustomerId; status: 'active' | 'suspended'; updatedAtMs: number }>
+    ): 'changed' | 'unchanged' | 'missing' {
+        validateTimestamp(query.updatedAtMs);
+
+        if (query.status !== 'active' && query.status !== 'suspended') {
+            throw new TypeError('Customer membership status is invalid.');
+        }
+
+        const row = this.connection
+            .prepare('SELECT status FROM customer_memberships WHERE user_id = ? AND customer_id = ?')
+            .get(query.userId, query.customerId) as { readonly status: string } | undefined;
+
+        if (row === undefined) {
+            return 'missing';
+        }
+
+        if (row.status === query.status) {
+            return 'unchanged';
+        }
+
+        this.connection
+            .prepare(
+                `UPDATE customer_memberships SET status = ?, updated_at_ms = max(updated_at_ms, ?)
+                  WHERE user_id = ? AND customer_id = ?`
+            )
+            .run(query.status, query.updatedAtMs, query.userId, query.customerId);
+
+        return 'changed';
+    }
+
     createCustomerMembership(
         membership: CustomerMembership<string>,
         createdAtMs: number,

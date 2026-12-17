@@ -315,6 +315,28 @@ export class SqliteSessionRepository implements SessionRepositoryPort {
               : { status: 'already-revoked' };
     }
 
+    revokeActiveCustomerSessionsForUserInCustomer(
+        query: Readonly<{ userId: string; customerId: string; revokedAtMs: number }>
+    ): number {
+        if (typeof query?.userId !== 'string' || query.userId.length === 0 || typeof query.customerId !== 'string') {
+            throw new TypeError('Customer session revocation query is invalid.');
+        }
+
+        const sessionIds = this.connection
+            .prepare('SELECT session_id FROM sessions WHERE user_id = ? AND customer_id = ? AND revoked_at_ms IS NULL')
+            .all(query.userId, query.customerId) as readonly { readonly session_id: string }[];
+        let revoked = 0;
+
+        // Reuses the single-session revocation, so a session that cannot be revoked fails the whole transaction.
+        for (const { session_id: sessionId } of sessionIds) {
+            if (this.revokeCustomerSession(sessionId, query.revokedAtMs).status === 'revoked') {
+                revoked += 1;
+            }
+        }
+
+        return revoked;
+    }
+
     revokePriorCustomerSessionsForUser(userId: string, throughSecurityEpoch: number, revokedAtMs: number): void {
         if (
             userId.length === 0 ||

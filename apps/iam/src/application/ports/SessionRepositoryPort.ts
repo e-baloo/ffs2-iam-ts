@@ -109,6 +109,14 @@ export type SessionRepositoryPort = {
      * revocation also closes the session's active refresh family atomically.
      */
     revokeCustomerSession(sessionId: string, revokedAtMs: number): SessionRevocationOutcome;
+    /**
+     * Revokes every not-yet-revoked session of one User in exactly one customer, with its refresh families, and
+     * returns how many sessions changed (the caller appends one revocation event per session). Sessions of the
+     * User in other customers and the User's security epoch are untouched.
+     */
+    revokeActiveCustomerSessionsForUserInCustomer(
+        query: Readonly<{ userId: string; customerId: string; revokedAtMs: number }>
+    ): number;
     /** Revokes all sessions and refresh families at or before a User epoch in the caller's transaction. */
     revokePriorCustomerSessionsForUser(userId: string, throughSecurityEpoch: number, revokedAtMs: number): void;
     /** Creates the first digest-only refresh family for a newly-created session. */

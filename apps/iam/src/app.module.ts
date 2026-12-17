@@ -40,6 +40,7 @@ import { ImportPermissionCatalogService } from './application/authorization/Impo
 import { PreparePermissionCatalogImportService } from './application/permissions/PreparePermissionCatalogImportService';
 import { NodePermissionCatalogManifestDigestAdapter } from './adapters/outbound/crypto/NodePermissionCatalogManifestDigestAdapter';
 import { ProvisionUserIdentityService } from './application/identities/ProvisionUserIdentityService';
+import { SetMembershipStatusService } from './application/memberships/SetMembershipStatusService';
 import { SetMembershipDisplayLabelService } from './application/memberships/SetMembershipDisplayLabelService';
 import { CreateCustomerMembershipService } from './application/memberships/CreateCustomerMembershipService';
 import { CreateTenantMembershipService } from './application/memberships/CreateTenantMembershipService';
@@ -788,6 +789,21 @@ const readSqliteDatabasePath = (): string => {
                 clock: ClockPort,
                 auditEvents: MembershipAuditEventFactoryPort
             ): SetMembershipDisplayLabelService => new SetMembershipDisplayLabelService(unitOfWork, clock, auditEvents),
+        },
+        {
+            provide: IAM_DI_TOKENS.MEMBERSHIP_STATUS_SETTER,
+            inject: [
+                IAM_DI_TOKENS.SQLITE_RUNTIME,
+                COMMON_DI_TOKENS.CLOCK,
+                IAM_DI_TOKENS.MEMBERSHIP_AUDIT_EVENTS,
+                IAM_DI_TOKENS.CUSTOMER_SESSION_AUDIT_EVENTS,
+            ],
+            useFactory: (
+                unitOfWork: IamUnitOfWorkPort,
+                clock: ClockPort,
+                auditEvents: MembershipAuditEventFactoryPort,
+                sessionAuditEvents: CustomerSessionAuditEventFactoryPort
+            ): SetMembershipStatusService => new SetMembershipStatusService(unitOfWork, clock, auditEvents, sessionAuditEvents),
         },
         {
             provide: CreateTenantMembershipService,

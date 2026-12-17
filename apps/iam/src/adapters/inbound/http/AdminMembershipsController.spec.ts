@@ -320,6 +320,127 @@ describe('AdminMembershipsController label write', () => {
     });
 });
 
+describe('AdminMembershipsController status write', () => {
+    const put = (app: Awaited<ReturnType<typeof createApp>>, url: string, body: unknown, headers: Record<string, string> = BEARER) =>
+        app.inject({
+            method: 'PUT',
+            url,
+            headers: { 'content-type': 'application/json', ...headers },
+            payload: typeof body === 'string' ? body : JSON.stringify(body),
+        });
+    const withApp = (statuses: ReturnType<typeof createStatusSetter>, authorizer = createAuthorizer()) =>
+        createApp(authorizer, createLister(), createLabelSetter(), statuses);
+
+    it('requires bc-iam:membership.write with recent proof and changes only the principal\'s customer, as the principal', async () => {
+        const authorizer = createAuthorizer();
+        const statuses = createStatusSetter();
+        const app = await withApp(statuses, authorizer);
+
+        try {
+            expect((await put(app, '/admin/memberships/user-a/status', { status: 'suspended' })).statusCode).toBe(204);
+            expect((await put(app, '/admin/memberships/user-a/status', { status: 'active' })).statusCode).toBe(204);
+            expect(authorizer.execute).toHaveBeenCalledWith({
+                accessToken: 'header.payload.signature',
+                permissionId: 'bc-iam:membership.write',
+                target: { kind: 'customer' },
+                requireRecentProof: true,
+            });
+            expect(statuses.execute).toHaveBeenNthCalledWith(1, {
+                customerId: '1000000001',
+                userId: 'user-a',
+                status: 'suspended',
+                auditContext: { origin: 'http', actor: { kind: 'user', id: 'user-1' } },
+            });
+            expect(statuses.execute).toHaveBeenNthCalledWith(2, expect.objectContaining({ status: 'active' }));
+        } finally {
+            await app.close();
+        }
+    });
+
+    it('rejects anything but exactly {status: active|suspended}, and a non-JSON request, before any change', async () => {
+        const statuses = createStatusSetter();
+        const app = await withApp(statuses);
+
+        try {
+            for (const body of [{}, { status: 'deleted' }, { status: 'Suspended' }, { status: null }, { status: 'active', extra: 1 }, { state: 'active' }, [], 'null']) {
+                const response = await put(app, '/admin/memberships/user-a/status', body);
+
+                expect(response.statusCode, JSON.stringify(body)).toBe(400);
+                expect(response.json()).toEqual({ error: 'invalid-request' });
+            }
+
+            expect((await put(app, '/admin/memberships/user-a/status', '{')).statusCode).toBe(400); // framework's own parse error
+
+            const text = await app.inject({
+                method: 'PUT',
+                url: '/admin/memberships/user-a/status',
+                headers: { ...BEARER, 'content-type': 'text/plain' },
+                payload: 'suspended',
+            });
+            expect(text.statusCode).toBe(415);
+            expect(statuses.execute).not.toHaveBeenCalled();
+        } finally {
+            await app.close();
+        }
+    });
+
+    it('answers 409 for the last administrator and one 404 for a non-member or malformed User id', async () => {
+        const statuses = createStatusSetter();
+        const app = await withApp(statuses);
+
+        try {
+            statuses.execute.mockReturnValueOnce({ status: 'denied', reasonCode: 'last-administrator', auditPersisted: true });
+            const last = await put(app, '/admin/memberships/user-a/status', { status: 'suspended' });
+            expect(last.statusCode).toBe(409);
+            expect(last.json()).toEqual({ error: 'last-administrator' });
+
+            statuses.execute.mockReturnValueOnce({ status: 'denied', reasonCode: 'membership-not-found', auditPersisted: true });
+            const missing = await put(app, '/admin/memberships/nobody/status', { status: 'suspended' });
+            expect(missing.statusCode).toBe(404);
+            expect(missing.json()).toEqual({ error: 'not-found' });
+
+            statuses.execute.mockClear();
+
+            for (const id of ['%20', 'a%2Fb', '-leading', 'semi%3Bcolon']) {
+                expect((await put(app, `/admin/memberships/${id}/status`, { status: 'suspended' })).statusCode, id).toBe(404);
+            }
+
+            expect(statuses.execute).not.toHaveBeenCalled();
+        } finally {
+            await app.close();
+        }
+    });
+
+    it('is refused by the guard before any change, asks for step-up when the proof is stale, and fails closed', async () => {
+        const authorizer = createAuthorizer();
+        const statuses = createStatusSetter();
+        const app = await withApp(statuses, authorizer);
+
+        try {
+            expect((await put(app, '/admin/memberships/user-a/status', { status: 'suspended' }, { 'content-type': 'application/json' })).statusCode).toBe(401);
+
+            authorizer.execute.mockResolvedValueOnce({ status: 'denied', reason: 'no-role-assignment' });
+            expect((await put(app, '/admin/memberships/user-a/status', { status: 'suspended' })).statusCode).toBe(403);
+
+            authorizer.execute.mockResolvedValueOnce({ status: 'denied', reason: 'recent-proof-required' });
+            const stale = await put(app, '/admin/memberships/user-a/status', { status: 'suspended' });
+            expect(stale.statusCode).toBe(403);
+            expect(stale.json()).toEqual({ error: 'recent-proof-required' });
+
+            expect(statuses.execute).not.toHaveBeenCalled();
+
+            statuses.execute.mockImplementationOnce(() => {
+                throw new Error('database detail');
+            });
+            const outage = await put(app, '/admin/memberships/user-a/status', { status: 'suspended' });
+            expect(outage.statusCode).toBe(503);
+            expect(outage.body).not.toContain('database');
+        } finally {
+            await app.close();
+        }
+    });
+});
+
 const createLabelSetter = () => ({
     execute: vi.fn((_command: unknown): unknown => ({ status: 'completed', value: 'changed' })),
 });
@@ -336,13 +457,23 @@ const createLister = () => ({
     listTenantMemberships: vi.fn((_command: unknown): unknown => TENANT_PAGE),
 });
 
-const createApp = async (authorizer: unknown, memberships: unknown, labels: unknown = createLabelSetter()) => {
+const createStatusSetter = () => ({
+    execute: vi.fn((_command: unknown): unknown => ({ status: 'completed', value: 'changed' })),
+});
+
+const createApp = async (
+    authorizer: unknown,
+    memberships: unknown,
+    labels: unknown = createLabelSetter(),
+    statuses: unknown = createStatusSetter()
+) => {
     const testingModule = await Test.createTestingModule({
         controllers: [AdminMembershipsController],
         providers: [
             { provide: IAM_DI_TOKENS.CUSTOMER_OPERATION_AUTHORIZER, useValue: authorizer },
             { provide: IAM_DI_TOKENS.CUSTOMER_MEMBERSHIP_LISTER, useValue: memberships },
             { provide: IAM_DI_TOKENS.MEMBERSHIP_LABEL_SETTER, useValue: labels },
+            { provide: IAM_DI_TOKENS.MEMBERSHIP_STATUS_SETTER, useValue: statuses },
         ],
     }).compile();
     const app = testingModule.createNestApplication(new FastifyAdapter());

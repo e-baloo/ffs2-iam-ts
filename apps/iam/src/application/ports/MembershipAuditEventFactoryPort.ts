@@ -29,6 +29,7 @@ export type TenantMembershipDenialReason =
     | 'invalid-command';
 
 export type MembershipLabelDenialReason = 'membership-not-found';
+export type MembershipStatusDenialReason = 'membership-not-found' | 'last-administrator';
 
 export type MembershipAuditContext = {
     readonly origin: AuditOrigin;
@@ -56,6 +57,12 @@ export type MembershipAuditEventFactoryPort = {
     membershipLabelChanged(input: CustomerMembershipAuditInput): AuditEvent;
     membershipLabelChangeDenied(
         input: CustomerMembershipAuditInput & { readonly reasonCode: MembershipLabelDenialReason }
+    ): AuditEvent;
+    /** The status is the action itself; no other field is recorded. */
+    membershipSuspended(input: CustomerMembershipAuditInput): AuditEvent;
+    membershipReactivated(input: CustomerMembershipAuditInput): AuditEvent;
+    membershipStatusChangeDenied(
+        input: CustomerMembershipAuditInput & { readonly reasonCode: MembershipStatusDenialReason }
     ): AuditEvent;
     tenantMembershipCreated(
         input: TenantMembershipAuditInput & { readonly membership: TenantMembership<string> }
