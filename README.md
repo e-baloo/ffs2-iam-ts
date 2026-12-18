@@ -114,7 +114,7 @@ Required non-secret settings:
 | `IAM_KEYCLOAK_HUMAN_LOGIN_CLOCK_UNCERTAINTY_MS` | Integer `0`–`60000` milliseconds used for proof freshness checks. |
 | `IAM_KEYCLOAK_HUMAN_LOGIN_ALLOW_INSECURE_LOCALHOST` | Optional `true`/`false`; `true` is accepted only outside production and only for loopback HTTP endpoints. |
 
-`IAM_KEYCLOAK_HUMAN_LOGIN_CLIENT_SECRET` and the complete signer configuration are also required. This composes the internal flow; IAM is not a production-ready login service (no route uses the Bearer guard yet, no live qualification; the SPA-side multi-tab refresh coordinator is in `apps/iam-browser-client` but not yet used by a SPA).
+`IAM_KEYCLOAK_HUMAN_LOGIN_CLIENT_SECRET` and the complete signer configuration are also required. This composes the login, session and `/admin` routes (qualified live once in Chrome with a virtual passkey on 2026-12-18; see `TODO.md`); IAM is still not a production-ready login service (no production Keycloak profile, browser TLS trust unqualified; the multi-tab refresh coordinator in `apps/iam-browser-client` is used by the administrator sample's real-session path and was not run across real tabs).
 
 #### Human HTTP transport (login and customer selection)
 

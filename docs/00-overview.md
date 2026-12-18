@@ -1,6 +1,6 @@
 # TypeScript IAM implementation plan
 
-Status: requirements/design baseline; no application implementation is present in this repository. See [implementation status](12-implementation-status.md).
+Status: requirements/design baseline with a development implementation (not production-ready). See [implementation status](12-implementation-status.md).
 Date: 2026-12-04.
 Future repository path: `docs/00-overview.md`.
 
