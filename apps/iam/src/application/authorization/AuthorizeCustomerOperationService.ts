@@ -25,6 +25,7 @@ import {
 import type { ClockPort } from '../ports/ClockPort';
 import type { CustomerAccessTokenVerifierPort } from '../ports/CustomerAccessTokenPort';
 import type { IamTransactionPort, IamUnitOfWorkPort } from '../ports/IamTransactionPort';
+import type { AuthorizationDecisionDenialRecorderPort } from './RecordAuthorizationDecisionDenialService';
 
 export type CustomerOperationTarget =
     | Readonly<{ kind: 'customer' }>
@@ -64,10 +65,11 @@ export type AuthorizeCustomerOperationResult =
  * User epoch and customer membership, resolves the exact target inside the session customer, requires the
  * permission to be in an imported catalog that the customer's platform-operator approval still covers, evaluates
  * current scoped roles (explicit Deny wins), optionally requires fresh strong proof, and only on allow records
- * the session activity. A denial changes nothing.
+ * the session activity. A denial changes nothing in the decision transaction; when a recorder is wired, a policy
+ * refusal is then sampled into the audit by a separate best-effort write (ADR-095).
  *
  * Not covered here, by design: trusted resource ownership (owned by the business BC), per-permission allowed
- * scope levels (catalog manifests carry none), audit of decisions (no approved event), machine principals, the
+ * scope levels (catalog manifests carry none), machine principals, the
  * decision-receipt/cache protocol and any HTTP/gRPC transport.
  */
 export class AuthorizeCustomerOperationService {
@@ -76,7 +78,9 @@ export class AuthorizeCustomerOperationService {
         private readonly unitOfWork: IamUnitOfWorkPort,
         private readonly clock: ClockPort,
         /** Maximum provider-to-IAM clock uncertainty used by the strict proof freshness predicate. */
-        private readonly clockUncertaintyMs: number
+        private readonly clockUncertaintyMs: number,
+        /** Optional sampled audit of policy refusals (ADR-095); it never changes the decision. */
+        private readonly denials?: AuthorizationDecisionDenialRecorderPort
     ) {
         if (!Number.isSafeInteger(clockUncertaintyMs) || clockUncertaintyMs < 0) {
             throw new RangeError('Clock uncertainty is invalid.');
@@ -94,7 +98,8 @@ export class AuthorizeCustomerOperationService {
             return UNAUTHENTICATED;
         }
 
-        return this.unitOfWork.runInTransaction(transaction => {
+        const refused: { userId?: string; customerId?: AuthenticatedCustomerPrincipal['customerId'] } = {};
+        const result = this.unitOfWork.runInTransaction(transaction => {
             // Sampled after BEGIN IMMEDIATE so every freshness check uses this serialized transaction's time.
             const nowSeconds = this.readNowSeconds();
             const principal = resolveAuthenticatedCustomerPrincipal(transaction, claims, nowSeconds);
@@ -106,6 +111,9 @@ export class AuthorizeCustomerOperationService {
             const denial = this.decide(transaction, principal, command, nowSeconds * 1_000);
 
             if (denial !== undefined) {
+                refused.userId = principal.userId;
+                refused.customerId = principal.customerId;
+
                 return denial;
             }
 
@@ -124,6 +132,24 @@ export class AuthorizeCustomerOperationService {
                 }),
             });
         });
+
+        // Only policy refusals are audited: a malformed request or a missing fresh proof is not a policy decision.
+        if (
+            result.status === 'denied' &&
+            result.reason !== 'invalid-request' &&
+            result.reason !== 'recent-proof-required' &&
+            refused.userId !== undefined &&
+            refused.customerId !== undefined
+        ) {
+            this.denials?.record({
+                principal: { kind: 'user', id: refused.userId },
+                customerId: refused.customerId,
+                permissionId: command.permissionId,
+                reasonCode: result.reason,
+            });
+        }
+
+        return result;
     }
 
     /** Returns a denial, or `undefined` when every check passes. */

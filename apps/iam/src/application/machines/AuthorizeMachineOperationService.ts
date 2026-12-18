@@ -23,6 +23,7 @@ import {
 } from '../../domain/organization';
 import type { ClockPort } from '../ports/ClockPort';
 import type { IamTransactionPort, IamUnitOfWorkPort } from '../ports/IamTransactionPort';
+import type { AuthorizationDecisionDenialRecorderPort } from '../authorization/RecordAuthorizationDecisionDenialService';
 import type { MachineAccessTokenClaims, MachineAccessTokenVerifierPort } from '../ports/MachineAccessTokenPort';
 import {
     resolveAuthenticatedMachinePrincipal,
@@ -68,18 +69,20 @@ export type AuthorizeMachineOperationResult =
  * for the caller's exact resource audience, re-derives the current binding/principal/customer state, requires
  * the PermissionId to belong to the catalog that owns that audience, to be imported and still approved for the
  * principal's customer, applies the token's scope ceiling, and then evaluates the principal's current scoped
- * roles (explicit Deny wins). The token only narrows: current IAM RBAC is the final decision. Nothing is
- * written, for allow or deny.
+ * roles (explicit Deny wins). The token only narrows: current IAM RBAC is the final decision. The decision
+ * transaction writes nothing, for allow or deny; when a recorder is wired, a policy refusal is then sampled into the
+ * audit by a separate best-effort write (ADR-095).
  *
  * Not covered here, by design: trusted resource ownership (owned by the business BC), per-permission scope levels
- * (catalog manifests carry none), IAM administrative permissions (never machine-grantable; reserved namespace denied), audit of decisions
- * (no approved event), mTLS/BC identity mapping, the decision-receipt/cache protocol and any transport.
+ * (catalog manifests carry none), IAM administrative permissions (never machine-grantable; reserved namespace denied), mTLS/BC identity mapping, the decision-receipt/cache protocol and any transport.
  */
 export class AuthorizeMachineOperationService {
     constructor(
         private readonly accessTokens: MachineAccessTokenVerifierPort,
         private readonly unitOfWork: IamUnitOfWorkPort,
-        private readonly clock: ClockPort
+        private readonly clock: ClockPort,
+        /** Optional sampled audit of policy refusals (ADR-095); it never changes the decision. */
+        private readonly denials?: AuthorizationDecisionDenialRecorderPort
     ) {}
 
     async execute(command: AuthorizeMachineOperationCommand): Promise<AuthorizeMachineOperationResult> {
@@ -107,30 +110,56 @@ export class AuthorizeMachineOperationService {
             return UNAUTHENTICATED;
         }
 
+        const refused: { servicePrincipalId?: string; customerId?: AuthenticatedMachinePrincipal['customerId'] } = {};
+        let result: AuthorizeMachineOperationResult;
+
         try {
-            return this.unitOfWork.runInTransaction(transaction => {
+            result = this.unitOfWork.runInTransaction(transaction => {
                 const principal = resolveAuthenticatedMachinePrincipal(transaction, claims);
 
                 if (principal === undefined) {
                     return UNAUTHENTICATED;
                 }
 
-                return (
-                    this.decide(transaction, principal, command) ??
-                    Object.freeze({
-                        status: 'allowed' as const,
-                        principal: Object.freeze({
-                            servicePrincipalId: principal.servicePrincipalId,
-                            bindingId: principal.bindingId,
-                            customerId: principal.customerId,
-                            tokenId: principal.tokenId,
-                        }),
-                    })
-                );
+                const denial = this.decide(transaction, principal, command);
+
+                if (denial !== undefined) {
+                    refused.servicePrincipalId = principal.servicePrincipalId;
+                    refused.customerId = principal.customerId;
+
+                    return denial;
+                }
+
+                return Object.freeze({
+                    status: 'allowed' as const,
+                    principal: Object.freeze({
+                        servicePrincipalId: principal.servicePrincipalId,
+                        bindingId: principal.bindingId,
+                        customerId: principal.customerId,
+                        tokenId: principal.tokenId,
+                    }),
+                });
             });
         } catch {
             return TEMPORARILY_UNAVAILABLE;
         }
+
+        // Only policy refusals are audited: a malformed request is not a policy decision.
+        if (
+            result.status === 'denied' &&
+            result.reason !== 'invalid-request' &&
+            refused.servicePrincipalId !== undefined &&
+            refused.customerId !== undefined
+        ) {
+            this.denials?.record({
+                principal: { kind: 'machine-principal', id: refused.servicePrincipalId },
+                customerId: refused.customerId,
+                permissionId: command.permissionId,
+                reasonCode: result.reason,
+            });
+        }
+
+        return result;
     }
 
     /** Returns a denial, or `undefined` when every check passes. */

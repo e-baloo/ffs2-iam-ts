@@ -37,7 +37,7 @@ Source events apply to the local projection (ADR-075, migration 026): revision f
 
 ### Audit, outbox and maintenance
 
-Atomic audit/outbox writes with redacted, catalog-validated events ([catalog](16-audit-event-catalog-extension-proposal.md)); a local publisher that logs synthetic payloads (no NATS); optional OTLP/HTTP, payload-free metrics (Prometheus routing and alerts belong to Infra/Operations). Default-on in-process cleanups of audit retention (ADR-070) and of ended sessions (ADR-069), each under a per-task lease in the shared database (migration 025). Reading audit events is not an IAM function: IAM writes them, another BC and UI read them.
+Atomic audit/outbox writes with redacted, catalog-validated events ([catalog](16-audit-event-catalog-extension-proposal.md)); a local publisher that logs synthetic payloads (no NATS); optional OTLP/HTTP, payload-free metrics (Prometheus routing and alerts belong to Infra/Operations). Default-on in-process cleanups of audit retention (ADR-070) and of ended sessions (ADR-069), each under a per-task lease in the shared database (migration 025). Policy refusals of authorization decisions (`authorization.decision_denied`) and issued machine tokens (`machine.token.issued`) are audited as a **sample**, at most one event per principal, permission and reason per 60 s window and process, with the repeats counted in the log (ADR-095). Reading audit events is not an IAM function: IAM writes them, another BC and UI read them.
 
 ### Provider account status
 
@@ -69,15 +69,15 @@ All on the isolated Keycloak `26.8.2` at port 18081 (realm `iam-passkey-test`, s
 - **Not re-run live:** multi-tab refresh in real tabs, high load over HTTP/TLS with real signing.
 - **Organization:** no real source, transport, snapshot/watermark/resync, inbox or quarantine bound; Entra ID/Google adapters are future and do not qualify Keycloak.
 - **Transport:** no NATS/JetStream adapter, no gRPC/Protobuf and no mTLS or BC-identity mapping (the `x-ffs2-coordination-id` helpers are not wired to a transport). No audit publication mapping exists for any event.
-- **Audit gaps** ([inventory G1–G8](16-audit-event-catalog-extension-proposal.md#inventory-of-unaudited-transitions-2026-12-18); G1 is closed by ADR-093 and ADR-094, the others are not approved): authorization decisions, machine token issuance successes, membership and User deletion, machine principal retirement.
-- **Authorization gaps:** resource ownership, per-permission scope levels, decision audit and receipts, and cache use (a bounded in-process cache primitive exists, no TTL or key contract is qualified).
+- **Audit gaps** ([inventory G1–G8](16-audit-event-catalog-extension-proposal.md#inventory-of-unaudited-transitions-2026-12-18); G1 is closed by ADR-093 and ADR-094, G2 and G3 by ADR-095, the others are not approved): membership and User deletion, machine principal retirement.
+- **Authorization gaps:** resource ownership, per-permission scope levels, decision receipts, audit of allows and cache use (a bounded in-process cache primitive exists, no TTL or key contract is qualified).
 - **Operators:** no connection registry, no operator console, no two-person rule for operator grants, no global catalog retirement.
 - **Operations:** no HTTP rate limiting (reverse proxy), no cleanup or status-sync metrics, no lease for the status synchronization, no automated key rotation, no durable-delivery relay worker. Backup, RPO/RTO and production sizing are outside the project (ADR-037/R47).
 - Keycloak SSO/recovery behavior beyond the configured flow, physical authenticators and identity lifecycle are unqualified; the historical Rauthy and Logto records do not apply.
 
 ## Verification
 
-`pnpm check` (pnpm `12.15.0`) on 2026-12-18: IAM type-check and 1 276 tests in 171 files, the React sample and browser-client suites, and the production builds, all passing. Live runs never touched a durable IAM database; the optional load suite is `pnpm qualify:load` (ADR-082).
+`pnpm check` (pnpm `12.15.0`) on 2026-12-18: IAM type-check and 1 309 tests in 176 files, the React sample and browser-client suites, and the production builds, all passing. Live runs never touched a durable IAM database; the optional load suite is `pnpm qualify:load` (ADR-082).
 
 ## Next implementation gates
 

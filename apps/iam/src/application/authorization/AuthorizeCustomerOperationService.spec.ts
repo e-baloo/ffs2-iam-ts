@@ -13,7 +13,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { SqliteApplicationRuntime } from '../../adapters/outbound/sqlite/SqliteApplicationRuntime';
 import { IAM_SQLITE_MIGRATIONS } from '../../adapters/outbound/sqlite/SqliteMigrations';
 import { SqliteMigrationRunner } from '../../adapters/outbound/sqlite/SqliteMigrationRunner';
@@ -183,6 +183,39 @@ describe('AuthorizeCustomerOperationService', () => {
         });
     });
 
+    it('hands only policy refusals to the audit recorder, with the resolved user, customer and permission', async () => {
+        await withFixture(async fixture => {
+            await fixture.service.execute(command());
+            fixture.grant('r-1', CUSTOMER_SCOPE, ['crm:orders.write'], []);
+            await fixture.service.execute(command({ permissionId: 'ghost:things.read' }));
+            await fixture.service.execute(command({ permissionId: 'crm:orders.admin' }));
+
+            expect(fixture.recordDenial.mock.calls.map(([denial]) => denial)).toEqual([
+                { principal: { kind: 'user', id: USER }, customerId: ALPHA, permissionId: 'crm:orders.read', reasonCode: 'no-role-assignment' },
+                { principal: { kind: 'user', id: USER }, customerId: ALPHA, permissionId: 'ghost:things.read', reasonCode: 'permission-unknown' },
+                { principal: { kind: 'user', id: USER }, customerId: ALPHA, permissionId: 'crm:orders.admin', reasonCode: 'permission-not-approved' },
+            ]);
+        });
+    });
+
+    it('does not audit allows, malformed requests, a missing recent proof or unauthenticated calls', async () => {
+        await withFixture(async fixture => {
+            fixture.grant('r-1', CUSTOMER_SCOPE, ['crm:orders.read'], []);
+
+            await fixture.service.execute(command());
+            await fixture.service.execute(command({ permissionId: '*' }));
+            await fixture.service.execute(command({ target: { kind: 'tenant', tenantId: 'Not A Slug' } }));
+            fixture.setProofAuthenticatedAt(STALE_PROOF_MS);
+            await expect(fixture.service.execute(command({ requireRecentProof: true }))).resolves.toEqual({
+                status: 'denied',
+                reason: 'recent-proof-required',
+            });
+            await fixture.service.execute(command({ accessToken: 'invalid' }));
+
+            expect(fixture.recordDenial).not.toHaveBeenCalled();
+        });
+    });
+
     it('is unauthenticated for invalid tokens and for revoked, stale-epoch or blocked sessions', async () => {
         await withFixture(async fixture => {
             fixture.grant('r-1', CUSTOMER_SCOPE, ['crm:orders.read'], []);
@@ -277,6 +310,7 @@ const withFixture = async (run: (fixture: Fixture) => Promise<void>): Promise<vo
 };
 
 const createFixture = async (filename: string) => {
+    const recordDenial = vi.fn();
     const bootstrap = new SqliteUnitOfWorkAdapter(filename, () => undefined);
     const db = bootstrap.connectionForInfrastructure;
 
@@ -343,11 +377,13 @@ const createFixture = async (filename: string) => {
         } as never,
         runtime,
         { now: () => parseUnixTimestampSeconds(NOW_SECONDS) },
-        1_000
+        1_000,
+        { record: recordDenial }
     );
 
     return {
         service,
+        recordDenial,
         sql,
         session: () => {
             const session = runtime.runInTransaction(transaction => transaction.sessions.findCustomerSession(SESSION_ID));

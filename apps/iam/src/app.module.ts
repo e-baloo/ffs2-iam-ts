@@ -17,6 +17,18 @@ import { NodeRefreshCredentialAdapter } from './adapters/outbound/crypto/NodeRef
 import { AtomicCustomerAccessTokenAdapter } from './adapters/outbound/crypto/AtomicCustomerAccessTokenAdapter';
 import { NodeSelectionCredentialAdapter } from './adapters/outbound/crypto/NodeSelectionCredentialAdapter';
 import { ConsoleAuditFailureLoggerAdapter } from './adapters/outbound/logging/ConsoleAuditFailureLoggerAdapter';
+import { ConsoleAuditSamplingLoggerAdapter } from './adapters/outbound/logging/ConsoleAuditSamplingLoggerAdapter';
+import { CatalogAuthorizationDecisionAuditEventFactoryAdapter } from './adapters/outbound/audit/CatalogAuthorizationDecisionAuditEventFactoryAdapter';
+import {
+    RecordAuthorizationDecisionDenialService,
+    type AuthorizationDecisionDenialRecorderPort,
+} from './application/authorization/RecordAuthorizationDecisionDenialService';
+import {
+    RecordMachineTokenIssuanceService,
+    type MachineTokenIssuanceRecorderPort,
+} from './application/machines/RecordMachineTokenIssuanceService';
+import type { AuditSamplingLoggerPort } from './application/ports/AuditSamplingLoggerPort';
+import type { AuthorizationDecisionAuditEventFactoryPort } from './application/ports/AuthorizationDecisionAuditEventFactoryPort';
 import { CatalogUserIdentityAuditEventFactoryAdapter } from './adapters/outbound/audit/CatalogUserIdentityAuditEventFactoryAdapter';
 import { CatalogPlatformOperatorBootstrapAuditEventFactoryAdapter } from './adapters/outbound/audit/CatalogPlatformOperatorBootstrapAuditEventFactoryAdapter';
 import { CatalogMembershipAuditEventFactoryAdapter } from './adapters/outbound/audit/CatalogMembershipAuditEventFactoryAdapter';
@@ -604,6 +616,41 @@ const MACHINE_TOKEN_DENIAL_RECORDER_PROVIDER = {
         new RecordMachineTokenIssuanceDenialService(unitOfWork, clock, auditEvents),
 };
 
+const MACHINE_TOKEN_ISSUANCE_RECORDER_PROVIDER = {
+    provide: IAM_DI_TOKENS.MACHINE_TOKEN_ISSUANCE_RECORDER,
+    inject: [
+        IAM_DI_TOKENS.SQLITE_RUNTIME,
+        COMMON_DI_TOKENS.CLOCK,
+        IAM_DI_TOKENS.MACHINE_PRINCIPAL_AUDIT_EVENTS,
+        IAM_DI_TOKENS.AUDIT_SAMPLING_LOGGER,
+    ],
+    useFactory: (
+        unitOfWork: IamUnitOfWorkPort,
+        clock: ClockPort,
+        auditEvents: MachinePrincipalAuditEventFactoryPort,
+        samplingLogger: AuditSamplingLoggerPort
+    ): MachineTokenIssuanceRecorderPort =>
+        new RecordMachineTokenIssuanceService(unitOfWork, clock, auditEvents, samplingLogger),
+};
+
+// One shared recorder (and sampler) for the human and the machine authorizers; both answer from the HTTP guards.
+const AUTHORIZATION_DECISION_DENIAL_RECORDER_PROVIDER = {
+    provide: IAM_DI_TOKENS.AUTHORIZATION_DECISION_DENIAL_RECORDER,
+    inject: [
+        IAM_DI_TOKENS.SQLITE_RUNTIME,
+        COMMON_DI_TOKENS.CLOCK,
+        IAM_DI_TOKENS.AUTHORIZATION_DECISION_AUDIT_EVENTS,
+        IAM_DI_TOKENS.AUDIT_SAMPLING_LOGGER,
+    ],
+    useFactory: (
+        unitOfWork: IamUnitOfWorkPort,
+        clock: ClockPort,
+        auditEvents: AuthorizationDecisionAuditEventFactoryPort,
+        samplingLogger: AuditSamplingLoggerPort
+    ): AuthorizationDecisionDenialRecorderPort =>
+        new RecordAuthorizationDecisionDenialService(unitOfWork, clock, auditEvents, 'http', samplingLogger),
+};
+
 const MACHINE_TOKEN_ISSUANCE_FLOW_PROVIDER = {
     provide: IAM_DI_TOKENS.MACHINE_TOKEN_ISSUANCE_FLOW,
     inject: [
@@ -613,6 +660,7 @@ const MACHINE_TOKEN_ISSUANCE_FLOW_PROVIDER = {
         COMMON_DI_TOKENS.CLOCK,
         COMMON_DI_TOKENS.UUID_V7,
         IAM_DI_TOKENS.MACHINE_TOKEN_DENIAL_RECORDER,
+        IAM_DI_TOKENS.MACHINE_TOKEN_ISSUANCE_RECORDER,
     ],
     useFactory: (
         authenticateClient: AuthenticateMachineClientCredentialsService | null,
@@ -620,11 +668,20 @@ const MACHINE_TOKEN_ISSUANCE_FLOW_PROVIDER = {
         accessTokens: MachineAccessTokenSignerPort | null,
         clock: ClockPort,
         uuidV7: UuidV7Port,
-        denials: MachineTokenIssuanceDenialRecorderPort
+        denials: MachineTokenIssuanceDenialRecorderPort,
+        issuances: MachineTokenIssuanceRecorderPort
     ): IssueMachineAccessTokenService | null =>
         authenticateClient === null || scopePolicy === null || accessTokens === null
             ? null
-            : new IssueMachineAccessTokenService(authenticateClient, scopePolicy, accessTokens, clock, uuidV7, denials),
+            : new IssueMachineAccessTokenService(
+                  authenticateClient,
+                  scopePolicy,
+                  accessTokens,
+                  clock,
+                  uuidV7,
+                  denials,
+                  issuances
+              ),
 };
 
 const MACHINE_ACCESS_TOKEN_AUTHENTICATOR_PROVIDER = {
@@ -640,13 +697,19 @@ const MACHINE_ACCESS_TOKEN_AUTHENTICATOR_PROVIDER = {
 
 const MACHINE_OPERATION_AUTHORIZER_PROVIDER = {
     provide: IAM_DI_TOKENS.MACHINE_OPERATION_AUTHORIZER,
-    inject: [IAM_DI_TOKENS.MACHINE_ACCESS_TOKEN_VERIFIER, IAM_DI_TOKENS.SQLITE_RUNTIME, COMMON_DI_TOKENS.CLOCK],
+    inject: [
+        IAM_DI_TOKENS.MACHINE_ACCESS_TOKEN_VERIFIER,
+        IAM_DI_TOKENS.SQLITE_RUNTIME,
+        COMMON_DI_TOKENS.CLOCK,
+        IAM_DI_TOKENS.AUTHORIZATION_DECISION_DENIAL_RECORDER,
+    ],
     useFactory: (
         accessTokens: MachineAccessTokenVerifierPort | null,
         unitOfWork: IamUnitOfWorkPort,
-        clock: ClockPort
+        clock: ClockPort,
+        denials: AuthorizationDecisionDenialRecorderPort
     ): AuthorizeMachineOperationService | null =>
-        accessTokens === null ? null : new AuthorizeMachineOperationService(accessTokens, unitOfWork, clock),
+        accessTokens === null ? null : new AuthorizeMachineOperationService(accessTokens, unitOfWork, clock, denials),
 };
 
 const readSqliteDatabasePath = (): string => {
@@ -688,6 +751,12 @@ const readSqliteDatabasePath = (): string => {
         { provide: COMMON_DI_TOKENS.UUID_V7, useClass: NodeUuidV7Adapter },
         { provide: COMMON_DI_TOKENS.REFRESH_CREDENTIALS, useClass: NodeRefreshCredentialAdapter },
         { provide: IAM_DI_TOKENS.AUDIT_FAILURE_LOGGER, useClass: ConsoleAuditFailureLoggerAdapter },
+        { provide: IAM_DI_TOKENS.AUDIT_SAMPLING_LOGGER, useClass: ConsoleAuditSamplingLoggerAdapter },
+        {
+            provide: IAM_DI_TOKENS.AUTHORIZATION_DECISION_AUDIT_EVENTS,
+            inject: [COMMON_DI_TOKENS.UUID_V7],
+            useFactory: (uuidV7: UuidV7Port) => new CatalogAuthorizationDecisionAuditEventFactoryAdapter(uuidV7),
+        },
         {
             provide: IAM_DI_TOKENS.USER_IDENTITY_AUDIT_EVENTS,
             inject: [COMMON_DI_TOKENS.UUID_V7],
@@ -1391,11 +1460,13 @@ const readSqliteDatabasePath = (): string => {
                 IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_VERIFIER,
                 IAM_DI_TOKENS.SQLITE_RUNTIME,
                 COMMON_DI_TOKENS.CLOCK,
+                IAM_DI_TOKENS.AUTHORIZATION_DECISION_DENIAL_RECORDER,
             ],
             useFactory: (
                 verifier: CustomerAccessTokenVerifierPort | null,
                 unitOfWork: IamUnitOfWorkPort,
-                clock: ClockPort
+                clock: ClockPort,
+                denials: AuthorizationDecisionDenialRecorderPort
             ): AuthorizeCustomerOperationService | null => {
                 // Same gate as the other human-session services: proof freshness needs the configured provider clock bound.
                 const humanLoginConfiguration = readKeycloakHumanLoginConfiguration();
@@ -1406,7 +1477,8 @@ const readSqliteDatabasePath = (): string => {
                           verifier,
                           unitOfWork,
                           clock,
-                          humanLoginConfiguration.clockUncertaintyMs
+                          humanLoginConfiguration.clockUncertaintyMs,
+                          denials
                       );
             },
         },
@@ -1580,6 +1652,8 @@ const readSqliteDatabasePath = (): string => {
         KEYCLOAK_MACHINE_CREDENTIALS_AUTHENTICATOR_PROVIDER,
         MACHINE_CLIENT_CREDENTIALS_FLOW_PROVIDER,
         MACHINE_TOKEN_DENIAL_RECORDER_PROVIDER,
+        MACHINE_TOKEN_ISSUANCE_RECORDER_PROVIDER,
+        AUTHORIZATION_DECISION_DENIAL_RECORDER_PROVIDER,
         MACHINE_TOKEN_ISSUANCE_FLOW_PROVIDER,
         MACHINE_ACCESS_TOKEN_AUTHENTICATOR_PROVIDER,
         MACHINE_OPERATION_AUTHORIZER_PROVIDER,

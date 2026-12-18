@@ -106,6 +106,18 @@ export class CatalogMachinePrincipalAuditEventFactoryAdapter implements MachineP
         });
     }
 
+    tokenIssued(input: Parameters<MachinePrincipalAuditEventFactoryPort['tokenIssued']>[0]) {
+        return createCatalogAuditEvent(this.uuidV7, {
+            occurredAtMs: input.occurredAtMs,
+            action: 'machine.token.issued',
+            reasonCode: 'completed',
+            origin: 'http',
+            actor: { kind: 'machine-principal', id: input.principal.servicePrincipalId },
+            subject: { type: 'machine-principal', id: input.principal.servicePrincipalId },
+            scope: { customerId: input.principal.customerId },
+        });
+    }
+
     tokenIssuanceDenied(input: Parameters<MachinePrincipalAuditEventFactoryPort['tokenIssuanceDenied']>[0]) {
         return createCatalogAuditEvent(this.uuidV7, {
             occurredAtMs: input.occurredAtMs,

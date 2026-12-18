@@ -153,6 +153,33 @@ describe('AuthorizeMachineOperationService', () => {
         });
     });
 
+    it('hands only policy refusals to the audit recorder, with the resolved principal, customer and permission', async () => {
+        await withFixture(async f => {
+            const tenant = (tenantId: string) => ({ kind: 'tenant', tenantId }) as const;
+
+            await f.decide({ permissionId: 'crm:contact.read' }); // allowed
+            await f.decide({ permissionId: 'crm:contact.read', target: tenant('lyon') });
+            await f.decide({ permissionId: 'crm:contact.write', target: tenant('paris') });
+            await f.decide({ permissionId: 'crm:*' }); // invalid-request
+            await f.decide({ permissionId: 'crm:contact.read', accessToken: '' }); // unauthenticated
+
+            expect(f.recordDenial.mock.calls.map(([denial]) => denial)).toEqual([
+                {
+                    principal: { kind: 'machine-principal', id: PRINCIPAL_ID },
+                    customerId: ALPHA,
+                    permissionId: 'crm:contact.read',
+                    reasonCode: 'tenant-unavailable',
+                },
+                {
+                    principal: { kind: 'machine-principal', id: PRINCIPAL_ID },
+                    customerId: ALPHA,
+                    permissionId: 'crm:contact.write',
+                    reasonCode: 'permission-not-in-role',
+                },
+            ]);
+        });
+    });
+
     it('is unauthenticated for invalid tokens and for any binding, principal or customer that is no longer current', async () => {
         await withFixture(async f => {
             f.verifier.mockResolvedValueOnce(undefined);
@@ -189,13 +216,17 @@ type Fixture = ReturnType<typeof createFixture>;
 const createFixture = (runtime: SqliteApplicationRuntime, writer: SqliteUnitOfWorkAdapter<undefined>) => {
     let claims: MachineAccessTokenClaims = baseClaims();
     const verifier = vi.fn<MachineAccessTokenVerifierPort['verifyMachineAccessToken']>(async () => claims);
-    const service = new AuthorizeMachineOperationService({ verifyMachineAccessToken: verifier }, runtime, { now: () => NOW });
+    const recordDenial = vi.fn();
+    const service = new AuthorizeMachineOperationService({ verifyMachineAccessToken: verifier }, runtime, { now: () => NOW }, {
+        record: recordDenial,
+    });
     const db = writer.connectionForInfrastructure;
 
     return {
         runtime,
         writer,
         verifier,
+        recordDenial,
         service,
         token: (changes: Partial<MachineAccessTokenClaims>) => {
             claims = Object.freeze({ ...baseClaims(), ...changes });

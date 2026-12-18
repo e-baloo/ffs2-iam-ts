@@ -22,6 +22,7 @@ import type { UuidV7Port } from '../ports/UuidV7Port';
 import type { AuthenticateMachineClientCredentialsService } from './AuthenticateMachineClientCredentialsService';
 import { IssueMachineAccessTokenService } from './IssueMachineAccessTokenService';
 import type { MachineTokenIssuanceDenialRecorderPort } from './RecordMachineTokenIssuanceDenialService';
+import type { MachineTokenIssuanceRecorderPort } from './RecordMachineTokenIssuanceService';
 import type { MachinePrincipalResolution } from './ResolveMachinePrincipalService';
 
 const RESOURCE = 'https://api.example.test/orders';
@@ -167,6 +168,27 @@ describe('IssueMachineAccessTokenService', () => {
         expect(JSON.stringify(denials.record.mock.calls)).not.toContain(CLIENT_SECRET);
     });
 
+    it('records an issued token once with the principal and customer only, and nothing for a refusal or a failure', async () => {
+        const issuances = { record: vi.fn<MachineTokenIssuanceRecorderPort['record']>() };
+        const authenticate = vi.fn<AuthenticateMachineClientCredentialsService['execute']>().mockResolvedValue(principal);
+        const { resolvePolicy, issue } = createServiceWithSpies(authenticate);
+        const service = createService(authenticate, resolvePolicy, issue, undefined, undefined, undefined, issuances);
+
+        resolvePolicy.mockResolvedValue({ resource: RESOURCE, approvedPermissionIds: ['orders:order.read'] });
+        await service.execute(command); // invalid_scope
+        resolvePolicy.mockResolvedValue({ resource: RESOURCE, approvedPermissionIds: ['orders:order.read', 'orders:order.write'] });
+        issue.mockRejectedValueOnce(new Error('signer down'));
+        await service.execute(command); // temporarily unavailable
+        expect(issuances.record).not.toHaveBeenCalled();
+
+        await expect(service.execute(command)).resolves.toMatchObject({ status: 'issued' });
+        expect(issuances.record.mock.calls).toEqual([
+            [{ servicePrincipalId: principal.servicePrincipalId, customerId: principal.customerId }],
+        ]);
+        expect(JSON.stringify(issuances.record.mock.calls)).not.toContain(CLIENT_SECRET);
+        expect(JSON.stringify(issuances.record.mock.calls)).not.toContain(RESOURCE);
+    });
+
     it('fails closed on broken policy snapshots, policy outages, invalid clocks, or signer errors', async () => {
         const { service, resolvePolicy, issue } = createServiceWithSpies();
         resolvePolicy.mockResolvedValue({ resource: 'https://api.example.test/other', approvedPermissionIds: [] });
@@ -219,7 +241,8 @@ const createService = (
     issue: ReturnType<typeof vi.fn<MachineAccessTokenSignerPort['issueMachineAccessToken']>>,
     uuidV7: UuidV7Port = { generate: () => parseUuidV7('018f47a2-7b3c-7def-8abc-1234567890b0') },
     clock: ClockPort = { now: () => parseUnixTimestampSeconds(10_000) },
-    denials?: MachineTokenIssuanceDenialRecorderPort
+    denials?: MachineTokenIssuanceDenialRecorderPort,
+    issuances?: MachineTokenIssuanceRecorderPort
 ) =>
     new IssueMachineAccessTokenService(
         { execute: authenticate } as Pick<AuthenticateMachineClientCredentialsService, 'execute'>,
@@ -227,5 +250,6 @@ const createService = (
         { issueMachineAccessToken: issue },
         clock,
         uuidV7,
-        denials
+        denials,
+        issuances
     );

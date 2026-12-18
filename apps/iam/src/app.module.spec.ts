@@ -712,6 +712,23 @@ describe('AppModule ordinary human-login composition', () => {
                     requireRecentProof: false,
                 })
             ).resolves.toEqual({ status: 'denied', reason: 'permission-unknown' });
+            // ADR-095: the wired policy refusal leaves one sampled event, and an identical repeat adds none.
+            await authorizer!.execute({
+                accessToken: loginResult.value.accessToken,
+                permissionId: 'crm:contact.read',
+                target: { kind: 'customer' },
+                requireRecentProof: false,
+            });
+            expect(readAuditRows(databaseFile, 'authorization.decision_denied')).toEqual([
+                {
+                    reason_code: 'permission-unknown',
+                    origin: 'http',
+                    actor_kind: 'user',
+                    actor_id: USER_ID,
+                    subject_type: null,
+                    customer_id: CUSTOMER_ID,
+                },
+            ]);
 
             // The synthetic user is not a platform operator, so every wired role-management use case must refuse it.
             expect(

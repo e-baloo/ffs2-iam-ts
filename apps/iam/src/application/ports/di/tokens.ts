@@ -28,6 +28,10 @@ import type { OrganizationDirectoryPort } from '../OrganizationDirectoryPort';
 import type { UuidV7Port } from '../UuidV7Port';
 import type { RefreshCredentialPort } from '../RefreshCredentialPort';
 import type { AuditFailureLoggerPort } from '../AuditFailureLoggerPort';
+import type { AuditSamplingLoggerPort } from '../AuditSamplingLoggerPort';
+import type { AuthorizationDecisionAuditEventFactoryPort } from '../AuthorizationDecisionAuditEventFactoryPort';
+import type { AuthorizationDecisionDenialRecorderPort } from '../../authorization/RecordAuthorizationDecisionDenialService';
+import type { MachineTokenIssuanceRecorderPort } from '../../machines/RecordMachineTokenIssuanceService';
 import type { UserIdentityAuditEventFactoryPort } from '../UserIdentityAuditEventFactoryPort';
 import type { MembershipAuditEventFactoryPort } from '../MembershipAuditEventFactoryPort';
 import type { AuthenticationConfigurationAuditEventFactoryPort } from '../AuthenticationConfigurationAuditEventFactoryPort';
@@ -113,6 +117,19 @@ export const IAM_DI_TOKENS = Object.freeze({
     CUSTOMER_CONFIG: createDiToken<CustomerConfigPort>({ bc: 'iam', binding: 'customer-config' }),
     AUDIT_WRITE_METRICS: createDiToken<AuditWriteMetricsPort>({ bc: 'iam', binding: 'audit-write-metrics' }),
     AUDIT_FAILURE_LOGGER: createDiToken<AuditFailureLoggerPort>({ bc: 'iam', binding: 'audit-failure-logger' }),
+    AUDIT_SAMPLING_LOGGER: createDiToken<AuditSamplingLoggerPort>({ bc: 'iam', binding: 'audit-sampling-logger' }),
+    AUTHORIZATION_DECISION_AUDIT_EVENTS: createDiToken<AuthorizationDecisionAuditEventFactoryPort>({
+        bc: 'iam',
+        binding: 'authorization-decision-audit-events',
+    }),
+    AUTHORIZATION_DECISION_DENIAL_RECORDER: createDiToken<AuthorizationDecisionDenialRecorderPort>({
+        bc: 'iam',
+        binding: 'authorization-decision-denial-recorder',
+    }),
+    MACHINE_TOKEN_ISSUANCE_RECORDER: createDiToken<MachineTokenIssuanceRecorderPort>({
+        bc: 'iam',
+        binding: 'machine-token-issuance-recorder',
+    }),
     MAINTENANCE_LEASES: createDiToken<MaintenanceLeasePort>({ bc: 'iam', binding: 'maintenance-leases' }),
     /** Random identity of this process for maintenance leases; never reused across restarts. */
     MAINTENANCE_WORKER_ID: createDiToken<string>({ bc: 'iam', binding: 'maintenance-worker-id' }),

@@ -71,6 +71,11 @@ export type MachinePrincipalAuditEventFactoryPort = {
         context: MachinePrincipalAuditContext;
         reasonCode: MachineBindingRetirementDenialReason;
     }>): AuditEvent;
+    /** Sampled evidence (ADR-095): principal and customer only, never the resource, scopes, token or its `jti`. */
+    tokenIssued(input: Readonly<{
+        occurredAtMs: number;
+        principal: Readonly<{ servicePrincipalId: ServicePrincipalId; customerId: CustomerId }>;
+    }>): AuditEvent;
     /** Refusal evidence carries no secret, requested scope or resource; `principal` is set only once the client is authenticated. */
     tokenIssuanceDenied(input: Readonly<{
         occurredAtMs: number;

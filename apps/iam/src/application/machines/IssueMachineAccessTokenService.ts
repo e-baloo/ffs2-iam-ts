@@ -28,6 +28,7 @@ import { isValidMachineClientCredentials } from './MachineClientCredentialsValid
 import type { CustomerId, ServicePrincipalId } from '../../domain/identifiers';
 import type { MachineTokenIssuanceDenialReason } from '../ports/MachinePrincipalAuditEventFactoryPort';
 import type { MachineTokenIssuanceDenialRecorderPort } from './RecordMachineTokenIssuanceDenialService';
+import type { MachineTokenIssuanceRecorderPort } from './RecordMachineTokenIssuanceService';
 
 export type IssueMachineAccessTokenCommand = {
     readonly credentials: MachineClientCredentials;
@@ -83,12 +84,18 @@ export class IssueMachineAccessTokenService {
         private readonly accessTokens: MachineAccessTokenSignerPort,
         private readonly clock: ClockPort,
         private readonly uuidV7: UuidV7Port,
-        private readonly denials?: MachineTokenIssuanceDenialRecorderPort
+        private readonly denials?: MachineTokenIssuanceDenialRecorderPort,
+        /** Optional sampled audit of issued tokens (ADR-095); it never changes the OAuth answer. */
+        private readonly issuances?: MachineTokenIssuanceRecorderPort
     ) {}
 
     async execute(command: IssueMachineAccessTokenCommand): Promise<IssueMachineAccessTokenResult> {
         const state: { principal?: { servicePrincipalId: ServicePrincipalId; customerId: CustomerId } } = {};
         const result = await this.issue(command, state);
+
+        if (result.status === 'issued' && state.principal !== undefined) {
+            this.issuances?.record(Object.freeze(state.principal));
+        }
 
         if (result.status === 'rejected') {
             this.denials?.record(
