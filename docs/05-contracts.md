@@ -7,7 +7,7 @@ Scope: R02, R05, R06, R09, R12, R14, R17, R18, R20, R23–R34, R36–R54.
 
 | Channel | Contract source | Consumers |
 | --- | --- | --- |
-| gRPC | Versioned Protobuf in `contracts/proto/iam/v1/` | NestJS gRPC handlers and generated TypeScript clients. |
+| gRPC | Versioned Protobuf in `apps/iam/src/contracts/grpc/iam/v1/authorization.proto`, beside the HTTP contracts (ADR-099) | The IAM `@grpc/grpc-js` server (no Nest microservices layer) and the business BCs' generated or loaded TypeScript clients. |
 | HTTP APIs | Zod v4 boundary schemas and OpenAPI generated from those schemas, served with public Swagger UI | NestJS handlers, inferred TypeScript types/client, and human readers. |
 | Organization and audit events | Versioned Zod v4 schemas, generated/derived JSON Schema, and example fixtures | TypeScript consumers/publishers and runtime validators. |
 | Business IDs | Explicit canonicalization specification and shared fixtures | Zod v4 parsers and distinct branded TypeScript types. |
@@ -192,6 +192,8 @@ Global infrastructure audit retention uses `getConfig("*", "bc-audit", "AUDIT_RE
 
 gRPC is not the browser login transport. Browser login and customer selection use HTTP; a BC API verifies the user JWT locally, then uses gRPC to ask IAM for the rights decision on a protected operation.
 
+**Implemented (ADR-099):** the three methods below are served over mandatory mTLS when `IAM_GRPC_CONFIGURATION_FILE` is set, for customer access tokens; the machine credential is not served on gRPC yet. The server certificate and, per BC, at most two pinned self-signed client certificates, the allowed methods and the PermissionId namespaces come from that file (unknown keys and duplicates fail startup; a change needs a restart). A request is `INVALID_ARGUMENT` when malformed, `PERMISSION_DENIED` outside the BC's allowlist, `RESOURCE_EXHAUSTED` over the admission bound and `UNAVAILABLE` on a technical failure; the body carries `OUTCOME_ALLOWED`, `OUTCOME_DENIED` (with a versioned reason enum) or `OUTCOME_UNAUTHENTICATED`.
+
 Minimal V1 methods:
 
 - `IntrospectSession`: validate an application credential and return its safe identity/customer/session context.
@@ -212,7 +214,7 @@ Never accept a BC's `allowed=true` declaration as permission authority. **Techni
 
 For a user request, the BC API first verifies the application JWT locally and makes no IAM call for an invalid token. For a valid token, it forwards the application credential and supplies action plus trusted target scope to IAM. IAM verifies the caller's own service identity separately from the User credential.
 
-V1 inter-BC gRPC service authentication is mandatory mTLS: verify per-BC certificate identity and enforce an explicit method/action allowlist. This is separate from forwarded User credentials and customer business-machine OAuth2 `client_credentials`. Ops/Infra supplies production certificates/trust material; no IAM CA automation. Freeze certificate-to-BC trust binding/allowlist representation and test missing/untrusted/wrong-BC certificates and unauthorized methods/actions with the TypeScript client.
+V1 inter-BC gRPC service authentication is mandatory mTLS: verify per-BC certificate identity and enforce an explicit method/action allowlist. This is separate from forwarded User credentials and customer business-machine OAuth2 `client_credentials`. Ops/Infra supplies production certificates/trust material; no IAM CA automation. The V1 trust binding is the pinned SHA-256 fingerprint of each BC's self-signed certificate behind a replaceable resolver port (a SAN-URI binding replaces it when a PKI exists), and the allowlist is a list of method names plus PermissionId namespaces per BC (ADR-099); missing, unpinned, wrong-BC certificates and unauthorized methods/namespaces are tested end to end with the generated TypeScript client.
 
 For machine requests, IAM validates the external access token against the approved issuer and the resource audience derived from the mTLS-authenticated caller BC, maps the verified OAuth client identity to an active binding, then resolves the bound customer `ServicePrincipal`. The token's scopes are an upper bound that cannot grant permissions: the operation must also pass current IAM RBAC for the principal and exact customer/tenant target. The request's `customerId` cannot override the principal's customer. See the [approved V1 machine semantics](03-authentication-security.md#v1-machine-client-credentials-semantics-approved-keycloak-profile-pending); exact Keycloak claim and scope mapping remain unqualified.
 
@@ -261,7 +263,7 @@ For numeric IDs only, a leading `0` marks a system customer. Normal V1 fake defa
 
 ## TypeScript client choice
 
-Use a generated Node gRPC client compatible with the selected NestJS gRPC transport, for example a Protobuf-to-TypeScript generator with `@grpc/grpc-js`, subject to a compatibility spike. Qualify mTLS and method/action allowlists end to end. A browser is not a direct native gRPC client in this topology.
+Use a Node gRPC client built on `@grpc/grpc-js` from the same Protobuf contract (the IAM tests load it with `@grpc/proto-loader`; a generated typed client is optional and not required by V1). Qualify mTLS and method/action allowlists end to end. A browser is not a direct native gRPC client in this topology.
 
 The example Node/TypeScript business client must demonstrate:
 

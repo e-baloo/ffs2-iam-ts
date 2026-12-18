@@ -130,6 +130,11 @@ import { LocalLoggingOutboxPublisherAdapter } from './adapters/outbound/fake/Loc
 import { FAKE_ORGANIZATION_SNAPSHOT_REVISION, FakeOrganizationAdapter } from './adapters/outbound/fake/FakeOrganizationAdapter';
 import { readOrganizationFakeBootstrapConfiguration } from './adapters/outbound/config/OrganizationFakeBootstrapConfiguration';
 import { OrganizationFakeSnapshotStartup } from './adapters/outbound/startup/OrganizationFakeSnapshotStartup';
+import { readGrpcServerConfiguration } from './adapters/outbound/config/GrpcServerConfiguration';
+import { GrpcCoordinationIdMetadataAdapter } from './adapters/inbound/grpc/GrpcCoordinationIdMetadataAdapter';
+import { IamAuthorizationGrpcServer } from './adapters/inbound/grpc/IamAuthorizationGrpcServer';
+import { IamAuthorizationHandlers } from './adapters/inbound/grpc/IamAuthorizationHandlers';
+import { PinnedFingerprintBcCallerIdentityResolver } from './adapters/inbound/grpc/PinnedFingerprintBcCallerIdentityResolver';
 import { ResyncOrganizationProjectionService } from './application/organization/ResyncOrganizationProjectionService';
 import { FakeOrganizationSnapshotSourceAdapter } from './adapters/outbound/fake/FakeOrganizationSnapshotSourceAdapter';
 import { SqliteApplicationRuntime } from './adapters/outbound/sqlite/SqliteApplicationRuntime';
@@ -1852,6 +1857,38 @@ const readSqliteDatabasePath = (): string => {
                         uuidV7
                     )
                 ),
+        },
+        {
+            // The inter-BC gRPC transport (ADR-099): off unless `IAM_GRPC_CONFIGURATION_FILE` is set, and then it must
+            // be backed by the human-session services it decides with, never silently half-composed.
+            provide: IamAuthorizationGrpcServer,
+            inject: [
+                IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_AUTHENTICATOR,
+                IAM_DI_TOKENS.CUSTOMER_OPERATION_AUTHORIZER,
+                COMMON_DI_TOKENS.UUID_V7,
+            ],
+            useFactory: (
+                authenticator: AuthenticateCustomerAccessTokenService | null,
+                authorizer: AuthorizeCustomerOperationService | null,
+                uuidV7: UuidV7Port
+            ): IamAuthorizationGrpcServer | null => {
+                const configuration = readGrpcServerConfiguration();
+
+                if (configuration === undefined) {
+                    return null;
+                }
+
+                if (authenticator === null || authorizer === null) {
+                    throw new Error('The IAM gRPC transport requires the customer session configuration.');
+                }
+
+                return new IamAuthorizationGrpcServer(
+                    configuration,
+                    new PinnedFingerprintBcCallerIdentityResolver(configuration.callers),
+                    new IamAuthorizationHandlers(authenticator, authorizer),
+                    new GrpcCoordinationIdMetadataAdapter(uuidV7)
+                );
+            },
         },
         { provide: IAM_DI_TOKENS.MAINTENANCE_LEASES, useExisting: IAM_DI_TOKENS.SQLITE_RUNTIME },
         {

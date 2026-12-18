@@ -31,6 +31,10 @@ Behind the Bearer guard and the customer decision: `GET /admin/roles`, `/admin/r
 
 Keycloak is the upstream credential authenticator behind IAM-owned contracts (ADR-048/049/051; [provider adoption record](19-keycloak-provider-adoption.md)). Machine principals and exact client bindings (at most two active per principal, migrations 014–015; a principal can be retired as a whole with its active bindings by `DELETE /operator/machine-principals/{id}`, ADR-096), the resource/catalog/approval policy (migrations 016–017), an RS256 `typ=at+jwt` machine token (exact `aud`, `bid`, PermissionId scope ceiling, 300 s, 30 s tolerance) and `POST /oauth2/token` (ADR-091): HTTP Basic client authentication, strict form, RFC 6749 errors, `no-store`, 4 KiB body bound, refusals audited as `machine.token.issuance_denied`. Rate limiting is left to the reverse proxy.
 
+### Inter-BC gRPC
+
+`IamAuthorizationGrpcServer` (ADR-099, `adapters/inbound/grpc/`) serves `IntrospectSession`, `CheckPermission` and `CheckPermissions` from the embedded `authorization.proto` for customer access tokens, over mandatory mutual TLS, only when `IAM_GRPC_CONFIGURATION_FILE` is set (otherwise no port is opened; a manifest without the customer session services fails startup). A calling BC is bound by the SHA-256 fingerprint of one of at most two pinned self-signed certificates (`PinnedFingerprintBcCallerIdentityResolver`, behind `BcCallerIdentityResolverPort`), may call only its allowed methods and ask only about its PermissionId namespaces, and shares a bounded admission limit (64 calls by default, then `RESOURCE_EXHAUSTED`). `CheckPermissions` is one OR group decided in one transaction (`AuthorizeCustomerOperationService.executeAny`). No PKI is installed or planned in this repository; the trust material and any later SAN-URI binding come from the infrastructure BC.
+
 ### Organization projection
 
 Source events apply to the local projection (ADR-075, migration 026): revision fence, tombstones that stay deleted, a persisted quarantine for tenants whose customer is unknown, audited status transitions. The quarantine is bounded (1 000 per customer, 10 000 in total, overflow rejected with the audited reason `quarantine-full`) and `ResyncOrganizationProjectionService` applies complete snapshots under a persisted per-source watermark checkpoint with a run trace (ADR-097, migration 028): older snapshots are refused, an unreadable source leaves the projection serving, absent entities are counted and never removed. With `IAM_ORGANIZATION_FAKE_BOOTSTRAP=true` the projection is resynchronized once at startup from the versioned fake snapshot (ADR-076/097). The in-memory `FakeOrganizationAdapter` and the projection are not a real Organization source.
@@ -68,7 +72,7 @@ All on the isolated Keycloak `26.8.2` at port 18081 (realm `iam-passkey-test`, s
 - **Browser TLS trust** (Chrome and the passkey origin) is deferred (decision 2026-12-15). The production Keycloak profile (image, domain/TLS/RP ID, realm, keys, account and passkey policy) is undefined and belongs to Infra/Ops (ADR-098).
 - **Not re-run live:** multi-tab refresh in real tabs, high load over HTTP/TLS with real signing.
 - **Organization:** no real source, transport, inbox (`eventId` deduplication) or resync trigger beyond the fake startup run, all postponed to the external Organization BC integration (ADR-098); Entra ID/Google adapters are future and do not qualify Keycloak.
-- **Transport:** no NATS/JetStream adapter, no gRPC/Protobuf and no mTLS or BC-identity mapping (the `x-ffs2-coordination-id` helpers are not wired to a transport). No audit publication mapping exists for any event.
+- **Transport:** no NATS/JetStream adapter. gRPC serves the three V1 authorization methods for customer access tokens over mandatory mTLS (ADR-099, off unless `IAM_GRPC_CONFIGURATION_FILE` is set); not delivered: the machine credential on gRPC, a SAN-URI binding and any PKI (none is planned in this repository), a reload without restart, decision receipts and a live run with a real BC. No audit publication mapping exists for any event.
 - **Audit gaps** ([inventory G1–G8](16-audit-event-catalog-extension-proposal.md#inventory-of-unaudited-transitions-2026-12-18); G1 is closed by ADR-093 and ADR-094, G2 and G3 by ADR-095, G7 by ADR-096; G5, G6 and G8 are explicitly out of V1: membership removal and tenant-membership status, User deletion, global catalog retirement, role metadata change and authentication-configuration kind replacement).
 - **Authorization gaps:** resource ownership, per-permission scope levels, decision receipts, audit of allows and cache use (a bounded in-process cache primitive exists, no TTL or key contract is qualified).
 - **Operators:** no connection registry, no operator console, no two-person rule for operator grants, no global catalog retirement.
@@ -77,11 +81,11 @@ All on the isolated Keycloak `26.8.2` at port 18081 (realm `iam-passkey-test`, s
 
 ## Verification
 
-`pnpm check` (pnpm `12.15.0`) on 2026-12-18: IAM type-check and 1 319 tests in 176 files, the React sample and browser-client suites, and the production builds, all passing. Live runs never touched a durable IAM database; the optional load suite is `pnpm qualify:load` (ADR-082).
+`pnpm check` (pnpm `12.15.0`) on 2026-12-18: IAM type-check and 1 337 tests in 178 files, the React sample and browser-client suites, and the production builds, all passing. Live runs never touched a durable IAM database; the optional load suite is `pnpm qualify:load` (ADR-082).
 
 ## Next implementation gates
 
-1. Keep business routes closed until a consuming BC needs them; do not claim gRPC/mTLS support from the correlation-only helpers.
+1. Keep business routes closed until a consuming BC needs them. gRPC/mTLS is delivered for customer access tokens only (ADR-099); do not extend it to the machine credential or claim a PKI-backed identity without a new decision.
 2. The real Organization source, transport, inbox and resync trigger are decided with the external Organization BC (ADR-098); the snapshot/watermark contract and the quarantine bound are delivered (ADR-097). Freeze label Unicode and recreation semantics first.
 3. Qualify what remains live: real tabs and HTTP/TLS load. The production Keycloak profile and browser TLS trust are Infra/Ops work (ADR-098).
 4. Complete the contract-gated audit/outbox events and the NATS adapter only after the event format and every BC producer are approved.

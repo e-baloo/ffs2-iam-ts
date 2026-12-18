@@ -1,0 +1,114 @@
+// Copyright (c) 2026 FFS2 IP SAS. All rights reserved.
+// Proprietary and confidential. Licensed under the FFS2 Commercial License.
+// See LICENSE.md for the full license terms.
+
+// IAM authorization service for the business BCs (ADR-099).
+//
+// Every call needs a mutually authenticated TLS connection whose client certificate is pinned to one BC, and a
+// method the BC is allowed to call; both are decided by IAM from its own configuration, never from the request.
+// The user credential travels in the message and is verified by IAM again, so a BC's own "allowed" is never
+// accepted. A technical failure is a gRPC status, never an `OUTCOME_DENIED`.
+//
+// Evolution rules: never reuse a removed tag (use `reserved`), add fields only at the end, and treat any enum
+// value you do not know as a denial (DENIAL_REASON_UNSPECIFIED included).
+syntax = "proto3";
+
+package ffs2.iam.v1;
+
+service IamAuthorization {
+  // Validates a customer access token and returns its safe identity. It never advances the session's activity.
+  rpc IntrospectSession(IntrospectSessionRequest) returns (IntrospectSessionResponse);
+
+  // Decides one exact PermissionId on one target inside the session's customer. An allow records the activity.
+  rpc CheckPermission(CheckPermissionRequest) returns (CheckPermissionResponse);
+
+  // Decides a bounded OR group of exact PermissionIds on one target; the first alternative that passes allows.
+  rpc CheckPermissions(CheckPermissionsRequest) returns (CheckPermissionsResponse);
+}
+
+// The scope of a decision. It is always resolved inside the customer of the session; a request cannot name another.
+message Target {
+  oneof kind {
+    CustomerTarget customer = 1;
+    TenantTarget tenant = 2;
+  }
+}
+
+message CustomerTarget {}
+
+message TenantTarget {
+  string tenant_id = 1;
+}
+
+// Identifiers only; never a credential.
+message Principal {
+  string user_id = 1;
+  string session_id = 2;
+  string customer_id = 3;
+}
+
+enum Outcome {
+  OUTCOME_UNSPECIFIED = 0;
+  OUTCOME_ALLOWED = 1;
+  OUTCOME_DENIED = 2;
+  // The credential is missing, invalid, expired, revoked or no longer matches the persisted session.
+  OUTCOME_UNAUTHENTICATED = 3;
+}
+
+enum DenialReason {
+  DENIAL_REASON_UNSPECIFIED = 0;
+  DENIAL_REASON_INVALID_REQUEST = 1;
+  DENIAL_REASON_PERMISSION_UNKNOWN = 2;
+  DENIAL_REASON_PERMISSION_NOT_APPROVED = 3;
+  DENIAL_REASON_MEMBERSHIP_UNAVAILABLE = 4;
+  DENIAL_REASON_RECENT_PROOF_REQUIRED = 5;
+  DENIAL_REASON_UNKNOWN_PERMISSION = 6;
+  DENIAL_REASON_AMBIGUOUS_PERMISSION = 7;
+  DENIAL_REASON_PERMISSION_SCOPE_NOT_ALLOWED = 8;
+  DENIAL_REASON_NO_ROLE_ASSIGNMENT = 9;
+  DENIAL_REASON_INVALID_ROLE_ASSIGNMENT = 10;
+  DENIAL_REASON_PERMISSION_NOT_IN_ROLE = 11;
+  DENIAL_REASON_EXPLICIT_DENY = 12;
+}
+
+message IntrospectSessionRequest {
+  string user_access_token = 1;
+}
+
+message IntrospectSessionResponse {
+  bool active = 1;
+  // Present only when `active` is true.
+  Principal principal = 2;
+}
+
+message CheckPermissionRequest {
+  string user_access_token = 1;
+  string permission_id = 2;
+  Target target = 3;
+  // Sensitive operations require phishing-resistant proof younger than five minutes.
+  bool require_recent_proof = 4;
+}
+
+message CheckPermissionResponse {
+  Outcome outcome = 1;
+  // Set only when `outcome` is OUTCOME_DENIED.
+  DenialReason reason = 2;
+  // Set only when `outcome` is OUTCOME_ALLOWED.
+  Principal principal = 3;
+}
+
+message CheckPermissionsRequest {
+  string user_access_token = 1;
+  // 1 to 16 distinct exact PermissionIds, combined with OR.
+  repeated string permission_ids = 2;
+  Target target = 3;
+  bool require_recent_proof = 4;
+}
+
+message CheckPermissionsResponse {
+  Outcome outcome = 1;
+  DenialReason reason = 2;
+  Principal principal = 3;
+  // The first listed alternative that passed; set only when `outcome` is OUTCOME_ALLOWED.
+  string matched_permission_id = 4;
+}

@@ -26,6 +26,8 @@ import { parseUuidV7 } from '../../types/UuidV7';
 import type { CustomerAccessTokenClaims } from '../ports/CustomerAccessTokenPort';
 import {
     AuthorizeCustomerOperationService,
+    MAX_PERMISSION_ALTERNATIVES,
+    type AuthorizeAnyCustomerOperationCommand,
     type AuthorizeCustomerOperationCommand,
 } from './AuthorizeCustomerOperationService';
 
@@ -98,6 +100,96 @@ describe('AuthorizeCustomerOperationService', () => {
             fixture.deny('r-3', CUSTOMER_SCOPE, 'crm:orders.read');
             await expect(fixture.service.execute(command())).resolves.toEqual({ status: 'denied', reason: 'explicit-deny' });
             expect(fixture.session()).toEqual(before);
+        });
+    });
+
+    describe('alternatives (OR group)', () => {
+        const any = (permissionIds: string[], overrides: Partial<AuthorizeAnyCustomerOperationCommand> = {}): AuthorizeAnyCustomerOperationCommand => ({
+            accessToken: 'valid',
+            permissionIds,
+            target: { kind: 'customer' },
+            requireRecentProof: false,
+            ...overrides,
+        });
+
+        it('allows on the first listed alternative that passes and records the activity once', async () => {
+            await withFixture(async fixture => {
+                fixture.grant('r-1', CUSTOMER_SCOPE, ['crm:orders.read', 'crm:orders.write'], []);
+                const before = fixture.session().version;
+
+                await expect(fixture.service.executeAny(any(['crm:orders.admin', 'crm:orders.write', 'crm:orders.read']))).resolves.toEqual({
+                    status: 'allowed',
+                    matchedPermissionId: 'crm:orders.write',
+                    principal: { userId: USER, sessionId: SESSION_ID, customerId: ALPHA },
+                });
+                expect(fixture.session().version).toBe(before + 1);
+                expect(fixture.recordDenial).not.toHaveBeenCalled();
+            });
+        });
+
+        it('is never an AND and never an implication: one explicit Deny still refuses only its own alternative', async () => {
+            await withFixture(async fixture => {
+                fixture.grant('r-1', CUSTOMER_SCOPE, ['crm:orders.read', 'crm:orders.write'], []);
+                fixture.deny('r-2', CUSTOMER_SCOPE, 'crm:orders.read');
+
+                await expect(fixture.service.executeAny(any(['crm:orders.read', 'crm:orders.write']))).resolves.toMatchObject({
+                    status: 'allowed',
+                    matchedPermissionId: 'crm:orders.write',
+                });
+                await expect(fixture.service.executeAny(any(['crm:orders.read']))).resolves.toEqual({
+                    status: 'denied',
+                    reason: 'explicit-deny',
+                });
+            });
+        });
+
+        it('denies when none passes with the first reason, audited once, and leaves the session untouched', async () => {
+            await withFixture(async fixture => {
+                fixture.grant('r-1', CUSTOMER_SCOPE, ['crm:orders.write'], []);
+                const before = fixture.session();
+
+                await expect(fixture.service.executeAny(any(['ghost:things.read', 'crm:orders.admin']))).resolves.toEqual({
+                    status: 'denied',
+                    reason: 'permission-unknown',
+                });
+                expect(fixture.session()).toEqual(before);
+                expect(fixture.recordDenial.mock.calls.map(([denial]) => denial)).toEqual([
+                    { principal: { kind: 'user', id: USER }, customerId: ALPHA, permissionId: 'ghost:things.read', reasonCode: 'permission-unknown' },
+                ]);
+            });
+        });
+
+        it('asks for fresh proof when an alternative would pass but for the proof, and does not audit that', async () => {
+            await withFixture(async fixture => {
+                fixture.grant('r-1', CUSTOMER_SCOPE, ['crm:orders.read'], []);
+                fixture.setProofAuthenticatedAt(STALE_PROOF_MS);
+
+                await expect(
+                    fixture.service.executeAny(any(['crm:orders.write', 'crm:orders.read'], { requireRecentProof: true }))
+                ).resolves.toEqual({ status: 'denied', reason: 'recent-proof-required' });
+                expect(fixture.recordDenial).not.toHaveBeenCalled();
+            });
+        });
+
+        it('rejects an empty, oversized, duplicated or malformed group only after authenticating', async () => {
+            await withFixture(async fixture => {
+                fixture.grant('r-1', CUSTOMER_SCOPE, ['crm:orders.read'], []);
+                const before = fixture.session();
+                const tooMany = Array.from({ length: MAX_PERMISSION_ALTERNATIVES + 1 }, (_, index) => `crm:orders.p${index}`);
+
+                for (const group of [[], tooMany, ['crm:orders.read', 'crm:orders.read'], ['crm:orders.read', '*']]) {
+                    await expect(fixture.service.executeAny(any(group)), JSON.stringify(group).slice(0, 40)).resolves.toEqual({
+                        status: 'denied',
+                        reason: 'invalid-request',
+                    });
+                    await expect(fixture.service.executeAny(any(group, { accessToken: 'invalid' }))).resolves.toEqual({
+                        status: 'unauthenticated',
+                    });
+                }
+
+                expect(fixture.session()).toEqual(before);
+                expect(fixture.recordDenial).not.toHaveBeenCalled();
+            });
         });
     });
 

@@ -43,6 +43,18 @@ export type AuthorizeCustomerOperationCommand = Readonly<{
     requireRecentProof: boolean;
 }>;
 
+/** One OR group of exact PermissionIds on one target. */
+export type AuthorizeAnyCustomerOperationCommand = Readonly<{
+    accessToken: string;
+    /** 1 to `MAX_PERMISSION_ALTERNATIVES` distinct exact catalog PermissionIds. */
+    permissionIds: readonly string[];
+    target: CustomerOperationTarget;
+    requireRecentProof: boolean;
+}>;
+
+/** Upper bound of one OR group, so a request cannot make a decision cost more than a fixed number of lookups. */
+export const MAX_PERMISSION_ALTERNATIVES = 16;
+
 /** Stable decision reasons. Unknown future values must be treated as deny by consumers. */
 export type CustomerOperationDenialReason =
     | 'invalid-request'
@@ -51,6 +63,15 @@ export type CustomerOperationDenialReason =
     | 'membership-unavailable'
     | 'recent-proof-required'
     | ScopedRbacDenialReason;
+
+export type AuthorizeAnyCustomerOperationResult =
+    | Exclude<AuthorizeCustomerOperationResult, { status: 'allowed' }>
+    | Readonly<{
+          status: 'allowed';
+          /** The first alternative that passed, in the order the caller listed them. */
+          matchedPermissionId: string;
+          principal: Pick<AuthenticatedCustomerPrincipal, 'userId' | 'sessionId' | 'customerId'>;
+      }>;
 
 export type AuthorizeCustomerOperationResult =
     | Readonly<{ status: 'unauthenticated' }>
@@ -88,18 +109,54 @@ export class AuthorizeCustomerOperationService {
     }
 
     async execute(command: AuthorizeCustomerOperationCommand): Promise<AuthorizeCustomerOperationResult> {
-        if (typeof command?.accessToken !== 'string' || command.accessToken.length === 0) {
+        const result = await this.evaluate(command.accessToken, [command.permissionId], command.target, command.requireRecentProof);
+
+        return result.status === 'allowed' ? Object.freeze({ status: 'allowed' as const, principal: result.principal }) : result;
+    }
+
+    /**
+     * Decides a bounded OR group of exact PermissionIds on one target in one transaction (ADR-099): the first
+     * alternative that passes allows and records the session activity once; when none passes the request is denied
+     * with the reason of the alternative closest to success. Never an AND, never an implication between permissions.
+     */
+    async executeAny(command: AuthorizeAnyCustomerOperationCommand): Promise<AuthorizeAnyCustomerOperationResult> {
+        const alternatives = command?.permissionIds;
+
+        if (
+            !Array.isArray(alternatives) ||
+            alternatives.length === 0 ||
+            alternatives.length > MAX_PERMISSION_ALTERNATIVES ||
+            new Set(alternatives).size !== alternatives.length
+        ) {
+            // An empty group still authenticates first, so an unauthenticated caller learns nothing about the shape.
+            return this.evaluate(command?.accessToken, [], command?.target, command?.requireRecentProof);
+        }
+
+        return this.evaluate(command.accessToken, alternatives, command.target, command.requireRecentProof);
+    }
+
+    private async evaluate(
+        accessToken: string,
+        permissionIds: readonly string[],
+        target: CustomerOperationTarget,
+        requireRecentProof: boolean
+    ): Promise<AuthorizeAnyCustomerOperationResult> {
+        if (typeof accessToken !== 'string' || accessToken.length === 0) {
             return UNAUTHENTICATED;
         }
 
-        const claims = await this.accessTokens.verifyCustomerAccessToken(command.accessToken, this.readNowSeconds());
+        const claims = await this.accessTokens.verifyCustomerAccessToken(accessToken, this.readNowSeconds());
 
         if (claims === undefined) {
             return UNAUTHENTICATED;
         }
 
-        const refused: { userId?: string; customerId?: AuthenticatedCustomerPrincipal['customerId'] } = {};
-        const result = this.unitOfWork.runInTransaction(transaction => {
+        const refused: {
+            userId?: string;
+            customerId?: AuthenticatedCustomerPrincipal['customerId'];
+            permissionId?: string;
+        } = {};
+        const result = this.unitOfWork.runInTransaction((transaction): AuthorizeAnyCustomerOperationResult => {
             // Sampled after BEGIN IMMEDIATE so every freshness check uses this serialized transaction's time.
             const nowSeconds = this.readNowSeconds();
             const principal = resolveAuthenticatedCustomerPrincipal(transaction, claims, nowSeconds);
@@ -108,13 +165,51 @@ export class AuthorizeCustomerOperationService {
                 return UNAUTHENTICATED;
             }
 
-            const denial = this.decide(transaction, principal, command, nowSeconds * 1_000);
+            // A malformed alternative invalidates the whole group wherever it sits, so a later typo is not hidden by an
+            // earlier allow.
+            if (permissionIds.length === 0 || !permissionIds.every(isValidPermissionId)) {
+                return deny('invalid-request');
+            }
 
-            if (denial !== undefined) {
+            let chosen: { denial: Extract<AuthorizeCustomerOperationResult, { status: 'denied' }>; permissionId: string } | undefined;
+            let matched: string | undefined;
+
+            for (const permissionId of permissionIds) {
+                const denial = this.decide(
+                    transaction,
+                    principal,
+                    { accessToken, permissionId, target, requireRecentProof },
+                    nowSeconds * 1_000
+                );
+
+                if (denial === undefined) {
+                    matched = permissionId;
+                    break;
+                }
+
+                if (denial.status !== 'denied') {
+                    return denial;
+                }
+
+                // A bad target or proof flag is the same for every alternative; otherwise the most actionable refusal wins.
+                if (denial.reason === 'invalid-request') {
+                    return denial;
+                }
+
+                if (chosen === undefined || (denial.reason === 'recent-proof-required' && chosen.denial.reason !== 'recent-proof-required')) {
+                    chosen = { denial, permissionId };
+                }
+            }
+
+            if (matched === undefined) {
                 refused.userId = principal.userId;
                 refused.customerId = principal.customerId;
 
-                return denial;
+                if (chosen !== undefined) {
+                    refused.permissionId = chosen.permissionId;
+                }
+
+                return chosen?.denial ?? deny('invalid-request');
             }
 
             const activity = transaction.sessions.recordAuthorizedActivity(principal.sessionId, nowSeconds * 1_000);
@@ -125,6 +220,7 @@ export class AuthorizeCustomerOperationService {
 
             return Object.freeze({
                 status: 'allowed' as const,
+                matchedPermissionId: matched,
                 principal: Object.freeze({
                     userId: principal.userId,
                     sessionId: principal.sessionId,
@@ -139,12 +235,13 @@ export class AuthorizeCustomerOperationService {
             result.reason !== 'invalid-request' &&
             result.reason !== 'recent-proof-required' &&
             refused.userId !== undefined &&
-            refused.customerId !== undefined
+            refused.customerId !== undefined &&
+            refused.permissionId !== undefined
         ) {
             this.denials?.record({
                 principal: { kind: 'user', id: refused.userId },
                 customerId: refused.customerId,
-                permissionId: command.permissionId,
+                permissionId: refused.permissionId,
                 reasonCode: result.reason,
             });
         }
@@ -158,7 +255,7 @@ export class AuthorizeCustomerOperationService {
         principal: AuthenticatedCustomerPrincipal,
         command: AuthorizeCustomerOperationCommand,
         nowMs: number
-    ): AuthorizeCustomerOperationResult | undefined {
+    ): RefusedOperationResult | undefined {
         const permissionId = command.permissionId;
 
         if (!isValidPermissionId(permissionId) || typeof command.requireRecentProof !== 'boolean') {
@@ -238,7 +335,7 @@ export class AuthorizeCustomerOperationService {
         transaction: IamTransactionPort,
         principal: AuthenticatedCustomerPrincipal,
         permissionId: string
-    ): AuthorizeCustomerOperationResult | undefined {
+    ): RefusedOperationResult | undefined {
         const namespace = permissionId.split(/[:.]/, 1)[0] ?? '';
 
         // Any `bc-iam` identifier that is not a built-in administrative permission is unknown and denied.
@@ -302,7 +399,9 @@ export class AuthorizeCustomerOperationService {
 
 const ALL_SCOPE_LEVELS = ['platform', 'customer', 'tenant'] as const;
 
-const UNAUTHENTICATED: AuthorizeCustomerOperationResult = Object.freeze({ status: 'unauthenticated' });
+type RefusedOperationResult = Exclude<AuthorizeCustomerOperationResult, { status: 'allowed' }>;
 
-const deny = (reason: CustomerOperationDenialReason): AuthorizeCustomerOperationResult =>
+const UNAUTHENTICATED: RefusedOperationResult = Object.freeze({ status: 'unauthenticated' });
+
+const deny = (reason: CustomerOperationDenialReason): RefusedOperationResult =>
     Object.freeze({ status: 'denied', reason });

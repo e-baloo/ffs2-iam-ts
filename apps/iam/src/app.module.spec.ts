@@ -11,9 +11,11 @@
  */
 
 import { generateKeyPairSync } from 'node:crypto';
+import { createServer } from 'node:net';
 import { chmodSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { ChannelCredentials, status as grpcStatus, type ServiceError } from '@grpc/grpc-js';
 import { MODULE_METADATA } from '@nestjs/common/constants';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { decodeProtectedHeader, SignJWT } from 'jose';
@@ -34,6 +36,9 @@ import { LogoutCustomerSessionService } from './application/sessions/LogoutCusto
 import { ProviderAccountStatusSynchronizationScheduler } from './adapters/outbound/scheduling/ProviderAccountStatusSynchronizationScheduler';
 import { ReloadCustomerAccessTokenRuntimeConfigurationService } from './application/configuration/ReloadCustomerAccessTokenRuntimeConfigurationService';
 import { AppModule } from './app.module';
+import { createSelfSignedTestCertificate } from './adapters/inbound/grpc/GrpcTestCertificates';
+import { IamAuthorizationGrpcServer } from './adapters/inbound/grpc/IamAuthorizationGrpcServer';
+import { loadIamAuthorizationClient } from './adapters/inbound/grpc/IamAuthorizationProto';
 import type { KeycloakHumanLoginFlowPort } from './application/authentication/KeycloakHumanLoginFlowPort';
 import { AdminMembershipsController } from './adapters/inbound/http/AdminMembershipsController';
 import { OperatorAuthController } from './adapters/inbound/http/OperatorAuthController';
@@ -84,6 +89,7 @@ const IAM_KEY_ID = 'synthetic-iam-signing-key';
 
 const CONFIGURATION_KEYS = [
     'IAM_ORGANIZATION_FAKE_BOOTSTRAP',
+    'IAM_GRPC_CONFIGURATION_FILE',
     'IAM_KEYCLOAK_STATUS_ISSUER',
     'IAM_KEYCLOAK_STATUS_CLIENT_ID',
     'IAM_KEYCLOAK_STATUS_CLIENT_SECRET',
@@ -291,6 +297,58 @@ describe('AppModule human HTTP transport composition', () => {
                 })
             ).rejects.toThrow('The Keycloak operator-login configuration is invalid.');
         });
+    });
+
+    it('opens no gRPC port without configuration and refuses a configuration it cannot back or trust', async () => {
+        const directory = mkdtempSync(join(tmpdir(), 'iam-grpc-module-'));
+
+        try {
+            const off = await composeWith({});
+
+            try {
+                expect(off.get(IamAuthorizationGrpcServer)).toBeNull();
+            } finally {
+                await off.close();
+            }
+
+            const broken = join(directory, 'grpc.json');
+
+            writeFileSync(broken, '{}', { mode: 0o600 });
+            await expect(composeWith({ IAM_GRPC_CONFIGURATION_FILE: broken })).rejects.toThrow('The IAM gRPC configuration is invalid.');
+
+            // A valid manifest without the customer session services must not leave a half-composed transport.
+            const server = createSelfSignedTestCertificate({ commonName: 'iam', dnsNames: ['localhost'] });
+            const caller = createSelfSignedTestCertificate({ commonName: 'crm' });
+            const write = (name: string, content: string): string => {
+                const path = join(directory, name);
+
+                writeFileSync(path, content, { mode: 0o600 });
+
+                return path;
+            };
+            const valid = write(
+                'valid.json',
+                JSON.stringify({
+                    version: 1,
+                    serverCertificateFile: write('server.pem', server.certificatePem),
+                    serverPrivateKeyFile: write('server.key', server.privateKeyPem),
+                    callers: [
+                        {
+                            bcId: 'crm',
+                            certificateFiles: [write('crm.pem', caller.certificatePem)],
+                            methods: ['CheckPermission'],
+                            permissionNamespaces: ['crm'],
+                        },
+                    ],
+                })
+            );
+
+            await expect(composeWith({ IAM_GRPC_CONFIGURATION_FILE: valid })).rejects.toThrow(
+                'The IAM gRPC transport requires the customer session configuration.'
+            );
+        } finally {
+            rmSync(directory, { recursive: true, force: true });
+        }
     });
 
     it('loads the HTTP configuration on its own without enabling any login service', async () => {
@@ -543,6 +601,35 @@ describe('AppModule ordinary human-login composition', () => {
                 IAM_KEYCLOAK_STATUS_CLIENT_SECRET: 'synthetic-status-reader-secret',
             });
 
+            const grpcServer = createSelfSignedTestCertificate({ commonName: 'iam', dnsNames: ['localhost'] });
+            const grpcCrm = createSelfSignedTestCertificate({ commonName: 'crm' });
+            const grpcPort = await freePort();
+            const grpcFile = (name: string, content: string): string => {
+                const path = join(directory, name);
+
+                writeFileSync(path, content, { mode: 0o600 });
+
+                return path;
+            };
+            const grpcConfigurationFile = grpcFile(
+                'grpc.json',
+                JSON.stringify({
+                    version: 1,
+                    listen: { host: '127.0.0.1', port: grpcPort },
+                    serverCertificateFile: grpcFile('grpc-server.pem', grpcServer.certificatePem),
+                    serverPrivateKeyFile: grpcFile('grpc-server.key', grpcServer.privateKeyPem),
+                    callers: [
+                        {
+                            bcId: 'crm',
+                            certificateFiles: [grpcFile('grpc-crm.pem', grpcCrm.certificatePem)],
+                            methods: ['IntrospectSession', 'CheckPermission'],
+                            permissionNamespaces: ['crm'],
+                        },
+                    ],
+                })
+            );
+
+            process.env.IAM_GRPC_CONFIGURATION_FILE = grpcConfigurationFile;
             globalThis.fetch = syntheticFetch;
             testingModule = await Test.createTestingModule({ imports: [AppModule] })
                 .overrideProvider(IAM_DI_TOKENS.SQLITE_DATABASE_PATH)
@@ -735,6 +822,50 @@ describe('AppModule ordinary human-login composition', () => {
                     customer_id: CUSTOMER_ID,
                 },
             ]);
+
+            // ADR-099: the composed gRPC transport decides with the same services over real mutual TLS.
+            const grpcClient = new (loadIamAuthorizationClient())(
+                `127.0.0.1:${testingModule.get(IamAuthorizationGrpcServer).port}`,
+                ChannelCredentials.createSsl(
+                    Buffer.from(grpcServer.certificatePem),
+                    Buffer.from(grpcCrm.privateKeyPem),
+                    Buffer.from(grpcCrm.certificatePem)
+                ),
+                { 'grpc.ssl_target_name_override': 'localhost' }
+            );
+            const grpcCall = (method: string, body: Record<string, unknown>) =>
+                new Promise<{ error: ServiceError | null; response: Record<string, unknown> | undefined }>(resolve => {
+                    (grpcClient as unknown as Record<string, (...args: unknown[]) => void>)[method]!(
+                        body,
+                        { deadline: Date.now() + 5_000 },
+                        (error: ServiceError | null, response?: Record<string, unknown>) => resolve({ error, response })
+                    );
+                });
+
+            try {
+                expect((await grpcCall('IntrospectSession', { userAccessToken: loginResult.value.accessToken })).response).toMatchObject({
+                    active: true,
+                    principal: { userId: USER_ID, customerId: CUSTOMER_ID, sessionId: loginResult.value.sessionId },
+                });
+                expect((await grpcCall('IntrospectSession', { userAccessToken: 'not-a-token' })).response).toMatchObject({ active: false });
+                // The same fail-closed answer as the in-process decision above: no catalog is imported.
+                expect(
+                    (
+                        await grpcCall('CheckPermission', {
+                            userAccessToken: loginResult.value.accessToken,
+                            permissionId: 'crm:contact.read',
+                            target: { customer: {} },
+                        })
+                    ).response
+                ).toMatchObject({ outcome: 'OUTCOME_DENIED', reason: 'DENIAL_REASON_PERMISSION_UNKNOWN' });
+                // Not in the BC's allowlist: refused before any decision, with a status and no body.
+                expect(
+                    (await grpcCall('CheckPermissions', { userAccessToken: loginResult.value.accessToken, permissionIds: ['crm:contact.read'], target: { customer: {} } }))
+                        .error?.code
+                ).toBe(grpcStatus.PERMISSION_DENIED);
+            } finally {
+                grpcClient.close();
+            }
 
             // The synthetic user is not a platform operator, so every wired role-management use case must refuse it.
             expect(
@@ -954,6 +1085,18 @@ describe('AppModule ordinary human-login composition', () => {
         }
     });
 });
+
+const freePort = (): Promise<number> =>
+    new Promise((resolve, reject) => {
+        const probe = createServer();
+
+        probe.once('error', reject);
+        probe.listen(0, '127.0.0.1', () => {
+            const address = probe.address();
+
+            probe.close(() => (typeof address === 'object' && address !== null ? resolve(address.port) : reject(new Error('No port.'))));
+        });
+    });
 
 const setUserStatus = (filename: string, status: 'active' | 'suspended'): void => {
     const unitOfWork = new SqliteUnitOfWorkAdapter<undefined>(filename, () => undefined);

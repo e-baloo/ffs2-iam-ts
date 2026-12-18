@@ -178,7 +178,7 @@ The root `mise.toml` provides Node.js `26` and pnpm `12` pins. The workspace loc
 | Build and type checking | Vite builds the Node/NestJS application after decorator/metadata and runtime-dependency qualification; run a separate TypeScript type check in CI |
 | Test runner | Vitest for unit, integration, and end-to-end tests; qualify NestJS decorator/metadata transforms |
 | HTTP / OpenAPI | NestJS HTTP adapter; public OpenAPI and Swagger UI generated from the same Zod-backed contract |
-| gRPC | NestJS microservices with versioned Protobuf and a generated TypeScript client/server integration; qualify per-BC mTLS, certificates, deadlines, cancellation, and method allowlists in an early spike |
+| gRPC | `@grpc/grpc-js` and `@grpc/proto-loader` behind a thin inbound adapter (`adapters/inbound/grpc/`, ADR-099) with the versioned Protobuf embedded in the bundle; per-BC mTLS by pinned certificate fingerprint and method/namespace allowlists are delivered, deadlines and cancellation are left to the calling client |
 | SQLite / PostgreSQL | Explicit SQL and mappings, versioned engine-specific migrations, no ORM or automatic schema synchronization |
 | IAM in-process cache | Bounded memory cache with explicit TTL, capacity, and version fencing; the current standalone primitive uses native `Map`, while production integration and any external-library choice follow qualification. Separate from the optional per-BC authorization cache under R51. |
 | NATS JetStream | Deferred: add a maintained Node.js client, durable acknowledgements, and bounded relay workers after the audit-event schema and subject ACL contract are frozen. The current local fake only logs and never marks events durably published. |
