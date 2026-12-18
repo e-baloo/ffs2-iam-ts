@@ -56,7 +56,14 @@ import type {
     PublishedAuditCandidate,
 } from '../../../application/ports/AuditRetentionMaintenancePort';
 
-/** Owns the process SQLite connection and refuses startup unless bundled migrations succeed. */
+/**
+ * How a process treats the schema when it opens the database: `migrate` applies the bundled migrations and
+ * refuses startup if they fail; `require-current` never writes the schema and refuses startup unless every
+ * bundled migration is already applied (the processes started beside a dedicated migration run).
+ */
+export type SqliteSchemaMode = 'migrate' | 'require-current';
+
+/** Owns the process SQLite connection and refuses startup unless the schema is as the mode requires. */
 export class SqliteApplicationRuntime
     implements
         IamUnitOfWorkPort,
@@ -77,7 +84,8 @@ export class SqliteApplicationRuntime
     constructor(
         filename: string,
         auditWriteMetrics: AuditWriteMetricsPort = new InMemoryAuditWriteMetricsAdapter(),
-        auditFailureLogger: AuditFailureLoggerPort = new ConsoleAuditFailureLoggerAdapter()
+        auditFailureLogger: AuditFailureLoggerPort = new ConsoleAuditFailureLoggerAdapter(),
+        schemaMode: SqliteSchemaMode = 'migrate'
     ) {
         this.auditWriteMetrics = auditWriteMetrics;
         this.auditFailureLogger = auditFailureLogger;
@@ -101,10 +109,13 @@ export class SqliteApplicationRuntime
         );
 
         try {
-            new SqliteMigrationRunner(
-                unitOfWork.connectionForInfrastructure,
-                IAM_SQLITE_MIGRATIONS
-            ).migrate();
+            const migrations = new SqliteMigrationRunner(unitOfWork.connectionForInfrastructure, IAM_SQLITE_MIGRATIONS);
+
+            if (schemaMode === 'migrate') {
+                migrations.migrate();
+            } else {
+                migrations.assertCurrent();
+            }
         } catch (error) {
             unitOfWork.close();
             throw error;

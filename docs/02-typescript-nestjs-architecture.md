@@ -59,7 +59,7 @@ Use the pnpm workspace for package management and workspace-level scripts. Start
 - `adapters`: NestJS inbound handlers and outbound technology implementations.
 - `main.ts` / root module: configuration, dependency composition, lifecycle, health, and supervised workers.
 
-V1 runs HTTP, gRPC, the integrated fake Organization adapter, and the outbox relay in one process. No separate Customer/Tenant service is required. The organization event consumer/snapshot simulator remains a contract/integration-test harness; the fake profile is ready without a real Organization connection. Enabled background workers must be supervised, bounded, cancellable, and covered by graceful shutdown. A failed critical worker must affect readiness and be observable, not silently disappear as an unobserved background task.
+V1 can run HTTP, gRPC, the integrated fake Organization adapter, and the background work in one process (`main.js`, role `all`) or as separate processes with one entry point per role: `main-api.js`, `main-grpc.js`, `main-worker.js` and the one-shot `main-migrate.js` (ADR-101). No separate Customer/Tenant service is required. The organization event consumer/snapshot simulator remains a contract/integration-test harness; the fake profile is ready without a real Organization connection. Enabled background workers must be supervised, bounded, cancellable, and covered by graceful shutdown. A failed critical worker must affect readiness and be observable, not silently disappear as an unobserved background task.
 
 ## NestJS and Zod v4 boundary rules
 

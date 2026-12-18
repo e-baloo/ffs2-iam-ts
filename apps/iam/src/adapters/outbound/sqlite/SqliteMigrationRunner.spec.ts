@@ -160,6 +160,40 @@ describe('SQLite migration runner', () => {
         });
     });
 
+    it('checks without writing that every migration is applied, for processes that must not migrate', () => {
+        const directory = mkdtempSync(join(tmpdir(), 'ffs2-iam-migrations-current-'));
+        const unitOfWork = new SqliteUnitOfWorkAdapter(join(directory, 'migrations.sqlite'), () => undefined);
+
+        try {
+            const connection = unitOfWork.connectionForInfrastructure;
+            const reason = (migrations: readonly SqliteMigrationDefinition[]): unknown => {
+                try {
+                    new SqliteMigrationRunner(connection, migrations).assertCurrent();
+                } catch (error) {
+                    return error instanceof SqliteMigrationError ? [error.reason, error.version] : error;
+                }
+
+                return 'current';
+            };
+
+            // Never migrated: outdated, and the check created no history.
+            expect(reason([MIGRATION_ONE])).toEqual(['schema-outdated', 1]);
+            expect(connection.prepare("SELECT count(*) AS n FROM sqlite_master WHERE name = 'iam_schema_migrations'").get()).toEqual({ n: 0 });
+
+            new SqliteMigrationRunner(connection, [MIGRATION_ONE]).migrate();
+            expect(reason([MIGRATION_ONE])).toBe('current');
+
+            // A binary with a newer migration than the database refuses; an older binary refuses too.
+            expect(reason([MIGRATION_ONE, MIGRATION_TWO])).toEqual(['schema-outdated', 2]);
+            new SqliteMigrationRunner(connection, [MIGRATION_ONE, MIGRATION_TWO]).migrate();
+            expect(reason([MIGRATION_ONE])).toEqual(['unknown-applied-version', 2]);
+            expect(reason([MIGRATION_ONE, { ...MIGRATION_TWO, sql: `${MIGRATION_TWO.sql} ` }])).toEqual(['checksum-mismatch', 2]);
+        } finally {
+            unitOfWork.close();
+            rmSync(directory, { recursive: true, force: true });
+        }
+    });
+
     it('rejects non-ordered, duplicate, empty, or invalid migration definitions', () => {
         withDatabase((connection) => {
             expect(

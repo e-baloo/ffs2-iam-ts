@@ -10,6 +10,7 @@
  * See LICENSE.md for the full license terms.
  */
 
+import type { IamProcessRole } from '../../../process/ProcessRole';
 import { createDiToken } from '../../../types/DiToken';
 import type { ClockPort } from '../ClockPort';
 import type { AuditWriteMetricsPort } from '../AuditWriteMetricsPort';
@@ -110,6 +111,7 @@ export const COMMON_DI_TOKENS = Object.freeze({
 
 /** IAM composition tokens; configuration does not widen business identifier types. */
 export const IAM_DI_TOKENS = Object.freeze({
+    PROCESS_ROLE: createDiToken<IamProcessRole>({ bc: 'iam', binding: 'process-role' }),
     SQLITE_DATABASE_PATH: createDiToken<string>({ bc: 'iam', binding: 'sqlite-database-path' }),
     SQLITE_RUNTIME: createDiToken<IamUnitOfWorkPort>({ bc: 'iam', binding: 'sqlite-runtime' }),
     OUTBOX_DELIVERY: createDiToken<OutboxDeliveryPort>({ bc: 'iam', binding: 'outbox-delivery' }),

@@ -1,3 +1,16 @@
+x-iam-process: &iam-process
+  image: ffs2-iam-dev
+  build:
+    context: .
+    dockerfile: deploy/compose/Dockerfile.dev
+  environment: &iam-process-environment
+    NODE_ENV: development
+    IAM_DATABASE_PATH: /var/lib/iam/iam.sqlite
+  volumes:
+    - iam-data:/var/lib/iam
+  networks:
+    - iam-dev
+
 services:
   iam:
     build:
@@ -23,6 +36,67 @@ services:
       start_period: 5s
     networks:
       - iam-dev
+
+  # The same image run as separate processes (ADR-101), for `docker compose --profile split up -d iam-migrate iam-api
+  # iam-grpc iam-worker`. Name the services: the all-in-one `iam` above shares their volume and must not run beside
+  # them. They share one SQLite file on one volume, which is development-only (ADR-002); caddy still targets `iam`.
+  iam-migrate:
+    <<: *iam-process
+    profiles: ["split"]
+    command: ["node", "apps/iam/dist/main-migrate.js"]
+    restart: "no"
+
+  iam-api:
+    <<: *iam-process
+    profiles: ["split"]
+    command: ["node", "apps/iam/dist/main-api.js"]
+    environment:
+      <<: *iam-process-environment
+      PORT: "3000"
+    depends_on:
+      iam-migrate:
+        condition: service_completed_successfully
+    expose:
+      - "3000"
+    healthcheck: &iam-split-healthcheck
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:' + process.env.PORT + '/health/ready').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 5s
+
+  iam-grpc:
+    <<: *iam-process
+    profiles: ["split"]
+    command: ["node", "apps/iam/dist/main-grpc.js"]
+    environment:
+      <<: *iam-process-environment
+      PORT: "3001"
+    depends_on:
+      iam-migrate:
+        condition: service_completed_successfully
+    expose:
+      - "3001"
+      - "50051"
+    healthcheck: *iam-split-healthcheck
+
+  iam-worker:
+    <<: *iam-process
+    profiles: ["split"]
+    command: ["node", "apps/iam/dist/main-worker.js"]
+    environment:
+      <<: *iam-process-environment
+      PORT: "3002"
+    depends_on:
+      iam-migrate:
+        condition: service_completed_successfully
+    expose:
+      - "3002"
+    healthcheck: *iam-split-healthcheck
 
   caddy:
     image: caddy:2.10.2-alpine

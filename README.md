@@ -27,6 +27,18 @@ The main development Compose stack starts without creating a `.env` file and wit
 docker compose up --build -d
 ```
 
+The IAM bundle has one entry point per process role (ADR-101); `apps/iam/dist/main.js` runs every role in one process and is what Compose starts by default. To run the roles as separate processes, migrate once and then start the others (each serves `/health/live` and `/health/ready` on `PORT`, default 3000 for `api`, 3001 for `grpc`, 3002 for `worker`):
+
+```sh
+pnpm --filter @ffs2/iam build
+pnpm --filter @ffs2/iam migrate        # applies the migrations and exits; the roles below refuse an outdated database
+pnpm --filter @ffs2/iam start:api      # HTTP surface, API documentation
+pnpm --filter @ffs2/iam start:grpc     # inter-BC gRPC over mutual TLS (needs IAM_GRPC_CONFIGURATION_FILE), health only on HTTP
+pnpm --filter @ffs2/iam start:worker   # retention cleanups, provider status synchronisation, fake Organization bootstrap
+```
+
+They must share the same `IAM_DATABASE_PATH` and configuration; a key reload by `SIGHUP` has to be sent to every process that signs or verifies tokens (`api` and `grpc`). In Compose, `docker compose --profile split up -d iam-migrate iam-api iam-grpc iam-worker` does the same on one development volume (name the services: the all-in-one `iam` shares that volume and must not run beside them).
+
 Compose sets `NODE_ENV=development`, `PORT=3000`, and `IAM_DATABASE_PATH=/var/lib/iam/iam.sqlite` for the IAM container. The database is stored in the `iam-data` named volume. The variables below are optional overrides or are needed only to enable additional integrations.
 
 The main Compose file currently passes only those three IAM settings to the container; a root `.env` file is used for Compose port substitutions, not automatically loaded as the IAM process environment. To enable an optional IAM integration in Compose, explicitly pass its settings and mount any secret files through an approved Compose override or runtime secret mechanism.
@@ -36,7 +48,7 @@ The main Compose file currently passes only those three IAM settings to the cont
 | Variable | Used by | Default / accepted values | Purpose |
 | --- | --- | --- | --- |
 | `NODE_ENV` | IAM | Compose sets `development`; `production` changes runtime composition | Disables the local console outbox publisher in production. The local Keycloak bootstrap flow is forbidden in production. |
-| `PORT` | IAM | `3000`; integer `1`–`65535` | HTTP listener port inside the IAM container. |
+| `PORT` | IAM | `3000` for `main.js` and `api`, `3001` for `grpc`, `3002` for `worker`; integer `1`–`65535` | HTTP listener port of the process (the business routes for `api`, only the health routes for `grpc` and `worker`). |
 | `IAM_DATABASE_PATH` | IAM | `/var/lib/iam/iam.sqlite` in Compose | SQLite database file path. The parent directory must be writable and persistent. |
 | `IAM_GRPC_CONFIGURATION_FILE` | IAM, optional | Absolute path of a JSON manifest | Off when absent (no gRPC port is opened). Otherwise serves `IntrospectSession`, `CheckPermission`, `CheckPermissions` and `CheckMachinePermission` over mandatory mutual TLS (ADR-099, ADR-100). The manifest (`version: 1`) names `serverCertificateFile` and `serverPrivateKeyFile`, an optional `listen` (`host`, `port`, default `0.0.0.0:50051`), an optional `maxConcurrentCalls` (default 64) and `callers`: per BC, `bcId`, one or two self-signed non-CA `certificateFiles` with distinct subjects (current and next, pinned by SHA-256 fingerprint), the allowed `methods`, the PermissionId `permissionNamespaces` it may ask about and, if and only if `CheckMachinePermission` is allowed, its exact `machineResource` (the audience of the machine tokens it consumes, unique per BC). Requires the customer session configuration; unknown keys, duplicates and unreadable files stop startup, and a change needs a restart. |
 | `IAM_OPENAPI_ENABLED` | IAM, optional | `true` (default) or `false` | Publishes the generated OpenAPI document at `/api-docs/openapi.json` and Swagger UI at `/api-docs`, readable without login. `false` removes both (404); any other value stops startup. |

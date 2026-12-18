@@ -50,14 +50,22 @@ const nestTypeScriptTransform = (): Plugin => ({
 export default defineConfig({
     plugins: [nestTypeScriptTransform()],
     build: {
-        ssr: 'src/main.ts',
+        // One bundle per process role (ADR-101): `main.js` runs every role, the others run exactly one.
+        ssr: true,
         target: 'es2022',
         outDir: 'dist',
         emptyOutDir: true,
         rollupOptions: {
+            input: {
+                main: 'src/main.ts',
+                'main-api': 'src/main-api.ts',
+                'main-grpc': 'src/main-grpc.ts',
+                'main-worker': 'src/main-worker.ts',
+                'main-migrate': 'src/main-migrate.ts',
+            },
             output: {
                 format: 'es',
-                entryFileNames: 'main.js',
+                entryFileNames: '[name].js',
             },
         },
     },

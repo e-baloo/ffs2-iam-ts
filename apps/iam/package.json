@@ -4,6 +4,11 @@
   "type": "module",
   "scripts": {
     "build": "vite build",
+    "start": "node dist/main.js",
+    "start:api": "node dist/main-api.js",
+    "start:grpc": "node dist/main-grpc.js",
+    "start:worker": "node dist/main-worker.js",
+    "migrate": "node dist/main-migrate.js",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "test:watch": "vitest",

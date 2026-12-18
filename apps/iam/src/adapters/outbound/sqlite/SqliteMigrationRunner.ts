@@ -39,6 +39,7 @@ export type SqliteMigrationErrorReason =
     | 'history-gap'
     | 'checksum-mismatch'
     | 'migration-failed'
+    | 'schema-outdated'
     | 'database-error';
 
 /** Safe startup failure that identifies the migration version but not SQL or paths. */
@@ -106,6 +107,35 @@ export class SqliteMigrationRunner {
 
         try {
             return transaction.immediate();
+        } catch (error) {
+            if (error instanceof SqliteMigrationError) {
+                throw error;
+            }
+
+            throw new SqliteMigrationError('database-error');
+        }
+    }
+
+    /**
+     * Read-only counterpart of `migrate()` for processes that must never change the schema: it validates the
+     * history exactly like `migrate()` and fails when any bundled migration is still pending.
+     */
+    assertCurrent(): void {
+        try {
+            const history = this.connection
+                .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'iam_schema_migrations'")
+                .get();
+
+            // A database nobody has migrated has no history at all: that is outdated, not a corrupt history.
+            if (history === undefined) {
+                throw new SqliteMigrationError('schema-outdated', this.migrations[0]?.version);
+            }
+
+            const pending = this.validateHistory(this.readAppliedMigrations());
+
+            if (pending.length > 0) {
+                throw new SqliteMigrationError('schema-outdated', pending[0]?.version);
+            }
         } catch (error) {
             if (error instanceof SqliteMigrationError) {
                 throw error;
