@@ -30,6 +30,8 @@ export type MachineBindingCreationDenialReason =
 
 export type MachineBindingRetirementDenialReason = 'actor-not-authorized' | 'binding-not-found' | 'invalid-command';
 
+export type MachinePrincipalRetirementDenialReason = 'actor-not-authorized' | 'principal-not-found' | 'invalid-command';
+
 export type MachineTokenIssuanceDenialReason = 'invalid-request' | 'invalid-client' | 'invalid-scope' | 'invalid-target';
 
 export type MachinePrincipalAuditContext = {
@@ -56,6 +58,12 @@ export type MachinePrincipalAuditEventFactoryPort = {
         occurredAtMs: number;
         context: MachinePrincipalAuditContext;
         reasonCode: MachinePrincipalCreationDenialReason;
+    }>): AuditEvent;
+    principalRetired(input: MachinePrincipalAuditInput): AuditEvent;
+    principalRetirementDenied(input: Readonly<{
+        occurredAtMs: number;
+        context: MachinePrincipalAuditContext;
+        reasonCode: MachinePrincipalRetirementDenialReason;
     }>): AuditEvent;
     bindingCreated(input: MachineBindingAuditInput): AuditEvent;
     bindingCreationDenied(input: Readonly<{

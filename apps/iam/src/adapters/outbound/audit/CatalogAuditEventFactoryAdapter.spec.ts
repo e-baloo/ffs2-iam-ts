@@ -503,6 +503,36 @@ describe('approved catalog audit event factories', () => {
         });
         expect(retirementDenied).not.toHaveProperty('subject');
 
+        // Principal retirement (ADR-096): the success names the principal and its customer, a denial names no target.
+        expect(factory.principalRetired({ ...principalInput, occurredAtMs: 4_004 })).toEqual({
+            eventId,
+            schemaVersion: 1,
+            occurredAtMs: 4_004,
+            action: 'machine.principal.retired',
+            reasonCode: 'completed',
+            origin: 'internal',
+            actor,
+            subject: { type: 'machine-principal', id: servicePrincipalId },
+            scope: { customerId },
+            coordinationId,
+        });
+        const principalRetirementDenied = factory.principalRetirementDenied({
+            occurredAtMs: 4_004,
+            context,
+            reasonCode: 'principal-not-found',
+        });
+        expect(principalRetirementDenied).toMatchObject({
+            action: 'machine.principal.retirement_denied',
+            reasonCode: 'principal-not-found',
+            actor,
+        });
+        expect(principalRetirementDenied).not.toHaveProperty('subject');
+        expect(principalRetirementDenied).not.toHaveProperty('scope');
+        expect(principalRetirementDenied).not.toHaveProperty('machinePrincipalId');
+        expect(() =>
+            factory.principalRetirementDenied({ occurredAtMs: 1, context, reasonCode: 'binding-not-found' as never })
+        ).toThrow(TypeError);
+
         expect(JSON.stringify([principalDenied, bindingDenied, retirementDenied])).not.toMatch(
             /issuer|clientIdentifier|client-secret|bearer-token/i
         );

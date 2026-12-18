@@ -153,6 +153,12 @@ export const AUDIT_EVENT_CATALOG = Object.freeze({
         'client-identity-already-bound',
         'invalid-command',
     ] as const),
+    'machine.principal.retired': Object.freeze(['completed'] as const),
+    'machine.principal.retirement_denied': Object.freeze([
+        'actor-not-authorized',
+        'principal-not-found',
+        'invalid-command',
+    ] as const),
     'machine.binding.created': Object.freeze(['completed'] as const),
     'machine.binding.creation_denied': Object.freeze([
         'actor-not-authorized',
@@ -466,7 +472,16 @@ export const isValidMachinePrincipalAuditMetadata = (
                 ServicePrincipalIdSchema.safeParse(event.subject.id).success &&
                 hasCustomerOnlyScope(event.scope)
             );
+        case 'machine.principal.retired':
+            return (
+                event.machinePrincipalId === undefined &&
+                event.subject?.type === 'machine-principal' &&
+                ServicePrincipalIdSchema.safeParse(event.subject.id).success &&
+                hasCustomerOnlyScope(event.scope)
+            );
         case 'machine.principal.creation_denied':
+        case 'machine.principal.retirement_denied':
+            // The target is never resolved when these are raised (authority is checked first), so none is recorded.
             return event.machinePrincipalId === undefined && event.subject === undefined && event.scope === undefined;
         case 'machine.binding.created':
         case 'machine.binding.retired':

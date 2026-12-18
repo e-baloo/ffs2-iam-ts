@@ -28,6 +28,7 @@ import type { AddMachineClientBindingService } from './application/machines/AddM
 import type { AuthorizeMachineOperationService } from './application/machines/AuthorizeMachineOperationService';
 import type { CreateMachinePrincipalService } from './application/machines/CreateMachinePrincipalService';
 import type { RetireMachineClientBindingService } from './application/machines/RetireMachineClientBindingService';
+import type { RetireMachinePrincipalService } from './application/machines/RetireMachinePrincipalService';
 import { AuthorizeCustomerOperationService } from './application/authorization/AuthorizeCustomerOperationService';
 import { LogoutCustomerSessionService } from './application/sessions/LogoutCustomerSessionService';
 import { ProviderAccountStatusSynchronizationScheduler } from './adapters/outbound/scheduling/ProviderAccountStatusSynchronizationScheduler';
@@ -573,6 +574,9 @@ describe('AppModule ordinary human-login composition', () => {
             const machineBindingRetirer = testingModule.get<RetireMachineClientBindingService | null>(
                 IAM_DI_TOKENS.MACHINE_BINDING_RETIRER
             );
+            const machinePrincipalRetirer = testingModule.get<RetireMachinePrincipalService | null>(
+                IAM_DI_TOKENS.MACHINE_PRINCIPAL_RETIRER
+            );
             const adminProvisioner = testingModule.get(IAM_DI_TOKENS.CUSTOMER_IAM_ADMIN_PROVISIONER);
             const userStatusManager = testingModule.get(IAM_DI_TOKENS.USER_STATUS_MANAGER);
             const operatorUserProvisioner = testingModule.get<ProvisionUserByOperatorService | null>(IAM_DI_TOKENS.OPERATOR_USER_PROVISIONER);
@@ -804,6 +808,12 @@ describe('AppModule ordinary human-login composition', () => {
                     authenticatedOperator: authenticated.principal,
                 })
             ).toMatchObject({ status: 'denied', reasonCode: 'actor-not-authorized' });
+            expect(
+                machinePrincipalRetirer!.execute({
+                    servicePrincipalId: '018f47a2-7b3c-7def-8abc-1234567890ac',
+                    authenticatedOperator: authenticated.principal,
+                })
+            ).toMatchObject({ status: 'denied', reasonCode: 'actor-not-authorized', auditPersisted: true });
 
             const machineIssuedAt = parseUnixTimestampSeconds(Math.floor(Date.now() / 1_000));
             const machineResource = 'https://api.example.test/orders';

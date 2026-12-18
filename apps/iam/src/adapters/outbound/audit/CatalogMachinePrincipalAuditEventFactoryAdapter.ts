@@ -46,6 +46,34 @@ export class CatalogMachinePrincipalAuditEventFactoryAdapter implements MachineP
         });
     }
 
+    principalRetired(input: Parameters<MachinePrincipalAuditEventFactoryPort['principalRetired']>[0]) {
+        return createCatalogAuditEvent(this.uuidV7, {
+            occurredAtMs: input.occurredAtMs,
+            action: 'machine.principal.retired',
+            reasonCode: 'completed',
+            origin: input.context.origin,
+            ...(input.context.actor === undefined ? {} : { actor: input.context.actor }),
+            subject: { type: 'machine-principal', id: input.servicePrincipalId },
+            scope: { customerId: input.customerId },
+            ...(input.context.correlationId === undefined ? {} : { correlationId: input.context.correlationId }),
+            ...(input.context.coordinationId === undefined ? {} : { coordinationId: input.context.coordinationId }),
+        });
+    }
+
+    principalRetirementDenied(
+        input: Parameters<MachinePrincipalAuditEventFactoryPort['principalRetirementDenied']>[0]
+    ) {
+        return createCatalogAuditEvent(this.uuidV7, {
+            occurredAtMs: input.occurredAtMs,
+            action: 'machine.principal.retirement_denied',
+            reasonCode: input.reasonCode,
+            origin: input.context.origin,
+            ...(input.context.actor === undefined ? {} : { actor: input.context.actor }),
+            ...(input.context.correlationId === undefined ? {} : { correlationId: input.context.correlationId }),
+            ...(input.context.coordinationId === undefined ? {} : { coordinationId: input.context.coordinationId }),
+        });
+    }
+
     bindingCreated(input: Parameters<MachinePrincipalAuditEventFactoryPort['bindingCreated']>[0]) {
         return createCatalogAuditEvent(this.uuidV7, {
             occurredAtMs: input.occurredAtMs,

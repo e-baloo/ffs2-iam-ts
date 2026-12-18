@@ -72,6 +72,7 @@ import { CreateTenantMembershipService } from './application/memberships/CreateT
 import { CreateMachinePrincipalService } from './application/machines/CreateMachinePrincipalService';
 import { AddMachineClientBindingService } from './application/machines/AddMachineClientBindingService';
 import { RetireMachineClientBindingService } from './application/machines/RetireMachineClientBindingService';
+import { RetireMachinePrincipalService } from './application/machines/RetireMachinePrincipalService';
 import { ReadMachinePrincipalsService } from './application/machines/ReadMachinePrincipalsService';
 import { OperatorMachinePrincipalController } from './adapters/inbound/http/OperatorMachinePrincipalController';
 import { OperatorAuthenticationConfigurationController } from './adapters/inbound/http/OperatorAuthenticationConfigurationController';
@@ -1284,6 +1285,26 @@ const readSqliteDatabasePath = (): string => {
                 return humanLoginConfiguration === undefined
                     ? null
                     : new RetireMachineClientBindingService(
+                          unitOfWork,
+                          clock,
+                          auditEvents,
+                          humanLoginConfiguration.clockUncertaintyMs
+                      );
+            },
+        },
+        {
+            provide: IAM_DI_TOKENS.MACHINE_PRINCIPAL_RETIRER,
+            inject: [IAM_DI_TOKENS.SQLITE_RUNTIME, COMMON_DI_TOKENS.CLOCK, IAM_DI_TOKENS.MACHINE_PRINCIPAL_AUDIT_EVENTS],
+            useFactory: (
+                unitOfWork: IamUnitOfWorkPort,
+                clock: ClockPort,
+                auditEvents: MachinePrincipalAuditEventFactoryPort
+            ) => {
+                const humanLoginConfiguration = readKeycloakHumanLoginConfiguration();
+
+                return humanLoginConfiguration === undefined
+                    ? null
+                    : new RetireMachinePrincipalService(
                           unitOfWork,
                           clock,
                           auditEvents,

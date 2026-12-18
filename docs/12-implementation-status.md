@@ -29,7 +29,7 @@ Behind the Bearer guard and the customer decision: `GET /admin/roles`, `/admin/r
 
 ### Machine clients
 
-Keycloak is the upstream credential authenticator behind IAM-owned contracts (ADR-048/049/051; [provider adoption record](19-keycloak-provider-adoption.md)). Machine principals and exact client bindings (at most two active per principal, migrations 014–015), the resource/catalog/approval policy (migrations 016–017), an RS256 `typ=at+jwt` machine token (exact `aud`, `bid`, PermissionId scope ceiling, 300 s, 30 s tolerance) and `POST /oauth2/token` (ADR-091): HTTP Basic client authentication, strict form, RFC 6749 errors, `no-store`, 4 KiB body bound, refusals audited as `machine.token.issuance_denied`. Rate limiting is left to the reverse proxy.
+Keycloak is the upstream credential authenticator behind IAM-owned contracts (ADR-048/049/051; [provider adoption record](19-keycloak-provider-adoption.md)). Machine principals and exact client bindings (at most two active per principal, migrations 014–015; a principal can be retired as a whole with its active bindings by `DELETE /operator/machine-principals/{id}`, ADR-096), the resource/catalog/approval policy (migrations 016–017), an RS256 `typ=at+jwt` machine token (exact `aud`, `bid`, PermissionId scope ceiling, 300 s, 30 s tolerance) and `POST /oauth2/token` (ADR-091): HTTP Basic client authentication, strict form, RFC 6749 errors, `no-store`, 4 KiB body bound, refusals audited as `machine.token.issuance_denied`. Rate limiting is left to the reverse proxy.
 
 ### Organization projection
 
@@ -69,7 +69,7 @@ All on the isolated Keycloak `26.8.2` at port 18081 (realm `iam-passkey-test`, s
 - **Not re-run live:** multi-tab refresh in real tabs, high load over HTTP/TLS with real signing.
 - **Organization:** no real source, transport, snapshot/watermark/resync, inbox or quarantine bound; Entra ID/Google adapters are future and do not qualify Keycloak.
 - **Transport:** no NATS/JetStream adapter, no gRPC/Protobuf and no mTLS or BC-identity mapping (the `x-ffs2-coordination-id` helpers are not wired to a transport). No audit publication mapping exists for any event.
-- **Audit gaps** ([inventory G1–G8](16-audit-event-catalog-extension-proposal.md#inventory-of-unaudited-transitions-2026-12-18); G1 is closed by ADR-093 and ADR-094, G2 and G3 by ADR-095, the others are not approved): membership and User deletion, machine principal retirement.
+- **Audit gaps** ([inventory G1–G8](16-audit-event-catalog-extension-proposal.md#inventory-of-unaudited-transitions-2026-12-18); G1 is closed by ADR-093 and ADR-094, G2 and G3 by ADR-095, G7 by ADR-096; G5, G6 and G8 are explicitly out of V1: membership removal and tenant-membership status, User deletion, global catalog retirement, role metadata change and authentication-configuration kind replacement).
 - **Authorization gaps:** resource ownership, per-permission scope levels, decision receipts, audit of allows and cache use (a bounded in-process cache primitive exists, no TTL or key contract is qualified).
 - **Operators:** no connection registry, no operator console, no two-person rule for operator grants, no global catalog retirement.
 - **Operations:** no HTTP rate limiting (reverse proxy), no cleanup or status-sync metrics, no lease for the status synchronization, no automated key rotation, no durable-delivery relay worker. Backup, RPO/RTO and production sizing are outside the project (ADR-037/R47).
@@ -77,7 +77,7 @@ All on the isolated Keycloak `26.8.2` at port 18081 (realm `iam-passkey-test`, s
 
 ## Verification
 
-`pnpm check` (pnpm `12.15.0`) on 2026-12-18: IAM type-check and 1 309 tests in 176 files, the React sample and browser-client suites, and the production builds, all passing. Live runs never touched a durable IAM database; the optional load suite is `pnpm qualify:load` (ADR-082).
+`pnpm check` (pnpm `12.15.0`) on 2026-12-18: IAM type-check and 1 313 tests in 176 files, the React sample and browser-client suites, and the production builds, all passing. Live runs never touched a durable IAM database; the optional load suite is `pnpm qualify:load` (ADR-082).
 
 ## Next implementation gates
 

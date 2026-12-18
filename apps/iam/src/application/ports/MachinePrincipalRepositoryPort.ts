@@ -64,6 +64,10 @@ export type MachinePrincipalRepositoryPort = {
         servicePrincipalId: ServicePrincipalId,
         retiredAtMs: number
     ): boolean;
+    /** IDs of the bindings that are not retired, ordered by creation time then ID (two at most). */
+    listActiveBindingIds(servicePrincipalId: ServicePrincipalId): readonly MachineClientBindingId[];
+    /** Terminally deactivates a still-active principal; `false` when it is absent or already inactive. */
+    deactivatePrincipal(servicePrincipalId: ServicePrincipalId, deactivatedAtMs: number): boolean;
     /** Principals of one customer ordered by creation time then ID; an unknown customer has none. */
     listPrincipals(
         customerId: CustomerId,

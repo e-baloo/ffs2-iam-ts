@@ -9010,6 +9010,145 @@
           }
         ],
         "x-iam-requires-recent-proof": false
+      },
+      "delete": {
+        "operationId": "OperatorMachinePrincipal_retirePrincipal",
+        "tags": [
+          "OperatorMachinePrincipal"
+        ],
+        "summary": "Retire a machine principal terminally, with its active bindings; repeating the retirement is a no-op.",
+        "parameters": [
+          {
+            "name": "servicePrincipalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+              "example": "0190f3a2-5b6c-7d8e-9f01-23456789abcd"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Retired, or already retired (no new audit event)."
+          },
+          "400": {
+            "description": "Rejected by the use case.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid operator access token.",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Always `Bearer`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Lost authority, or the proof is not recent enough (`recent-proof-required`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown principal, or a malformed id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A use case failed or is not configured; no detail is given.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "x-iam-contract": "described",
+        "security": [
+          {
+            "operatorAccessToken": []
+          }
+        ],
+        "x-iam-requires-recent-proof": true
       }
     },
     "/operator/machine-principals/{servicePrincipalId}/bindings": {

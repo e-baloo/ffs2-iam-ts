@@ -48,6 +48,7 @@ import type { CreateTenantMembershipByOperatorService } from '../../memberships/
 import type { CreateMachinePrincipalService } from '../../machines/CreateMachinePrincipalService';
 import type { ReadMachinePrincipalsService } from '../../machines/ReadMachinePrincipalsService';
 import type { RetireMachineClientBindingService } from '../../machines/RetireMachineClientBindingService';
+import type { RetireMachinePrincipalService } from '../../machines/RetireMachinePrincipalService';
 import type { ManageRolePermissionsService } from '../../authorization/ManageRolePermissionsService';
 import type { ManageRoleAssignmentsService } from '../../authorization/ManageRoleAssignmentsService';
 import type { AssignUserRoleService } from '../../authorization/AssignUserRoleService';
@@ -216,6 +217,7 @@ export const IAM_DI_TOKENS = Object.freeze({
     MACHINE_PRINCIPAL_CREATOR: createDiToken<CreateMachinePrincipalService | null>({ bc: 'iam', binding: 'machine-principal-creator' }),
     MACHINE_BINDING_ADDER: createDiToken<AddMachineClientBindingService | null>({ bc: 'iam', binding: 'machine-binding-adder' }),
     MACHINE_BINDING_RETIRER: createDiToken<RetireMachineClientBindingService | null>({ bc: 'iam', binding: 'machine-binding-retirer' }),
+    MACHINE_PRINCIPAL_RETIRER: createDiToken<RetireMachinePrincipalService | null>({ bc: 'iam', binding: 'machine-principal-retirer' }),
     MACHINE_PRINCIPAL_READER: createDiToken<ReadMachinePrincipalsService>({ bc: 'iam', binding: 'machine-principal-reader' }),
     PERMISSION_CATALOG_READER: createDiToken<ReadPermissionCatalogsService>({ bc: 'iam', binding: 'permission-catalog-reader' }),
     PLATFORM_OPERATOR_LISTER: createDiToken<ListPlatformOperatorsService>({ bc: 'iam', binding: 'platform-operator-lister' }),

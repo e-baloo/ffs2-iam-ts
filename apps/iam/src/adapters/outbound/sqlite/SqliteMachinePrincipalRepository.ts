@@ -211,6 +211,27 @@ export class SqliteMachinePrincipalRepository implements MachinePrincipalReposit
         return Object.freeze({ items: Object.freeze(rows.map(mapBindingRow)), totalItems: total.count });
     }
 
+    listActiveBindingIds(servicePrincipalId: ServicePrincipalId): readonly MachineClientBindingId[] {
+        const rows = this.connection.prepare(`
+            SELECT binding_id
+            FROM machine_client_bindings
+            WHERE service_principal_id = ? AND retired_at_ms IS NULL
+            ORDER BY created_at_ms, binding_id
+        `).all(servicePrincipalId) as readonly BindingIdRow[];
+
+        return Object.freeze(rows.map(row => parseMachineClientBindingId(row.binding_id)));
+    }
+
+    deactivatePrincipal(servicePrincipalId: ServicePrincipalId, deactivatedAtMs: number): boolean {
+        validateTimestamp(deactivatedAtMs);
+
+        return this.connection.prepare(`
+            UPDATE service_principals
+            SET is_active = 0, updated_at_ms = max(created_at_ms, ?)
+            WHERE service_principal_id = ? AND is_active = 1
+        `).run(deactivatedAtMs, servicePrincipalId).changes === 1;
+    }
+
     retireBinding(
         bindingId: MachineClientBindingId,
         servicePrincipalId: ServicePrincipalId,

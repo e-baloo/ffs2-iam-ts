@@ -100,6 +100,18 @@ export const machinePrincipalContracts = {
             404: error('Unknown binding for this principal, or a malformed id.'),
         },
     },
+    retirePrincipal: {
+        summary:
+            'Retire a machine principal terminally, with its active bindings; repeating the retirement is a no-op.',
+        pathParameters: { servicePrincipalId: ServicePrincipalIdSchema },
+        responses: {
+            ...platformOperatorGuardResponses(true),
+            400: error('Rejected by the use case.'),
+            503: error('A use case failed or is not configured; no detail is given.'),
+            204: { description: 'Retired, or already retired (no new audit event).' },
+            404: error('Unknown principal, or a malformed id.'),
+        },
+    },
     listPrincipals: {
         summary: 'List the machine principals of a customer, oldest first. An unknown customer has an empty list.',
         pathParameters: { customerId: CustomerIdSchema },

@@ -90,6 +90,60 @@ describe('OperatorMachinePrincipalController (ADR-078)', () => {
             }
         });
 
+        it('retires a whole principal with a 204 and the http origin, and answers the same 204 on a repeat', async () => {
+            const f = await fixture();
+
+            try {
+                const retired = await f.send('DELETE', `/operator/machine-principals/${PRINCIPAL_ID}`);
+
+                expect(retired.statusCode).toBe(204);
+                expect(retired.body).toBe('');
+                expect(f.principalRetirer.execute).toHaveBeenCalledExactlyOnceWith({
+                    servicePrincipalId: PRINCIPAL_ID,
+                    authenticatedOperator: OPERATOR,
+                    origin: 'http',
+                });
+
+                f.principalRetirer.execute.mockReturnValueOnce({
+                    status: 'completed',
+                    value: { servicePrincipalId: PRINCIPAL_ID, retired: false, retiredBindingCount: 0 },
+                });
+                expect((await f.send('DELETE', `/operator/machine-principals/${PRINCIPAL_ID}`)).statusCode).toBe(204);
+
+                for (const [reasonCode, statusCode, error] of [
+                    ['actor-not-authorized', 403, 'forbidden'],
+                    ['principal-not-found', 404, 'not-found'],
+                    ['invalid-command', 400, 'invalid-request'],
+                ] as const) {
+                    f.principalRetirer.execute.mockReturnValueOnce({ status: 'denied', reasonCode, auditPersisted: true });
+                    const response = await f.send('DELETE', `/operator/machine-principals/${PRINCIPAL_ID}`);
+                    expect(response.statusCode, reasonCode).toBe(statusCode);
+                    expect(response.json()).toEqual({ error });
+                }
+
+                f.principalRetirer.execute.mockClear();
+                expect((await f.send('DELETE', '/operator/machine-principals/not-an-id')).statusCode).toBe(404);
+                expect(f.principalRetirer.execute).not.toHaveBeenCalled();
+
+                f.principalRetirer.execute.mockImplementationOnce(() => {
+                    throw new Error('database detail');
+                });
+                const outage = await f.send('DELETE', `/operator/machine-principals/${PRINCIPAL_ID}`);
+                expect(outage.statusCode).toBe(503);
+                expect(outage.body).not.toContain('database');
+            } finally {
+                await f.close();
+            }
+
+            const unconfigured = await fixture({ principalRetirer: null });
+
+            try {
+                expect((await unconfigured.send('DELETE', `/operator/machine-principals/${PRINCIPAL_ID}`)).statusCode).toBe(503);
+            } finally {
+                await unconfigured.close();
+            }
+        });
+
         it('rejects wrong bodies, content types and path ids before any use case runs', async () => {
             const f = await fixture();
             const createUrl = '/operator/customers/1000000001/machine-principals';
@@ -334,7 +388,7 @@ describe('OperatorMachinePrincipalController (ADR-078)', () => {
     });
 });
 
-type Overrides = Partial<{ creator: unknown; adder: unknown; retirer: unknown }>;
+type Overrides = Partial<{ creator: unknown; adder: unknown; retirer: unknown; principalRetirer: unknown }>;
 
 const fixture = async (overrides: Overrides = {}) => {
     const authorizer = {
@@ -358,6 +412,12 @@ const fixture = async (overrides: Overrides = {}) => {
             value: { servicePrincipalId: PRINCIPAL_ID, bindingId: BINDING_ID, retired: true },
         })),
     };
+    const principalRetirer = {
+        execute: vi.fn((_command: unknown): unknown => ({
+            status: 'completed',
+            value: { servicePrincipalId: PRINCIPAL_ID, retired: true, retiredBindingCount: 1 },
+        })),
+    };
     const reader = {
         listCustomerPrincipals: vi.fn((_customerId: string, _page: unknown): unknown => PAGE),
         getPrincipal: vi.fn((_id: string): unknown => ({ servicePrincipalId: PRINCIPAL_ID })),
@@ -370,6 +430,10 @@ const fixture = async (overrides: Overrides = {}) => {
             { provide: IAM_DI_TOKENS.MACHINE_PRINCIPAL_CREATOR, useValue: 'creator' in overrides ? overrides.creator : creator },
             { provide: IAM_DI_TOKENS.MACHINE_BINDING_ADDER, useValue: 'adder' in overrides ? overrides.adder : adder },
             { provide: IAM_DI_TOKENS.MACHINE_BINDING_RETIRER, useValue: 'retirer' in overrides ? overrides.retirer : retirer },
+            {
+                provide: IAM_DI_TOKENS.MACHINE_PRINCIPAL_RETIRER,
+                useValue: 'principalRetirer' in overrides ? overrides.principalRetirer : principalRetirer,
+            },
             { provide: IAM_DI_TOKENS.MACHINE_PRINCIPAL_READER, useValue: reader },
         ],
     }).compile();
@@ -383,6 +447,7 @@ const fixture = async (overrides: Overrides = {}) => {
         creator,
         adder,
         retirer,
+        principalRetirer,
         reader,
         close: () => nest.close(),
         post: (url: string, body: unknown, headers: Record<string, string> = JSON_HEADERS) =>

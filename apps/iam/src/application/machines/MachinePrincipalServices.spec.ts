@@ -24,6 +24,7 @@ import { parseUuidV7 } from '../../types/UuidV7';
 import { AddMachineClientBindingService } from './AddMachineClientBindingService';
 import { CreateMachinePrincipalService } from './CreateMachinePrincipalService';
 import { RetireMachineClientBindingService } from './RetireMachineClientBindingService';
+import { RetireMachinePrincipalService } from './RetireMachinePrincipalService';
 import { ResolveMachinePrincipalService } from './ResolveMachinePrincipalService';
 
 const ACTIVE_CUSTOMER_ID = '1000000001';
@@ -600,6 +601,224 @@ describe('machine principal application services', () => {
         });
     });
 
+    it('retires a principal with its active bindings atomically, auditing the principal and each binding it closed (ADR-096)', () => {
+        withRuntime((runtime, filename) => {
+            seedCustomer(filename);
+            const { createPrincipal, addBinding, retirePrincipal, resolvePrincipal } = createServices(runtime);
+            const created = createPrincipal.execute({
+                customerId: ACTIVE_CUSTOMER_ID,
+                issuer: CUSTOMER_ISSUER,
+                clientIdentifier: 'retiring-v1',
+                authenticatedOperator: operator,
+            });
+            if (created.status !== 'completed') {
+                throw new Error('Expected machine principal creation to complete.');
+            }
+
+            const { servicePrincipalId, bindingId } = created.value;
+            const overlap = addBinding.execute({
+                servicePrincipalId,
+                issuer: CUSTOMER_ISSUER,
+                clientIdentifier: 'retiring-v2',
+                authenticatedOperator: operator,
+            });
+            if (overlap.status !== 'completed') {
+                throw new Error('Expected the overlap binding to be added.');
+            }
+
+            expect(retirePrincipal.execute({ servicePrincipalId, authenticatedOperator: operator, origin: 'http' })).toEqual({
+                status: 'completed',
+                value: { servicePrincipalId, retired: true, retiredBindingCount: 2 },
+            });
+
+            const state = runtime.runInTransaction(transaction => ({
+                principal: transaction.machinePrincipals.findPrincipal(servicePrincipalId),
+                active: transaction.machinePrincipals.countActiveBindings(servicePrincipalId),
+                first: transaction.machinePrincipals.findBinding(bindingId)?.retiredAtMs,
+                second: transaction.machinePrincipals.findBinding(overlap.value.bindingId)?.retiredAtMs,
+            }));
+            expect(state.principal).toMatchObject({ isActive: false });
+            expect(state.active).toBe(0);
+            expect(state.first).toBe(NOW_MS);
+            expect(state.second).toBe(NOW_MS);
+            for (const clientIdentifier of ['retiring-v1', 'retiring-v2']) {
+                expect(resolvePrincipal.execute({ verifiedClientIdentity: { issuer: CUSTOMER_ISSUER, clientIdentifier } })).toEqual({
+                    status: 'unavailable',
+                });
+            }
+            expect(
+                addBinding.execute({
+                    servicePrincipalId,
+                    issuer: CUSTOMER_ISSUER,
+                    clientIdentifier: 'retiring-v3',
+                    authenticatedOperator: operator,
+                })
+            ).toMatchObject({ status: 'denied', reasonCode: 'machine-principal-unavailable' });
+
+            // A repeat is a no-op: no second principal event and no change.
+            expect(retirePrincipal.execute({ servicePrincipalId, authenticatedOperator: operator })).toEqual({
+                status: 'completed',
+                value: { servicePrincipalId, retired: false, retiredBindingCount: 0 },
+            });
+
+            const reader = new SqliteUnitOfWorkAdapter(filename, () => undefined);
+
+            try {
+                const rows = reader.connectionForInfrastructure
+                    .prepare(
+                        `SELECT action, reason_code, actor_kind, actor_id, origin, subject_type, subject_id, customer_id, machine_principal_id
+                         FROM audit_events WHERE action IN ('machine.principal.retired', 'machine.binding.retired', 'machine.principal.retirement_denied')
+                         ORDER BY rowid`
+                    )
+                    .all();
+
+                expect(rows).toEqual([
+                    {
+                        action: 'machine.principal.retired',
+                        reason_code: 'completed',
+                        actor_kind: 'platform-operator',
+                        actor_id: OPERATOR_ID,
+                        origin: 'http',
+                        subject_type: 'machine-principal',
+                        subject_id: servicePrincipalId,
+                        customer_id: ACTIVE_CUSTOMER_ID,
+                        machine_principal_id: null,
+                    },
+                    ...[bindingId, overlap.value.bindingId].map(id => ({
+                        action: 'machine.binding.retired',
+                        reason_code: 'completed',
+                        actor_kind: 'platform-operator',
+                        actor_id: OPERATOR_ID,
+                        origin: 'http',
+                        subject_type: 'machine-binding',
+                        subject_id: id,
+                        customer_id: ACTIVE_CUSTOMER_ID,
+                        machine_principal_id: servicePrincipalId,
+                    })),
+                ]);
+                expect(
+                    reader.connectionForInfrastructure.prepare('SELECT count(*) AS count FROM service_principals').get()
+                ).toEqual({ count: 1 });
+                expect(JSON.stringify(rows)).not.toMatch(/issuer\.example|retiring-v/);
+            } finally {
+                reader.close();
+            }
+        });
+    });
+
+    it('retires a principal of a suspended customer, so containment never waits for the customer', () => {
+        withRuntime((runtime, filename) => {
+            seedCustomer(filename);
+            const { createPrincipal, retirePrincipal } = createServices(runtime);
+            // The operator's own session customer stays active; only the principal's customer is suspended.
+            const writer = new SqliteUnitOfWorkAdapter(filename, () => undefined);
+            try {
+                writer.connectionForInfrastructure
+                    .prepare(
+                        "INSERT INTO customer_refs (customer_id, label, status, source_revision, updated_at_ms) VALUES ('1000000002', 'Customer Beta', 'active', 1, 1)"
+                    )
+                    .run();
+            } finally {
+                writer.close();
+            }
+
+            const created = createPrincipal.execute({
+                customerId: '1000000002',
+                issuer: CUSTOMER_ISSUER,
+                clientIdentifier: 'suspended-customer-v1',
+                authenticatedOperator: operator,
+            });
+            if (created.status !== 'completed') {
+                throw new Error('Expected machine principal creation to complete.');
+            }
+
+            const suspender = new SqliteUnitOfWorkAdapter(filename, () => undefined);
+            try {
+                suspender.connectionForInfrastructure
+                    .prepare("UPDATE customer_refs SET status = 'suspended' WHERE customer_id = '1000000002'")
+                    .run();
+            } finally {
+                suspender.close();
+            }
+
+            expect(
+                retirePrincipal.execute({ servicePrincipalId: created.value.servicePrincipalId, authenticatedOperator: operator })
+            ).toMatchObject({ status: 'completed', value: { retired: true, retiredBindingCount: 1 } });
+        });
+    });
+
+    it('denies a caller without current authority and an unknown principal, auditing both without a target and changing nothing', () => {
+        withRuntime((runtime, filename) => {
+            seedCustomer(filename);
+            const { createPrincipal, retirePrincipal } = createServices(runtime);
+            const created = createPrincipal.execute({
+                customerId: ACTIVE_CUSTOMER_ID,
+                issuer: CUSTOMER_ISSUER,
+                clientIdentifier: 'kept-v1',
+                authenticatedOperator: operator,
+            });
+            if (created.status !== 'completed') {
+                throw new Error('Expected machine principal creation to complete.');
+            }
+
+            const { servicePrincipalId } = created.value;
+            const staleProof = Object.freeze({
+                ...operator,
+                authenticationEvidence: Object.freeze({
+                    proof: Object.freeze({ ...operator.authenticationEvidence.proof, authenticated_at_ms: 4_700_000 }),
+                    timestampPrecisionMs: 1_000,
+                }),
+            });
+
+            for (const authenticatedOperator of [undefined, { userId: 'forged' }, { ...operator, userId: 'ghost' }, staleProof]) {
+                expect(retirePrincipal.execute({ servicePrincipalId, authenticatedOperator })).toEqual({
+                    status: 'denied',
+                    reasonCode: 'actor-not-authorized',
+                    auditPersisted: true,
+                });
+            }
+
+            expect(
+                retirePrincipal.execute({
+                    servicePrincipalId: parseServicePrincipalId('018f47a2-7b3c-7def-8abc-1234567890ee'),
+                    authenticatedOperator: operator,
+                })
+            ).toEqual({ status: 'denied', reasonCode: 'principal-not-found', auditPersisted: true });
+            expect(() => retirePrincipal.execute({ servicePrincipalId: 'not-an-id', authenticatedOperator: operator })).toThrow();
+
+            expect(runtime.runInTransaction(transaction => transaction.machinePrincipals.findPrincipal(servicePrincipalId))).toMatchObject({
+                isActive: true,
+            });
+            expect(runtime.runInTransaction(transaction => transaction.machinePrincipals.countActiveBindings(servicePrincipalId))).toBe(1);
+
+            const reader = new SqliteUnitOfWorkAdapter(filename, () => undefined);
+
+            try {
+                const rows = reader.connectionForInfrastructure
+                    .prepare(
+                        `SELECT reason_code, actor_kind, origin, subject_type, subject_id, customer_id, machine_principal_id
+                         FROM audit_events WHERE action = 'machine.principal.retirement_denied' ORDER BY rowid`
+                    )
+                    .all() as readonly Record<string, unknown>[];
+
+                expect(rows.map(row => row.reason_code)).toEqual([
+                    'actor-not-authorized',
+                    'actor-not-authorized',
+                    'actor-not-authorized',
+                    'actor-not-authorized',
+                    'principal-not-found',
+                ]);
+                expect(rows.map(row => row.actor_kind)).toEqual([null, null, 'user', 'platform-operator', 'platform-operator']);
+
+                for (const row of rows) {
+                    expect(row).toMatchObject({ subject_type: null, subject_id: null, customer_id: null, machine_principal_id: null });
+                }
+            } finally {
+                reader.close();
+            }
+        });
+    });
+
     it('rejects a negative or fractional provider clock bound', () => {
         withRuntime(runtime => {
             const uuidV7 = new NodeUuidV7Adapter();
@@ -610,6 +829,7 @@ describe('machine principal application services', () => {
                 expect(() => new CreateMachinePrincipalService(runtime, clock, uuidV7, auditEvents, bound)).toThrow(RangeError);
                 expect(() => new AddMachineClientBindingService(runtime, clock, uuidV7, auditEvents, bound)).toThrow(RangeError);
                 expect(() => new RetireMachineClientBindingService(runtime, clock, auditEvents, bound)).toThrow(RangeError);
+                expect(() => new RetireMachinePrincipalService(runtime, clock, auditEvents, bound)).toThrow(RangeError);
             }
         });
     });
@@ -624,6 +844,7 @@ const createServices = (runtime: SqliteApplicationRuntime) => {
         createPrincipal: new CreateMachinePrincipalService(runtime, clock, uuidV7, auditEvents, 0),
         addBinding: new AddMachineClientBindingService(runtime, clock, uuidV7, auditEvents, 0),
         retireBinding: new RetireMachineClientBindingService(runtime, clock, auditEvents, 0),
+        retirePrincipal: new RetireMachinePrincipalService(runtime, clock, auditEvents, 0),
         resolvePrincipal: new ResolveMachinePrincipalService(runtime),
     };
 };

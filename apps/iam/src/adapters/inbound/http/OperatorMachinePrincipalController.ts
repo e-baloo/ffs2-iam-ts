@@ -15,6 +15,7 @@ import type { AddMachineClientBindingService } from '../../../application/machin
 import type { CreateMachinePrincipalService } from '../../../application/machines/CreateMachinePrincipalService';
 import type { ReadMachinePrincipalsService } from '../../../application/machines/ReadMachinePrincipalsService';
 import type { RetireMachineClientBindingService } from '../../../application/machines/RetireMachineClientBindingService';
+import type { RetireMachinePrincipalService } from '../../../application/machines/RetireMachinePrincipalService';
 import { IAM_DI_TOKENS } from '../../../application/ports/di/tokens';
 import { ApiContract } from '../../../contracts/http/HttpOperationContract';
 import { ClientIdentityBodySchema, machinePrincipalContracts } from '../../../contracts/http/MachinePrincipalHttpContract';
@@ -40,7 +41,7 @@ type DeniedResult = Readonly<{ status: 'denied'; reasonCode: string }>;
 type ClientIdentity = Readonly<{ issuer: string; clientIdentifier: string }>;
 
 /**
- * Platform-operator management of machine principals and their exact client bindings (ADR-078). Writes need an
+ * Platform-operator management of machine principals and their exact client bindings (ADR-078, retirement ADR-096). Writes need an
  * active operator with strictly fresh (`PT5M`) proof; reads need only an active operator and write no audit event.
  * The target always comes from the path (the operator token carries no customer). The use cases re-derive
  * authority inside their transaction and write the audit evidence, so this controller validates shapes and maps
@@ -59,6 +60,8 @@ export class OperatorMachinePrincipalController {
         private readonly adder: AddMachineClientBindingService | null,
         @Inject(IAM_DI_TOKENS.MACHINE_BINDING_RETIRER)
         private readonly retirer: RetireMachineClientBindingService | null,
+        @Inject(IAM_DI_TOKENS.MACHINE_PRINCIPAL_RETIRER)
+        private readonly principalRetirer: RetireMachinePrincipalService | null,
         @Inject(IAM_DI_TOKENS.MACHINE_PRINCIPAL_READER)
         private readonly reader: ReadMachinePrincipalsService
     ) {}
@@ -147,6 +150,43 @@ export class OperatorMachinePrincipalController {
             const result = this.retirer.execute({
                 servicePrincipalId,
                 bindingId,
+                authenticatedOperator: operator,
+                origin: 'http',
+            });
+
+            return result.status === 'completed' ? reply.code(204).send() : sendDenied(reply, result);
+        } catch {
+            return sendJson(reply, 503, UNAVAILABLE_BODY);
+        }
+    }
+
+    /**
+     * Retires a principal terminally with its active bindings (ADR-096): `204`, and the same `204` when it was
+     * already retired (no new audit event). Nothing reactivates it; a new principal must be created instead.
+     */
+    @Delete('machine-principals/:servicePrincipalId')
+    @ApiContract(machinePrincipalContracts.retirePrincipal)
+    @RequirePlatformOperator({ requireRecentProof: true })
+    retirePrincipal(
+        @Param('servicePrincipalId') servicePrincipalId: string,
+        @AuthorizedPlatformOperator() operator: Operator,
+        @Res() reply: HttpReply
+    ): HttpReply {
+        if (operator === undefined) {
+            return sendJson(reply, 403, { error: 'forbidden' });
+        }
+
+        if (this.principalRetirer === null) {
+            return sendJson(reply, 503, UNAVAILABLE_BODY);
+        }
+
+        if (!ServicePrincipalIdSchema.safeParse(servicePrincipalId).success) {
+            return sendJson(reply, 404, NOT_FOUND_BODY);
+        }
+
+        try {
+            const result = this.principalRetirer.execute({
+                servicePrincipalId,
                 authenticatedOperator: operator,
                 origin: 'http',
             });
@@ -276,6 +316,7 @@ const NOT_FOUND_REASONS: ReadonlySet<string> = new Set([
     'customer-unavailable',
     'machine-principal-unavailable',
     'binding-not-found',
+    'principal-not-found',
 ]);
 
 const sendDenied = (reply: HttpReply, result: DeniedResult): HttpReply => {
