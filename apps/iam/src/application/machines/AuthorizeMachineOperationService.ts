@@ -218,9 +218,9 @@ export class AuthorizeMachineOperationService {
             return deny('permission-unknown');
         }
 
-        const catalog = transaction.permissionCatalogs.findCatalog(namespace);
+        const catalog = transaction.permissionCatalogs.findCatalogPermission(namespace, permissionId);
 
-        if (catalog?.permissionIds.includes(permissionId) !== true) {
+        if (catalog === undefined) {
             return deny('permission-unknown');
         }
 
@@ -229,9 +229,9 @@ export class AuthorizeMachineOperationService {
             return deny('permission-not-for-audience');
         }
 
-        const approval = transaction.permissionCatalogs.findCustomerApproval(principal.customerId, namespace);
-
-        return approval?.permissionIds.includes(permissionId) === true ? undefined : deny('permission-not-approved');
+        return transaction.permissionCatalogs.isPermissionApprovedForCustomer(principal.customerId, namespace, permissionId)
+            ? undefined
+            : deny('permission-not-approved');
     }
 }
 

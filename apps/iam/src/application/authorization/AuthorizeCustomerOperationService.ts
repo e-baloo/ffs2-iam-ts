@@ -220,13 +220,14 @@ export class AuthorizeCustomerOperationService {
             return deny('permission-unknown');
         }
 
-        if (transaction.permissionCatalogs.findCatalog(namespace)?.permissionIds.includes(permissionId) !== true) {
+        // Two keyed lookups, not the catalog and the approval loaded whole: a decision must not cost more as they grow.
+        if (transaction.permissionCatalogs.findCatalogPermission(namespace, permissionId) === undefined) {
             return deny('permission-unknown');
         }
 
-        const approval = transaction.permissionCatalogs.findCustomerApproval(principal.customerId, namespace);
-
-        return approval?.permissionIds.includes(permissionId) === true ? undefined : deny('permission-not-approved');
+        return transaction.permissionCatalogs.isPermissionApprovedForCustomer(principal.customerId, namespace, permissionId)
+            ? undefined
+            : deny('permission-not-approved');
     }
 
     private decideTenant(

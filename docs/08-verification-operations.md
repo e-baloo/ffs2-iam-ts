@@ -126,16 +126,16 @@ These targets are not measured capacity results or automatically enforced provis
 | --- | --- |
 | Audited session creation / refresh rotation (signing stubbed) | about 430 / 470 per second, p95 3.5 / 2.8 ms |
 | Raw audit+outbox commits, 1 / 2 / 4 / 8 writer processes | about 590 / 610 / 380 / 320 per second in total; worst wait 5.7 ms / 1.6 s / 2.1 s / 2.3 s; no failure |
-| Access decision, 3 roles x 10 rules, catalog of 200 | allow 2.2 ms (a durable write), deny 0.4 ms |
-| Access decision, same caller, catalog of 5 000 | allow 5.9 ms, deny 4.2 ms |
-| Access decision, 200 roles x 20 rules, catalog of 5 000 | allow 10.8 ms, deny 8.2 ms |
+| Access decision, 3 roles x 10 rules, catalog of 200 | allow 1.8 ms (a durable write), deny 0.2 ms |
+| Access decision, same caller, catalog of 5 000 | allow 2.0 ms, deny 0.2 ms (5.9 and 4.2 ms before ADR-083) |
+| Access decision, 200 roles x 20 rules, catalog of 5 000 | allow 5.6 ms, deny 4.0 ms (10.8 and 8.2 ms before ADR-083) |
 | Page of 100 members among 100 000 / label search | about 48 ms / 125 to 230 ms |
 | Page of 100 among 2 000 roles / 5 000 catalog PermissionIds | about 3 ms / 0.3 ms |
 | Audit (100 000) and session (5 000) cleanup while another process commits every 5 ms | 8.5 s in 21 bounded passes; the writer's p95 stays 5 ms, no failure |
 | Outbox relay of a 20 000-event backlog | about 600 events per second |
 | Organization events: new, replay, release of 2 000 quarantined tenants | about 530 per second, about 43 000 per second, 0.24 s |
 
-Findings that are observed and not fixed: a decision reads the whole imported catalog and approval of its namespace, so it costs more as catalogs grow; contention between writer processes lowers total throughput and lengthens the worst wait (SQLite's busy handler is not fair, and an unpaced writer starved a cleanup until its 5 s timeout while the suite was being built); the label search is a full scan; the relay's rate is close to the audited write rate. Request rates for the targets above are still undefined, so these numbers cannot yet be compared with a requirement.
+Fixed since (ADR-083): a decision used to read the whole imported catalog and approval of its namespace, so it cost more as catalogs grew; it now makes two keyed lookups. Findings that are observed and not fixed: a decision still loads every role rule its caller holds, so a caller with 200 roles of 20 rules costs about 4 ms more; contention between writer processes lowers total throughput and lengthens the worst wait (SQLite's busy handler is not fair, and an unpaced writer starved a cleanup until its 5 s timeout while the suite was being built); the label search is a full scan; the relay's rate is close to the audited write rate. Request rates for the targets above are still undefined, so these numbers cannot yet be compared with a requirement.
 
 Do not infer production capacity from framework microbenchmarks. If comparing implementations, use the same cryptography, database, audit guarantees, resources, and workload.
 

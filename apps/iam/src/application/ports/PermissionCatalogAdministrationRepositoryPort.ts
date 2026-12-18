@@ -52,6 +52,13 @@ export type CustomerPermissionCatalogApprovalSummary = Readonly<{
 /** Transaction-scoped catalog administration; never exposed through the machine token read port. */
 export type PermissionCatalogAdministrationRepositoryPort = {
     findCatalog(catalogNamespace: string): PermissionCatalogSnapshot | undefined;
+    /**
+     * Hot-path membership test: the resource identifier of the catalog when that catalog currently lists this exact
+     * PermissionId, `undefined` otherwise (unknown catalog or namespace, or PermissionId not listed). It costs one
+     * keyed lookup whatever the catalog size, and checks only the rows it reads; a corrupt row throws, so a decision
+     * fails closed. Use `findCatalog` when the whole snapshot is needed.
+     */
+    findCatalogPermission(catalogNamespace: string, permissionId: string): Readonly<{ resourceIdentifier: string }> | undefined;
     /** Catalogs ordered by namespace; count and page come from the same read. Read side only. */
     listCatalogs(query: PermissionCatalogPageQuery): Readonly<{ items: readonly PermissionCatalogSummary[]; totalItems: number }>;
     findCatalogSummary(catalogNamespace: string): PermissionCatalogSummary | undefined;
@@ -95,6 +102,11 @@ export type PermissionCatalogAdministrationRepositoryPort = {
         customerId: CustomerId,
         catalogNamespace: string
     ): CustomerPermissionCatalogApproval | undefined;
+    /**
+     * Hot-path test: whether this customer's approval of the catalog includes this exact PermissionId. One keyed
+     * lookup whatever the approval size; a corrupt row throws. Use `findCustomerApproval` for the whole approval.
+     */
+    isPermissionApprovedForCustomer(customerId: CustomerId, catalogNamespace: string, permissionId: string): boolean;
     /**
      * Subset of the catalog's PermissionIds that any role owned by this customer (customer- or tenant-scoped)
      * still allows or denies. Revocation of the customer's availability is fenced by it.

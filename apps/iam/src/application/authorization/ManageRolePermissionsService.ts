@@ -217,12 +217,9 @@ const isPermissionAvailable = (
         return false;
     }
 
-    if (transaction.permissionCatalogs.findCatalog(namespace)?.permissionIds.includes(permissionId) !== true) {
+    if (transaction.permissionCatalogs.findCatalogPermission(namespace, permissionId) === undefined) {
         return false;
     }
 
-    return (
-        effect === 'deny' ||
-        transaction.permissionCatalogs.findCustomerApproval(customerId, namespace)?.permissionIds.includes(permissionId) === true
-    );
+    return effect === 'deny' || transaction.permissionCatalogs.isPermissionApprovedForCustomer(customerId, namespace, permissionId);
 };

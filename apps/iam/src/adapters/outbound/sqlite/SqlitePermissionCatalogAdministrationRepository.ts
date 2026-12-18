@@ -154,6 +154,33 @@ export class SqlitePermissionCatalogAdministrationRepository implements Permissi
         });
     }
 
+    findCatalogPermission(catalogNamespace: string, permissionId: string): Readonly<{ resourceIdentifier: string }> | undefined {
+        if (!isValidCatalogNamespace(catalogNamespace) || !isValidPermissionId(permissionId)) {
+            return undefined;
+        }
+
+        const row = this.connection
+            .prepare(`
+                SELECT permission_catalogs.resource_identifier
+                FROM permission_catalog_entries
+                INNER JOIN permission_catalogs
+                    ON permission_catalogs.catalog_namespace = permission_catalog_entries.catalog_namespace
+                WHERE permission_catalog_entries.catalog_namespace = ? AND permission_catalog_entries.permission_id = ?
+            `)
+            .get(catalogNamespace, permissionId) as { readonly resource_identifier: string } | undefined;
+
+        if (row === undefined) {
+            return undefined;
+        }
+
+        // Only the rows read are checked; the schema and the import guard the rest, and `findCatalog` checks a whole snapshot.
+        if (!belongsToNamespace(permissionId, catalogNamespace) || !isValidMachineResourceIdentifier(row.resource_identifier)) {
+            throw new TypeError('Permission catalog entry is invalid.');
+        }
+
+        return Object.freeze({ resourceIdentifier: row.resource_identifier });
+    }
+
     listCatalogs(query: PermissionCatalogPageQuery): Readonly<{ items: readonly PermissionCatalogSummary[]; totalItems: number }> {
         assertPageQuery(query);
 
@@ -440,6 +467,43 @@ export class SqlitePermissionCatalogAdministrationRepository implements Permissi
         }
 
         return Object.freeze({ permissionIds: Object.freeze(permissionIds) });
+    }
+
+    isPermissionApprovedForCustomer(
+        customerId: Parameters<PermissionCatalogAdministrationRepositoryPort['isPermissionApprovedForCustomer']>[0],
+        catalogNamespace: string,
+        permissionId: string
+    ): boolean {
+        if (
+            !CustomerIdSchema.safeParse(customerId).success ||
+            !isValidCatalogNamespace(catalogNamespace) ||
+            !isValidPermissionId(permissionId)
+        ) {
+            return false;
+        }
+
+        const row = this.connection
+            .prepare(`
+                SELECT 1 AS approved
+                FROM customer_permission_catalog_approvals
+                INNER JOIN customer_permission_scope_approvals
+                    ON customer_permission_scope_approvals.customer_id = customer_permission_catalog_approvals.customer_id
+                    AND customer_permission_scope_approvals.catalog_namespace = customer_permission_catalog_approvals.catalog_namespace
+                WHERE customer_permission_catalog_approvals.customer_id = ?
+                    AND customer_permission_catalog_approvals.catalog_namespace = ?
+                    AND customer_permission_scope_approvals.permission_id = ?
+            `)
+            .get(customerId, catalogNamespace, permissionId);
+
+        if (row === undefined) {
+            return false;
+        }
+
+        if (!belongsToNamespace(permissionId, catalogNamespace)) {
+            throw new TypeError('Customer permission catalog approval is invalid.');
+        }
+
+        return true;
     }
 
     findCustomerRoleReferencedPermissionIds(
