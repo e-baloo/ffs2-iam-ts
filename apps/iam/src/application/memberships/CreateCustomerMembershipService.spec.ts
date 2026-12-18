@@ -201,7 +201,12 @@ const createService = (runtime: SqliteApplicationRuntime): CreateCustomerMembers
         membershipCreated: input =>
             buildEvent(`membership-event-${++eventNumber}`, 'membership.customer.created', 'completed', input),
             membershipDenied: input =>
-                buildEvent(`membership-event-${++eventNumber}`, 'membership.customer.creation_denied', input.reasonCode, input),
+                buildEvent(
+                    `membership-event-${++eventNumber}`,
+                    'membership.customer.creation_denied',
+                    input.reasonCode,
+                    input as CustomerMembershipAuditInput
+                ),
         membershipLabelChanged: () => {
             throw new Error('Label audit factory is not used by this test.');
         },

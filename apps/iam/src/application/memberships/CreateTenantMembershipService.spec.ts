@@ -212,7 +212,7 @@ const createService = (runtime: SqliteApplicationRuntime): CreateTenantMembershi
                 `tenant-membership-event-${++eventNumber}`,
                 'membership.tenant.creation_denied',
                 input.reasonCode,
-                input
+                input as TenantMembershipAuditInput
             ),
     };
 

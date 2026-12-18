@@ -173,7 +173,7 @@ const createService = (runtime: SqliteApplicationRuntime): ProvisionUserIdentity
                 `user-identity-event-${++eventNumber}`,
                 'user.identity.provision_denied',
                 input.reasonCode,
-                input
+                input as UserIdentityProvisioningAuditInput
             ),
     };
 

@@ -59,6 +59,10 @@ import { AddMachineClientBindingService } from './application/machines/AddMachin
 import { RetireMachineClientBindingService } from './application/machines/RetireMachineClientBindingService';
 import { ReadMachinePrincipalsService } from './application/machines/ReadMachinePrincipalsService';
 import { OperatorMachinePrincipalController } from './adapters/inbound/http/OperatorMachinePrincipalController';
+import { OperatorProvisioningController } from './adapters/inbound/http/OperatorProvisioningController';
+import { ProvisionUserByOperatorService } from './application/identities/ProvisionUserByOperatorService';
+import { CreateCustomerMembershipByOperatorService } from './application/memberships/CreateCustomerMembershipByOperatorService';
+import { CreateTenantMembershipByOperatorService } from './application/memberships/CreateTenantMembershipByOperatorService';
 import { ResolveMachinePrincipalService } from './application/machines/ResolveMachinePrincipalService';
 import { AuthenticateMachineClientCredentialsService } from './application/machines/AuthenticateMachineClientCredentialsService';
 import { IssueMachineAccessTokenService } from './application/machines/IssueMachineAccessTokenService';
@@ -641,6 +645,7 @@ const readSqliteDatabasePath = (): string => {
         OperatorController,
         OperatorRoleController,
         OperatorMachinePrincipalController,
+        OperatorProvisioningController,
         OperatorReadController,
         OperatorAuthController,
     ],
@@ -1007,6 +1012,73 @@ const readSqliteDatabasePath = (): string => {
                 clock: ClockPort,
                 auditEvents: UserIdentityAuditEventFactoryPort
             ) => new ProvisionUserIdentityService(unitOfWork, clock, auditEvents),
+        },
+        {
+            provide: IAM_DI_TOKENS.OPERATOR_USER_PROVISIONER,
+            inject: [
+                IAM_DI_TOKENS.SQLITE_RUNTIME,
+                COMMON_DI_TOKENS.CLOCK,
+                COMMON_DI_TOKENS.UUID_V7,
+                IAM_DI_TOKENS.USER_IDENTITY_AUDIT_EVENTS,
+            ],
+            useFactory: (
+                unitOfWork: IamUnitOfWorkPort,
+                clock: ClockPort,
+                uuidV7: UuidV7Port,
+                auditEvents: UserIdentityAuditEventFactoryPort
+            ) => {
+                // Operator proof freshness needs the provider clock bound, and only a configured login issuer is trusted.
+                const humanLoginConfiguration = readKeycloakHumanLoginConfiguration();
+
+                if (humanLoginConfiguration === undefined) {
+                    return null;
+                }
+
+                const trustedIssuers = [
+                    ...new Set([humanLoginConfiguration.issuer, readKeycloakOperatorLoginConfiguration()?.issuer ?? humanLoginConfiguration.issuer]),
+                ];
+
+                return new ProvisionUserByOperatorService(
+                    unitOfWork,
+                    clock,
+                    uuidV7,
+                    auditEvents,
+                    trustedIssuers,
+                    humanLoginConfiguration.clockUncertaintyMs
+                );
+            },
+        },
+        {
+            provide: IAM_DI_TOKENS.OPERATOR_CUSTOMER_MEMBERSHIP_CREATOR,
+            inject: [IAM_DI_TOKENS.SQLITE_RUNTIME, COMMON_DI_TOKENS.CLOCK, IAM_DI_TOKENS.MEMBERSHIP_AUDIT_EVENTS],
+            useFactory: (unitOfWork: IamUnitOfWorkPort, clock: ClockPort, auditEvents: MembershipAuditEventFactoryPort) => {
+                const humanLoginConfiguration = readKeycloakHumanLoginConfiguration();
+
+                return humanLoginConfiguration === undefined
+                    ? null
+                    : new CreateCustomerMembershipByOperatorService(
+                          unitOfWork,
+                          clock,
+                          auditEvents,
+                          humanLoginConfiguration.clockUncertaintyMs
+                      );
+            },
+        },
+        {
+            provide: IAM_DI_TOKENS.OPERATOR_TENANT_MEMBERSHIP_CREATOR,
+            inject: [IAM_DI_TOKENS.SQLITE_RUNTIME, COMMON_DI_TOKENS.CLOCK, IAM_DI_TOKENS.MEMBERSHIP_AUDIT_EVENTS],
+            useFactory: (unitOfWork: IamUnitOfWorkPort, clock: ClockPort, auditEvents: MembershipAuditEventFactoryPort) => {
+                const humanLoginConfiguration = readKeycloakHumanLoginConfiguration();
+
+                return humanLoginConfiguration === undefined
+                    ? null
+                    : new CreateTenantMembershipByOperatorService(
+                          unitOfWork,
+                          clock,
+                          auditEvents,
+                          humanLoginConfiguration.clockUncertaintyMs
+                      );
+            },
         },
         {
             provide: IAM_DI_TOKENS.MACHINE_PRINCIPAL_CREATOR,

@@ -200,11 +200,12 @@ describe("generated IAM OpenAPI document (docs/openapi/iam.openapi.json)", () =>
       "Operator",
       "OperatorAuth",
       "OperatorMachinePrincipal",
+      "OperatorProvisioning",
       "OperatorRead",
       "OperatorRole",
     ]);
     expect(described).toHaveLength(operations.length);
-    expect(operations).toHaveLength(61);
+    expect(operations).toHaveLength(64);
     // No route may be left with an authentication nobody wrote down.
     expect(
       operations.filter(

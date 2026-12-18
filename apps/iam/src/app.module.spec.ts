@@ -38,6 +38,10 @@ import { OperatorAuthController } from './adapters/inbound/http/OperatorAuthCont
 import { OperatorController } from './adapters/inbound/http/OperatorController';
 import { OperatorReadController } from './adapters/inbound/http/OperatorReadController';
 import { OperatorMachinePrincipalController } from './adapters/inbound/http/OperatorMachinePrincipalController';
+import { OperatorProvisioningController } from './adapters/inbound/http/OperatorProvisioningController';
+import type { ProvisionUserByOperatorService } from './application/identities/ProvisionUserByOperatorService';
+import type { CreateCustomerMembershipByOperatorService } from './application/memberships/CreateCustomerMembershipByOperatorService';
+import type { CreateTenantMembershipByOperatorService } from './application/memberships/CreateTenantMembershipByOperatorService';
 import { OperatorRoleController } from './adapters/inbound/http/OperatorRoleController';
 import { AdminRolesController } from './adapters/inbound/http/AdminRolesController';
 import { CustomerSelectionController } from './adapters/inbound/http/CustomerSelectionController';
@@ -318,6 +322,7 @@ describe('AppModule ordinary human-login composition', () => {
             OperatorController,
             OperatorRoleController,
             OperatorMachinePrincipalController,
+            OperatorProvisioningController,
             OperatorReadController,
             OperatorAuthController,
         ]);
@@ -358,6 +363,9 @@ describe('AppModule ordinary human-login composition', () => {
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.MACHINE_BINDING_RETIRER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.MACHINE_PRINCIPAL_READER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.CUSTOMER_IAM_ADMIN_PROVISIONER);
+        expect(exportedProviders).not.toContain(IAM_DI_TOKENS.OPERATOR_USER_PROVISIONER);
+        expect(exportedProviders).not.toContain(IAM_DI_TOKENS.OPERATOR_CUSTOMER_MEMBERSHIP_CREATOR);
+        expect(exportedProviders).not.toContain(IAM_DI_TOKENS.OPERATOR_TENANT_MEMBERSHIP_CREATOR);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.USER_ROLE_ASSIGNMENT_REMOVER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.USER_ROLE_ASSIGNER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.CUSTOMER_SESSION_SWITCHER);
@@ -557,6 +565,13 @@ describe('AppModule ordinary human-login composition', () => {
             );
             const adminProvisioner = testingModule.get(IAM_DI_TOKENS.CUSTOMER_IAM_ADMIN_PROVISIONER);
             const userStatusManager = testingModule.get(IAM_DI_TOKENS.USER_STATUS_MANAGER);
+            const operatorUserProvisioner = testingModule.get<ProvisionUserByOperatorService | null>(IAM_DI_TOKENS.OPERATOR_USER_PROVISIONER);
+            const operatorCustomerMemberships = testingModule.get<CreateCustomerMembershipByOperatorService | null>(
+                IAM_DI_TOKENS.OPERATOR_CUSTOMER_MEMBERSHIP_CREATOR
+            );
+            const operatorTenantMemberships = testingModule.get<CreateTenantMembershipByOperatorService | null>(
+                IAM_DI_TOKENS.OPERATOR_TENANT_MEMBERSHIP_CREATOR
+            );
             const machineSigner = testingModule.get<MachineAccessTokenSignerPort | null>(
                 IAM_DI_TOKENS.MACHINE_ACCESS_TOKEN_SIGNER
             );
@@ -585,6 +600,9 @@ describe('AppModule ordinary human-login composition', () => {
             expect(roleAssignmentManager).not.toBeNull();
             expect(adminProvisioner).not.toBeNull();
             expect(userStatusManager).not.toBeNull();
+            expect(operatorUserProvisioner).not.toBeNull();
+            expect(operatorCustomerMemberships).not.toBeNull();
+            expect(operatorTenantMemberships).not.toBeNull();
             expect(testingModule.get(IAM_DI_TOKENS.PLATFORM_OPERATOR_AUTHORIZER)).not.toBeNull();
             expect(testingModule.get(IAM_DI_TOKENS.OPERATOR_ACCESS_TOKEN_SIGNER)).not.toBeNull();
             expect(testingModule.get(IAM_DI_TOKENS.OPERATOR_ACCESS_TOKEN_VERIFIER)).not.toBeNull();
@@ -695,6 +713,28 @@ describe('AppModule ordinary human-login composition', () => {
                     servicePrincipalId: '018f47a2-7b3c-7def-8abc-1234567890ac',
                     issuer: 'https://issuer.example.test/realm',
                     clientIdentifier: 'synthetic-client',
+                    authenticatedOperator: authenticated.principal,
+                })
+            ).toMatchObject({ status: 'denied', reasonCode: 'actor-not-authorized' });
+            expect(
+                operatorUserProvisioner!.execute({
+                    issuer: 'https://issuer.example.test/realm',
+                    subject: 'synthetic-subject',
+                    authenticatedOperator: authenticated.principal,
+                })
+            ).toMatchObject({ status: 'denied', reasonCode: 'actor-not-authorized', auditPersisted: true });
+            expect(
+                operatorCustomerMemberships!.execute({
+                    userId: USER_ID,
+                    customerId: CUSTOMER_ID,
+                    authenticatedOperator: authenticated.principal,
+                })
+            ).toMatchObject({ status: 'denied', reasonCode: 'actor-not-authorized' });
+            expect(
+                operatorTenantMemberships!.execute({
+                    userId: USER_ID,
+                    customerId: CUSTOMER_ID,
+                    tenantId: 'paris',
                     authenticatedOperator: authenticated.principal,
                 })
             ).toMatchObject({ status: 'denied', reasonCode: 'actor-not-authorized' });

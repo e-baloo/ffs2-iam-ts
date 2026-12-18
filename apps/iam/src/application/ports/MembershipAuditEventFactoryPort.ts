@@ -16,11 +16,13 @@ import type { CustomerMembership, TenantMembership } from '../../domain/membersh
 import type { UuidV7 } from '../../types/UuidV7';
 
 export type CustomerMembershipDenialReason =
+    | 'actor-not-authorized'
     | 'user-unavailable'
     | 'customer-unavailable'
     | 'membership-already-exists'
     | 'invalid-command';
 export type TenantMembershipDenialReason =
+    | 'actor-not-authorized'
     | 'user-unavailable'
     | 'customer-unavailable'
     | 'customer-membership-unavailable'
@@ -49,10 +51,27 @@ export type TenantMembershipAuditInput = CustomerMembershipAuditInput & {
     readonly tenantId: TenantId;
 };
 
+/**
+ * A creation denial names the membership it attempted, except for `actor-not-authorized`: an actor who is not an
+ * authorized operator learns nothing and leaves no target in the audit trail (as for the User status refusals).
+ */
+export type CustomerMembershipDenialInput = Omit<CustomerMembershipAuditInput, 'userId' | 'customerId'> & {
+    readonly userId?: string;
+    readonly customerId?: CustomerId;
+    readonly reasonCode: CustomerMembershipDenialReason;
+};
+
+export type TenantMembershipDenialInput = Omit<TenantMembershipAuditInput, 'userId' | 'customerId' | 'tenantId'> & {
+    readonly userId?: string;
+    readonly customerId?: CustomerId;
+    readonly tenantId?: TenantId;
+    readonly reasonCode: TenantMembershipDenialReason;
+};
+
 /** Supplies contract-approved identifiers/action/reason conventions outside membership domain logic. */
 export type MembershipAuditEventFactoryPort = {
     membershipCreated(input: CustomerMembershipAuditInput & { readonly membership: CustomerMembership<string> }): AuditEvent;
-    membershipDenied(input: CustomerMembershipAuditInput & { readonly reasonCode: CustomerMembershipDenialReason }): AuditEvent;
+    membershipDenied(input: CustomerMembershipDenialInput): AuditEvent;
     /** The label value, before or after, is never part of the event: only that this membership's label changed. */
     membershipLabelChanged(input: CustomerMembershipAuditInput): AuditEvent;
     membershipLabelChangeDenied(
@@ -67,5 +86,5 @@ export type MembershipAuditEventFactoryPort = {
     tenantMembershipCreated(
         input: TenantMembershipAuditInput & { readonly membership: TenantMembership<string> }
     ): AuditEvent;
-    tenantMembershipDenied(input: TenantMembershipAuditInput & { readonly reasonCode: TenantMembershipDenialReason }): AuditEvent;
+    tenantMembershipDenied(input: TenantMembershipDenialInput): AuditEvent;
 };

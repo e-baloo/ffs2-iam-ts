@@ -36,6 +36,9 @@ import type { ApprovePermissionCatalogService } from '../../authorization/Approv
 import type { RoleManagementAuditEventFactoryPort } from '../RoleManagementAuditEventFactoryPort';
 import type { ManageRolesService } from '../../authorization/ManageRolesService';
 import type { AddMachineClientBindingService } from '../../machines/AddMachineClientBindingService';
+import type { ProvisionUserByOperatorService } from '../../identities/ProvisionUserByOperatorService';
+import type { CreateCustomerMembershipByOperatorService } from '../../memberships/CreateCustomerMembershipByOperatorService';
+import type { CreateTenantMembershipByOperatorService } from '../../memberships/CreateTenantMembershipByOperatorService';
 import type { CreateMachinePrincipalService } from '../../machines/CreateMachinePrincipalService';
 import type { ReadMachinePrincipalsService } from '../../machines/ReadMachinePrincipalsService';
 import type { RetireMachineClientBindingService } from '../../machines/RetireMachineClientBindingService';
@@ -172,6 +175,15 @@ export const IAM_DI_TOKENS = Object.freeze({
     }),
     ORGANIZATION_AUDIT_EVENTS: createDiToken<OrganizationAuditEventFactoryPort>({ bc: 'iam', binding: 'organization-audit-events' }),
     ORGANIZATION_EVENT_APPLIER: createDiToken<ApplyOrganizationEventService>({ bc: 'iam', binding: 'organization-event-applier' }),
+    OPERATOR_USER_PROVISIONER: createDiToken<ProvisionUserByOperatorService | null>({ bc: 'iam', binding: 'operator-user-provisioner' }),
+    OPERATOR_CUSTOMER_MEMBERSHIP_CREATOR: createDiToken<CreateCustomerMembershipByOperatorService | null>({
+        bc: 'iam',
+        binding: 'operator-customer-membership-creator',
+    }),
+    OPERATOR_TENANT_MEMBERSHIP_CREATOR: createDiToken<CreateTenantMembershipByOperatorService | null>({
+        bc: 'iam',
+        binding: 'operator-tenant-membership-creator',
+    }),
     MACHINE_PRINCIPAL_CREATOR: createDiToken<CreateMachinePrincipalService | null>({ bc: 'iam', binding: 'machine-principal-creator' }),
     MACHINE_BINDING_ADDER: createDiToken<AddMachineClientBindingService | null>({ bc: 'iam', binding: 'machine-binding-adder' }),
     MACHINE_BINDING_RETIRER: createDiToken<RetireMachineClientBindingService | null>({ bc: 'iam', binding: 'machine-binding-retirer' }),

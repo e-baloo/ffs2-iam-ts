@@ -40,6 +40,7 @@ export const AUDIT_EVENT_CATALOG = Object.freeze({
     ] as const),
     'user.identity.provisioned': Object.freeze(['completed'] as const),
     'user.identity.provision_denied': Object.freeze([
+        'actor-not-authorized',
         'user-id-already-exists',
         'external-identity-already-bound',
         'invalid-command',
@@ -68,6 +69,7 @@ export const AUDIT_EVENT_CATALOG = Object.freeze({
     'organization.tenant.status_application_rejected': Object.freeze(['parent-unavailable', 'schema-rejected'] as const),
     'membership.customer.created': Object.freeze(['completed'] as const),
     'membership.customer.creation_denied': Object.freeze([
+        'actor-not-authorized',
         'user-unavailable',
         'customer-unavailable',
         'membership-already-exists',
@@ -75,6 +77,7 @@ export const AUDIT_EVENT_CATALOG = Object.freeze({
     ] as const),
     'membership.tenant.created': Object.freeze(['completed'] as const),
     'membership.tenant.creation_denied': Object.freeze([
+        'actor-not-authorized',
         'user-unavailable',
         'customer-unavailable',
         'customer-membership-unavailable',

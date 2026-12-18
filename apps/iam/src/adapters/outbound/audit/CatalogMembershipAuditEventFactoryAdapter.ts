@@ -39,8 +39,12 @@ export class CatalogMembershipAuditEventFactoryAdapter implements MembershipAudi
             reasonCode: input.reasonCode,
             origin: input.context.origin,
             ...(input.context.actor === undefined ? {} : { actor: input.context.actor }),
-            subject: { type: 'customer-membership', id: `${input.userId}:${input.customerId}` },
-            scope: { customerId: input.customerId },
+            ...(input.userId === undefined || input.customerId === undefined
+                ? {}
+                : {
+                      subject: { type: 'customer-membership', id: `${input.userId}:${input.customerId}` },
+                      scope: { customerId: input.customerId },
+                  }),
             ...(input.context.correlationId === undefined ? {} : { correlationId: input.context.correlationId }),
             ...(input.context.coordinationId === undefined ? {} : { coordinationId: input.context.coordinationId }),
         });
@@ -108,11 +112,15 @@ export class CatalogMembershipAuditEventFactoryAdapter implements MembershipAudi
             reasonCode: input.reasonCode,
             origin: input.context.origin,
             ...(input.context.actor === undefined ? {} : { actor: input.context.actor }),
-            subject: {
-                type: 'tenant-membership',
-                id: `${input.userId}:${input.customerId}:${input.tenantId}`,
-            },
-            scope: { customerId: input.customerId, tenantId: input.tenantId },
+            ...(input.userId === undefined || input.customerId === undefined || input.tenantId === undefined
+                ? {}
+                : {
+                      subject: {
+                          type: 'tenant-membership',
+                          id: `${input.userId}:${input.customerId}:${input.tenantId}`,
+                      },
+                      scope: { customerId: input.customerId, tenantId: input.tenantId },
+                  }),
             ...(input.context.correlationId === undefined ? {} : { correlationId: input.context.correlationId }),
             ...(input.context.coordinationId === undefined ? {} : { coordinationId: input.context.coordinationId }),
         });

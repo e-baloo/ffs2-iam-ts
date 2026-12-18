@@ -14,6 +14,7 @@ import type { AuditEvent, AuditOrigin } from './AuditOutboxPort';
 import type { UuidV7 } from '../../types/UuidV7';
 
 export type UserIdentityProvisioningDenialReason =
+    | 'actor-not-authorized'
     | 'user-id-already-exists'
     | 'external-identity-already-bound'
     | 'invalid-command';
@@ -61,7 +62,11 @@ export type UserIdentityAuditEventFactoryPort = {
     userReactivated(input: UserStatusAuditInput): AuditEvent;
     userStatusChangeDenied(input: UserStatusDenialAuditInput): AuditEvent;
     userIdentityProvisioned(input: UserIdentityProvisioningAuditInput): AuditEvent;
+    /** A denial never names the User: the event only records who attempted and why it was refused. */
     userIdentityProvisioningDenied(
-        input: UserIdentityProvisioningAuditInput & { readonly reasonCode: UserIdentityProvisioningDenialReason }
+        input: Omit<UserIdentityProvisioningAuditInput, 'userId'> & {
+            readonly userId?: string;
+            readonly reasonCode: UserIdentityProvisioningDenialReason;
+        }
     ): AuditEvent;
 };

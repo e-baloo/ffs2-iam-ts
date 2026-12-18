@@ -79,6 +79,31 @@ describe('approved catalog audit event factories', () => {
         expect(denied).not.toHaveProperty('subject');
     });
 
+    it('refuses an unauthorized operator without recording any attempted user, customer or tenant', () => {
+        const unauthorized = { origin: 'http' as const, actor: { kind: 'user' as const, id: 'someone' } };
+        const memberships = new CatalogMembershipAuditEventFactoryAdapter(uuidV7);
+        const events = [
+            new CatalogUserIdentityAuditEventFactoryAdapter(uuidV7).userIdentityProvisioningDenied({
+                occurredAtMs: 3_000,
+                context: unauthorized,
+                reasonCode: 'actor-not-authorized',
+            }),
+            memberships.membershipDenied({ occurredAtMs: 3_000, context: unauthorized, reasonCode: 'actor-not-authorized' }),
+            memberships.tenantMembershipDenied({ occurredAtMs: 3_000, context: unauthorized, reasonCode: 'actor-not-authorized' }),
+        ];
+
+        expect(events.map(event => [event.action, event.reasonCode, event.actor?.kind, event.origin])).toEqual([
+            ['user.identity.provision_denied', 'actor-not-authorized', 'user', 'http'],
+            ['membership.customer.creation_denied', 'actor-not-authorized', 'user', 'http'],
+            ['membership.tenant.creation_denied', 'actor-not-authorized', 'user', 'http'],
+        ]);
+
+        for (const event of events) {
+            expect(event).not.toHaveProperty('subject');
+            expect(event).not.toHaveProperty('scope');
+        }
+    });
+
     it('maps customer and tenant membership outcomes to concrete subjects and scopes', () => {
         const factory = new CatalogMembershipAuditEventFactoryAdapter(uuidV7);
         const customerId = parseCustomerId('1000000001');
