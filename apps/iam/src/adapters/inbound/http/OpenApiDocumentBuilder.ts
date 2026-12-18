@@ -137,6 +137,12 @@ export const buildOpenApiDocument = (controllers: readonly Controller[], info: O
                     name: SELECTION_TICKET_COOKIE,
                     description: 'The pending customer-selection ticket (Strict, HttpOnly, Secure, at most five minutes); sent with its binding cookie.',
                 },
+                machineClientBasic: {
+                    type: 'http',
+                    scheme: 'basic',
+                    description:
+                        'The machine client identifier and secret (RFC 6749 §2.3.1, form-urlencoded before Base64); the secret is never part of the request body.',
+                },
                 selectionBindingCookie: {
                     type: 'apiKey',
                     in: 'cookie',
@@ -208,7 +214,9 @@ const buildOperation = (input: {
             : {
                   requestBody: {
                       required: true,
-                      content: { 'application/json': { schema: toJsonSchema(contract.body, 'input') } },
+                      content: {
+                          [contract.bodyMediaType ?? 'application/json']: { schema: toJsonSchema(contract.body, 'input') },
+                      },
                   },
               }),
         responses:

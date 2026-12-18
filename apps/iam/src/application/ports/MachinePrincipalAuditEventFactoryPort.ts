@@ -30,6 +30,8 @@ export type MachineBindingCreationDenialReason =
 
 export type MachineBindingRetirementDenialReason = 'actor-not-authorized' | 'binding-not-found' | 'invalid-command';
 
+export type MachineTokenIssuanceDenialReason = 'invalid-request' | 'invalid-client' | 'invalid-scope' | 'invalid-target';
+
 export type MachinePrincipalAuditContext = {
     readonly origin: AuditOrigin;
     readonly actor?: AuditEvent['actor'];
@@ -68,5 +70,11 @@ export type MachinePrincipalAuditEventFactoryPort = {
         occurredAtMs: number;
         context: MachinePrincipalAuditContext;
         reasonCode: MachineBindingRetirementDenialReason;
+    }>): AuditEvent;
+    /** Refusal evidence carries no secret, requested scope or resource; `principal` is set only once the client is authenticated. */
+    tokenIssuanceDenied(input: Readonly<{
+        occurredAtMs: number;
+        reasonCode: MachineTokenIssuanceDenialReason;
+        principal?: Readonly<{ servicePrincipalId: ServicePrincipalId; customerId: CustomerId }>;
     }>): AuditEvent;
 };

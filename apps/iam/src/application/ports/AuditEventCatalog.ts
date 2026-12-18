@@ -161,6 +161,12 @@ export const AUDIT_EVENT_CATALOG = Object.freeze({
     ] as const),
     'machine.binding.retired': Object.freeze(['completed'] as const),
     'machine.binding.retirement_denied': Object.freeze(['actor-not-authorized', 'binding-not-found', 'invalid-command'] as const),
+    'machine.token.issuance_denied': Object.freeze([
+        'invalid-request',
+        'invalid-client',
+        'invalid-scope',
+        'invalid-target',
+    ] as const),
     'authorization.catalog.imported': Object.freeze(['completed'] as const),
     'authorization.catalog.import_denied': Object.freeze([
         'revision-stale',
@@ -411,9 +417,20 @@ export const isValidAuthenticationConfigurationAuditMetadata = (
 };
 
 export const isValidMachinePrincipalAuditMetadata = (
-    event: Pick<AuditEvent, 'action' | 'machinePrincipalId' | 'scope' | 'subject'>
+    event: Pick<AuditEvent, 'action' | 'actor' | 'machinePrincipalId' | 'reasonCode' | 'scope' | 'subject'>
 ): boolean => {
     switch (event.action) {
+        case 'machine.token.issuance_denied':
+            // Refusals before client authentication stay anonymous; scope/target refusals after it may name the resolved principal.
+            return (
+                event.machinePrincipalId === undefined &&
+                event.subject === undefined &&
+                ((event.actor === undefined && event.scope === undefined) ||
+                    ((event.reasonCode === 'invalid-scope' || event.reasonCode === 'invalid-target') &&
+                        event.actor?.kind === 'machine-principal' &&
+                        ServicePrincipalIdSchema.safeParse(event.actor.id).success &&
+                        hasCustomerOnlyScope(event.scope)))
+            );
         case 'machine.principal.created':
             return (
                 event.machinePrincipalId === undefined &&

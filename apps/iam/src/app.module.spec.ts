@@ -59,6 +59,7 @@ import type { IamTransactionPort } from './application/ports/IamTransactionPort'
 import { IAM_DI_TOKENS } from './application/ports/di/tokens';
 import { HealthController } from './health/HealthController';
 import { JwksController } from './adapters/inbound/http/JwksController';
+import { MachineTokenController } from './adapters/inbound/http/MachineTokenController';
 import type { CustomerAccessTokenPort } from './application/ports/CustomerAccessTokenPort';
 import type { MachineAccessTokenSignerPort, MachineAccessTokenVerifierPort } from './application/ports/MachineAccessTokenPort';
 import type { MachineTokenScopePolicyPort } from './application/ports/MachineTokenScopePolicyPort';
@@ -317,6 +318,7 @@ describe('AppModule ordinary human-login composition', () => {
         expect(controllers).toEqual([
             HealthController,
             JwksController,
+            MachineTokenController,
             KeycloakBootstrapController,
             HumanLoginController,
             CustomerSelectionController,
@@ -332,6 +334,8 @@ describe('AppModule ordinary human-login composition', () => {
             OperatorAuthController,
         ]);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.KEYCLOAK_HUMAN_LOGIN_FLOW);
+        expect(exportedProviders).not.toContain(IAM_DI_TOKENS.MACHINE_TOKEN_ISSUANCE_FLOW);
+        expect(exportedProviders).not.toContain(IAM_DI_TOKENS.MACHINE_TOKEN_DENIAL_RECORDER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_VERIFIER);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_AUTHENTICATOR);
         expect(exportedProviders).not.toContain(IAM_DI_TOKENS.CUSTOMER_OPERATION_AUTHORIZER);

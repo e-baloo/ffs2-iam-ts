@@ -61,6 +61,7 @@ import type { OperatorAccessTokenPort, OperatorAccessTokenVerifierPort } from '.
 import type { KeycloakBootstrapFlowPort } from '../../authentication/KeycloakBootstrapFlowPort';
 import type { AuthenticateCustomerAccessTokenService } from '../../authentication/AuthenticateCustomerAccessTokenService';
 import type { AuthorizeCustomerOperationService } from '../../authorization/AuthorizeCustomerOperationService';
+import type { MachineTokenIssuanceDenialRecorderPort } from '../../machines/RecordMachineTokenIssuanceDenialService';
 import type { ManagePlatformOperatorService } from '../../identities/ManagePlatformOperatorService';
 import type { ApplyOrganizationEventService } from '../../organization/ApplyOrganizationEventService';
 import type { OrganizationAuditEventFactoryPort } from '../OrganizationAuditEventFactoryPort';
@@ -250,6 +251,10 @@ export const IAM_DI_TOKENS = Object.freeze({
     MACHINE_TOKEN_SCOPE_POLICY: createDiToken<MachineTokenScopePolicyPort | null>({
         bc: 'iam',
         binding: 'machine-token-scope-policy',
+    }),
+    MACHINE_TOKEN_DENIAL_RECORDER: createDiToken<MachineTokenIssuanceDenialRecorderPort>({
+        bc: 'iam',
+        binding: 'machine-token-denial-recorder',
     }),
     MACHINE_TOKEN_ISSUANCE_FLOW: createDiToken<IssueMachineAccessTokenService | null>({
         bc: 'iam',

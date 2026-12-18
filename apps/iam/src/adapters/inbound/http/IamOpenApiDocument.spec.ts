@@ -99,7 +99,13 @@ describe("generated IAM OpenAPI document (docs/openapi/iam.openapi.json)", () =>
 
   it("names every path parameter, query parameter and JSON property in camelCase (ADR-085)", () => {
     // Names an external protocol fixes (for example OAuth's grant_type) would be listed here with their RFC.
-    const PROTOCOL_FIXED_NAMES: readonly string[] = [];
+    const PROTOCOL_FIXED_NAMES: readonly string[] = [
+      // RFC 6749 §4.4.2 / §5.1 and RFC 8707 fix the token endpoint's names (ADR-091).
+      "grant_type",
+      "access_token",
+      "token_type",
+      "expires_in",
+    ];
     const CAMEL_CASE = /^[a-z][a-zA-Z0-9]*$/;
     const names = new Set<string>();
     const collect = (value: unknown): void => {
@@ -198,6 +204,7 @@ describe("generated IAM OpenAPI document (docs/openapi/iam.openapi.json)", () =>
       "HumanLogin",
       "Jwks",
       "KeycloakBootstrap",
+      "MachineToken",
       "Operator",
       "OperatorAuth",
       "OperatorAuthenticationConfiguration",
@@ -207,7 +214,7 @@ describe("generated IAM OpenAPI document (docs/openapi/iam.openapi.json)", () =>
       "OperatorRole",
     ]);
     expect(described).toHaveLength(operations.length);
-    expect(operations).toHaveLength(69);
+    expect(operations).toHaveLength(70);
     // No route may be left with an authentication nobody wrote down.
     expect(
       operations.filter(

@@ -506,6 +506,43 @@ describe('approved catalog audit event factories', () => {
         expect(JSON.stringify([principalDenied, bindingDenied, retirementDenied])).not.toMatch(
             /issuer|clientIdentifier|client-secret|bearer-token/i
         );
+
+        // Token issuance refusals: anonymous before client authentication, principal and customer after it.
+        const anonymous = factory.tokenIssuanceDenied({ occurredAtMs: 4_005, reasonCode: 'invalid-client' });
+        expect(anonymous).toEqual({
+            eventId,
+            schemaVersion: 1,
+            occurredAtMs: 4_005,
+            action: 'machine.token.issuance_denied',
+            reasonCode: 'invalid-client',
+            origin: 'http',
+        });
+
+        const identified = factory.tokenIssuanceDenied({
+            occurredAtMs: 4_006,
+            reasonCode: 'invalid-scope',
+            principal: { servicePrincipalId, customerId },
+        });
+        expect(identified).toMatchObject({
+            action: 'machine.token.issuance_denied',
+            reasonCode: 'invalid-scope',
+            actor: { kind: 'machine-principal', id: servicePrincipalId },
+            scope: { customerId },
+        });
+        expect(identified).not.toHaveProperty('subject');
+        expect(identified).not.toHaveProperty('machinePrincipalId');
+
+        // A principal cannot be attached to a refusal that happens before authentication.
+        expect(() =>
+            factory.tokenIssuanceDenied({
+                occurredAtMs: 4_007,
+                reasonCode: 'invalid-request',
+                principal: { servicePrincipalId, customerId },
+            })
+        ).toThrow('Catalog audit event is invalid.');
+        expect(() =>
+            factory.tokenIssuanceDenied({ occurredAtMs: 4_007, reasonCode: 'unknown' as never })
+        ).toThrow('Catalog audit event is invalid.');
     });
 
     it('records catalog import and customer approval with fixed revision metadata and no manifest contents', () => {

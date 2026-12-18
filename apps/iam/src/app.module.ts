@@ -70,6 +70,10 @@ import { CreateTenantMembershipByOperatorService } from './application/membershi
 import { ResolveMachinePrincipalService } from './application/machines/ResolveMachinePrincipalService';
 import { AuthenticateMachineClientCredentialsService } from './application/machines/AuthenticateMachineClientCredentialsService';
 import { IssueMachineAccessTokenService } from './application/machines/IssueMachineAccessTokenService';
+import {
+    RecordMachineTokenIssuanceDenialService,
+    type MachineTokenIssuanceDenialRecorderPort,
+} from './application/machines/RecordMachineTokenIssuanceDenialService';
 import { AuthenticateMachineAccessTokenService } from './application/machines/AuthenticateMachineAccessTokenService';
 import { RevokeCustomerSessionService } from './application/sessions/RevokeCustomerSessionService';
 import { LogoutCustomerSessionService } from './application/sessions/LogoutCustomerSessionService';
@@ -156,6 +160,7 @@ import { KeycloakMachineClientCredentialsAuthenticatorAdapter } from './adapters
 import { COMMON_DI_TOKENS, IAM_DI_TOKENS } from './application/ports/di/tokens';
 import { HealthController } from './health/HealthController';
 import { JwksController } from './adapters/inbound/http/JwksController';
+import { MachineTokenController } from './adapters/inbound/http/MachineTokenController';
 import { KeycloakBootstrapController } from './adapters/inbound/http/KeycloakBootstrapController';
 import { BootstrapFirstPlatformOperatorService } from './application/bootstrap/BootstrapFirstPlatformOperatorService';
 import { CompleteKeycloakAuthorizationCallbackService } from './application/authentication/CompleteKeycloakAuthorizationCallbackService';
@@ -582,6 +587,17 @@ const MACHINE_CLIENT_CREDENTIALS_FLOW_PROVIDER = {
             : new AuthenticateMachineClientCredentialsService(authenticator, machinePrincipalResolver),
 };
 
+const MACHINE_TOKEN_DENIAL_RECORDER_PROVIDER = {
+    provide: IAM_DI_TOKENS.MACHINE_TOKEN_DENIAL_RECORDER,
+    inject: [IAM_DI_TOKENS.SQLITE_RUNTIME, COMMON_DI_TOKENS.CLOCK, IAM_DI_TOKENS.MACHINE_PRINCIPAL_AUDIT_EVENTS],
+    useFactory: (
+        unitOfWork: IamUnitOfWorkPort,
+        clock: ClockPort,
+        auditEvents: MachinePrincipalAuditEventFactoryPort
+    ): MachineTokenIssuanceDenialRecorderPort =>
+        new RecordMachineTokenIssuanceDenialService(unitOfWork, clock, auditEvents),
+};
+
 const MACHINE_TOKEN_ISSUANCE_FLOW_PROVIDER = {
     provide: IAM_DI_TOKENS.MACHINE_TOKEN_ISSUANCE_FLOW,
     inject: [
@@ -590,17 +606,19 @@ const MACHINE_TOKEN_ISSUANCE_FLOW_PROVIDER = {
         IAM_DI_TOKENS.MACHINE_ACCESS_TOKEN_SIGNER,
         COMMON_DI_TOKENS.CLOCK,
         COMMON_DI_TOKENS.UUID_V7,
+        IAM_DI_TOKENS.MACHINE_TOKEN_DENIAL_RECORDER,
     ],
     useFactory: (
         authenticateClient: AuthenticateMachineClientCredentialsService | null,
         scopePolicy: MachineTokenScopePolicyPort | null,
         accessTokens: MachineAccessTokenSignerPort | null,
         clock: ClockPort,
-        uuidV7: UuidV7Port
+        uuidV7: UuidV7Port,
+        denials: MachineTokenIssuanceDenialRecorderPort
     ): IssueMachineAccessTokenService | null =>
         authenticateClient === null || scopePolicy === null || accessTokens === null
             ? null
-            : new IssueMachineAccessTokenService(authenticateClient, scopePolicy, accessTokens, clock, uuidV7),
+            : new IssueMachineAccessTokenService(authenticateClient, scopePolicy, accessTokens, clock, uuidV7, denials),
 };
 
 const MACHINE_ACCESS_TOKEN_AUTHENTICATOR_PROVIDER = {
@@ -643,6 +661,7 @@ const readSqliteDatabasePath = (): string => {
     controllers: [
         HealthController,
         JwksController,
+        MachineTokenController,
         KeycloakBootstrapController,
         HumanLoginController,
         CustomerSelectionController,
@@ -1554,6 +1573,7 @@ const readSqliteDatabasePath = (): string => {
         OPERATOR_LOGIN_SIGNED_IN_PATH_PROVIDER,
         KEYCLOAK_MACHINE_CREDENTIALS_AUTHENTICATOR_PROVIDER,
         MACHINE_CLIENT_CREDENTIALS_FLOW_PROVIDER,
+        MACHINE_TOKEN_DENIAL_RECORDER_PROVIDER,
         MACHINE_TOKEN_ISSUANCE_FLOW_PROVIDER,
         MACHINE_ACCESS_TOKEN_AUTHENTICATOR_PROVIDER,
         MACHINE_OPERATION_AUTHORIZER_PROVIDER,

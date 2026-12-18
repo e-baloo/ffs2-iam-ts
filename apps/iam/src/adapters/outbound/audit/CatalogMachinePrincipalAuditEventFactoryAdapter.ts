@@ -105,4 +105,19 @@ export class CatalogMachinePrincipalAuditEventFactoryAdapter implements MachineP
             ...(input.context.coordinationId === undefined ? {} : { coordinationId: input.context.coordinationId }),
         });
     }
+
+    tokenIssuanceDenied(input: Parameters<MachinePrincipalAuditEventFactoryPort['tokenIssuanceDenied']>[0]) {
+        return createCatalogAuditEvent(this.uuidV7, {
+            occurredAtMs: input.occurredAtMs,
+            action: 'machine.token.issuance_denied',
+            reasonCode: input.reasonCode,
+            origin: 'http',
+            ...(input.principal === undefined
+                ? {}
+                : {
+                      actor: { kind: 'machine-principal', id: input.principal.servicePrincipalId },
+                      scope: { customerId: input.principal.customerId },
+                  }),
+        });
+    }
 }

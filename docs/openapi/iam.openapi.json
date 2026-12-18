@@ -3754,6 +3754,238 @@
         "x-iam-authentication": "public"
       }
     },
+    "/oauth2/token": {
+      "post": {
+        "operationId": "MachineToken_issue",
+        "tags": [
+          "MachineToken"
+        ],
+        "summary": "Exchange machine client credentials for a short-lived IAM access token.",
+        "description": "OAuth 2.0 `client_credentials` (RFC 6749 §4.4) with one exact `resource` (RFC 8707). The client authenticates with HTTP Basic; credentials in the body are refused. The token is signed by IAM, lasts five minutes, is bound to the one `resource` and carries the requested PermissionIds as a ceiling only: IAM RBAC stays the final decision. No refresh token is issued. Every answer is `Cache-Control: no-store`. Failures carry only an `error` code. A request whose media type is not a form is refused by the HTTP layer before this route runs. Rate limiting by client or address is enforced by the reverse proxy, not by IAM.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "grant_type": {
+                    "type": "string",
+                    "const": "client_credentials"
+                  },
+                  "resource": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2048,
+                    "description": "The exact identifier of the one receiving API (RFC 8707)."
+                  },
+                  "scope": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2048,
+                    "description": "Space-separated exact permission identifiers requested as a ceiling."
+                  }
+                },
+                "required": [
+                  "grant_type",
+                  "resource",
+                  "scope"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The access token.",
+            "headers": {
+              "Cache-Control": {
+                "description": "`no-store`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Pragma": {
+                "description": "`no-cache`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "access_token": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "token_type": {
+                      "type": "string",
+                      "const": "Bearer"
+                    },
+                    "expires_in": {
+                      "type": "number",
+                      "const": 300
+                    }
+                  },
+                  "required": [
+                    "access_token",
+                    "token_type",
+                    "expires_in"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request` (malformed, duplicated, unknown or oversized form parameters), `unsupported_grant_type`, `invalid_scope` (not approved for the customer or malformed) or `invalid_target` (the resource is unknown, not approved for the customer or malformed).",
+            "headers": {
+              "Cache-Control": {
+                "description": "`no-store`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Pragma": {
+                "description": "`no-cache`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_request",
+                        "invalid_client",
+                        "invalid_scope",
+                        "invalid_target",
+                        "unsupported_grant_type",
+                        "temporarily_unavailable"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_client`: missing, malformed or unknown credentials, or a client with no active IAM binding.",
+            "headers": {
+              "Cache-Control": {
+                "description": "`no-store`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Pragma": {
+                "description": "`no-cache`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "WWW-Authenticate": {
+                "description": "`Basic realm=\"iam-token\", charset=\"UTF-8\"`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_request",
+                        "invalid_client",
+                        "invalid_scope",
+                        "invalid_target",
+                        "unsupported_grant_type",
+                        "temporarily_unavailable"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`temporarily_unavailable`: the endpoint is not configured, the identity provider is down or slow, or signing or the scope policy failed.",
+            "headers": {
+              "Cache-Control": {
+                "description": "`no-store`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Pragma": {
+                "description": "`no-cache`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Seconds before retrying.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_request",
+                        "invalid_client",
+                        "invalid_scope",
+                        "invalid_target",
+                        "unsupported_grant_type",
+                        "temporarily_unavailable"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "x-iam-contract": "described",
+        "security": [
+          {
+            "machineClientBasic": []
+          }
+        ],
+        "x-iam-authentication": "handled-in-controller"
+      }
+    },
     "/operator/auth/login/callback": {
       "get": {
         "operationId": "OperatorAuth_callback",
@@ -12760,6 +12992,11 @@
         "in": "cookie",
         "name": "__Host-iam_selection_ticket",
         "description": "The pending customer-selection ticket (Strict, HttpOnly, Secure, at most five minutes); sent with its binding cookie."
+      },
+      "machineClientBasic": {
+        "type": "http",
+        "scheme": "basic",
+        "description": "The machine client identifier and secret (RFC 6749 §2.3.1, form-urlencoded before Base64); the secret is never part of the request body."
       },
       "selectionBindingCookie": {
         "type": "apiKey",

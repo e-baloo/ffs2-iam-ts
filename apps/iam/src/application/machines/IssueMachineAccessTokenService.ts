@@ -25,6 +25,9 @@ import { parseUnixTimestampSeconds } from '../../domain/durations';
 import type { MachineClientCredentials } from '../ports/MachineClientCredentialsAuthenticatorPort';
 import type { AuthenticateMachineClientCredentialsService } from './AuthenticateMachineClientCredentialsService';
 import { isValidMachineClientCredentials } from './MachineClientCredentialsValidation';
+import type { CustomerId, ServicePrincipalId } from '../../domain/identifiers';
+import type { MachineTokenIssuanceDenialReason } from '../ports/MachinePrincipalAuditEventFactoryPort';
+import type { MachineTokenIssuanceDenialRecorderPort } from './RecordMachineTokenIssuanceDenialService';
 
 export type IssueMachineAccessTokenCommand = {
     readonly credentials: MachineClientCredentials;
@@ -60,6 +63,12 @@ const INVALID_TARGET: IssueMachineAccessTokenResult = Object.freeze({
     status: 'rejected',
     error: 'invalid_target',
 });
+const REJECTION_REASONS = Object.freeze({
+    invalid_request: 'invalid-request',
+    invalid_client: 'invalid-client',
+    invalid_scope: 'invalid-scope',
+    invalid_target: 'invalid-target',
+} as const satisfies Record<string, MachineTokenIssuanceDenialReason>);
 const TEMPORARILY_UNAVAILABLE: IssueMachineAccessTokenResult = Object.freeze({ status: 'temporarily-unavailable' });
 
 /**
@@ -73,10 +82,28 @@ export class IssueMachineAccessTokenService {
         private readonly scopePolicy: MachineTokenScopePolicyPort,
         private readonly accessTokens: MachineAccessTokenSignerPort,
         private readonly clock: ClockPort,
-        private readonly uuidV7: UuidV7Port
+        private readonly uuidV7: UuidV7Port,
+        private readonly denials?: MachineTokenIssuanceDenialRecorderPort
     ) {}
 
     async execute(command: IssueMachineAccessTokenCommand): Promise<IssueMachineAccessTokenResult> {
+        const state: { principal?: { servicePrincipalId: ServicePrincipalId; customerId: CustomerId } } = {};
+        const result = await this.issue(command, state);
+
+        if (result.status === 'rejected') {
+            this.denials?.record(
+                REJECTION_REASONS[result.error],
+                state.principal === undefined ? undefined : Object.freeze(state.principal)
+            );
+        }
+
+        return result;
+    }
+
+    private async issue(
+        command: IssueMachineAccessTokenCommand,
+        state: { principal?: { servicePrincipalId: ServicePrincipalId; customerId: CustomerId } }
+    ): Promise<IssueMachineAccessTokenResult> {
         const request = readCommand(command);
 
         if (request === undefined) {
@@ -112,6 +139,8 @@ export class IssueMachineAccessTokenService {
         if (principal.status !== 'resolved') {
             return INVALID_CLIENT;
         }
+
+        state.principal = { servicePrincipalId: principal.servicePrincipalId, customerId: principal.customerId };
 
         let policySnapshot;
 

@@ -33,7 +33,8 @@ export type HttpSecuritySchemeName =
     | 'refreshCookie'
     | 'operatorRefreshCookie'
     | 'selectionTicketCookie'
-    | 'selectionBindingCookie';
+    | 'selectionBindingCookie'
+    | 'machineClientBasic';
 
 /**
  * The runtime contract of one HTTP operation. Every schema here is the one the code validates or derives its types
@@ -55,8 +56,10 @@ export type HttpOperationContract = Readonly<{
     pathParameters?: Readonly<Record<string, ZodType>>;
     /** A strict object schema: each property is one query parameter. */
     query?: ZodType;
-    /** JSON request body. */
+    /** Request body; JSON unless `bodyMediaType` says otherwise. */
     body?: ZodType;
+    /** Only for the OAuth token endpoint, whose request body is a form (RFC 6749 §4.4.2), not JSON. */
+    bodyMediaType?: 'application/x-www-form-urlencoded';
     responses: Readonly<Record<number, HttpResponseContract>>;
 }>;
 
