@@ -1,0 +1,157 @@
+/*
+ * FFS2 IAM login theme: palette, card and logo of apps/admin-sample on top of the stock keycloak.v2 theme.
+ * Colours are the admin console's: navy #17243b, blue #4568df (hover #3558cc), line #e8ebf2, muted #7b879a.
+ * Only appearance changes here; no template, script or flow is touched.
+ */
+
+:root {
+    --ffs2-navy: #17243b;
+    --ffs2-blue: #4568df;
+    --ffs2-blue-strong: #3558cc;
+    --ffs2-line: #e8ebf2;
+    --ffs2-muted: #7b879a;
+    --ffs2-font: 'DM Sans', Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --ffs2-font-heading: Manrope, 'DM Sans', Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+    --keycloak-card-top-color: transparent;
+
+    --pf-v5-global--primary-color--100: var(--ffs2-blue);
+    --pf-v5-global--primary-color--200: var(--ffs2-blue-strong);
+    --pf-v5-global--active-color--100: var(--ffs2-blue);
+    --pf-v5-global--link--Color: var(--ffs2-blue);
+    --pf-v5-global--link--Color--hover: var(--ffs2-blue-strong);
+    --pf-v5-global--BorderColor--100: var(--ffs2-line);
+    --pf-v5-global--Color--100: var(--ffs2-navy);
+    --pf-v5-global--Color--200: var(--ffs2-muted);
+    --pf-v5-global--FontFamily--text: var(--ffs2-font);
+    --pf-v5-global--FontFamily--heading: var(--ffs2-font-heading);
+    --pf-v5-global--FontFamily--sans-serif: var(--ffs2-font);
+    --pf-v5-global--BorderRadius--sm: 10px;
+}
+
+/* Page: the console's soft gradient with its two faint orbits, instead of the stock photo background. */
+.login-pf body {
+    background: radial-gradient(circle at 50% 5%, #edf1ff 0, #f8f9fc 45%, #f6f7fb 100%) fixed;
+    color: var(--ffs2-navy);
+    font-family: var(--ffs2-font);
+}
+
+.pf-v5-c-login {
+    position: relative;
+    overflow: hidden;
+    --pf-v5-c-login--BackgroundImage: none;
+    --pf-v5-c-login--BackgroundColor: transparent;
+}
+
+.pf-v5-c-login::before,
+.pf-v5-c-login::after {
+    content: '';
+    position: absolute;
+    border: 1px solid rgba(79, 111, 226, 0.1);
+    border-radius: 50%;
+    pointer-events: none;
+}
+
+.pf-v5-c-login::before {
+    width: 720px;
+    height: 720px;
+    top: -350px;
+    left: calc(50% - 360px);
+}
+
+.pf-v5-c-login::after {
+    width: 950px;
+    height: 950px;
+    top: -470px;
+    left: calc(50% - 475px);
+}
+
+.pf-v5-c-login__container {
+    position: relative;
+    z-index: 1;
+}
+
+/* Brand: the console's mark and wordmark replace the realm name; the text stays for screen readers. */
+#kc-header-wrapper {
+    height: 40px;
+    width: 168px;
+    margin: 0 auto 28px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-indent: -9999px;
+    background: url('../img/logo.svg') no-repeat center / contain;
+}
+
+/* Card */
+.pf-v5-c-login__main {
+    border: 1px solid var(--ffs2-line);
+    border-radius: 20px;
+    background: rgba(255, 255, 255, 0.94);
+    box-shadow: 0 24px 80px rgba(37, 54, 100, 0.1);
+    overflow: hidden;
+}
+
+.pf-v5-c-login__main-header {
+    border-top: 0;
+}
+
+.pf-v5-c-login__main-header .pf-v5-c-title {
+    color: var(--ffs2-navy);
+    font-family: var(--ffs2-font-heading);
+    font-weight: 700;
+    letter-spacing: -0.8px;
+}
+
+.pf-v5-c-login__main-footer-band {
+    background: #f7f8fe;
+    border-top: 1px solid var(--ffs2-line);
+}
+
+/* Fields and buttons */
+.pf-v5-c-form-control {
+    --pf-v5-c-form-control--BorderRadius: 10px;
+    --pf-v5-c-form-control--BorderColor: var(--ffs2-line);
+    --pf-v5-c-form-control--hover--BorderColor: #c8d2f3;
+    --pf-v5-c-form-control--focus--BorderColor: var(--ffs2-blue);
+    border-radius: 10px;
+}
+
+.pf-v5-c-form__label-text {
+    color: #334365;
+    font-weight: 600;
+}
+
+.pf-v5-c-button {
+    --pf-v5-c-button--BorderRadius: 10px;
+    border-radius: 10px;
+    font-weight: 600;
+}
+
+.pf-v5-c-button.pf-m-primary {
+    --pf-v5-c-button--m-primary--BackgroundColor: var(--ffs2-blue);
+    --pf-v5-c-button--m-primary--hover--BackgroundColor: var(--ffs2-blue-strong);
+    --pf-v5-c-button--m-primary--focus--BackgroundColor: var(--ffs2-blue-strong);
+    --pf-v5-c-button--m-primary--active--BackgroundColor: var(--ffs2-blue-strong);
+}
+
+.pf-v5-c-button:focus-visible {
+    outline: 3px solid #9db1ff;
+    outline-offset: 2px;
+}
+
+/* PatternFly draws a focus underline in its own blue: use the console's. */
+.pf-v5-c-form-control::after,
+.pf-v5-c-form-control:focus-within::after {
+    border-block-end-color: var(--ffs2-blue);
+}
+
+.pf-v5-c-alert {
+    border-radius: 12px;
+}
+
+@media (max-width: 480px) {
+    .pf-v5-c-login__main-header,
+    .pf-v5-c-login__main-body {
+        padding-inline: 24px;
+    }
+}

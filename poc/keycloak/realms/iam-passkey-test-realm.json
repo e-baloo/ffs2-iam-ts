@@ -1,6 +1,7 @@
 {
   "realm": "iam-passkey-test",
   "displayName": "FFS2 IAM passkey qualification (local only)",
+  "loginTheme": "ffs2-iam",
   "enabled": true,
   "sslRequired": "none",
   "registrationAllowed": false,

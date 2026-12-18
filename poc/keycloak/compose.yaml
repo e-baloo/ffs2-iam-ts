@@ -15,6 +15,7 @@ services:
     volumes:
       - keycloak-data:/opt/keycloak/data
       - ./realms:/opt/keycloak/data/import:ro
+      - ./themes:/opt/keycloak/themes:ro
     mem_limit: 1g
     stop_grace_period: 30s
 

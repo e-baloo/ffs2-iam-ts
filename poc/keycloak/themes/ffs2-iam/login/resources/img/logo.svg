@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="168" height="40" viewBox="0 0 168 40" role="img" aria-label="ffs2 iam">
+  <rect x="0" y="4" width="32" height="32" rx="9" fill="#eaf0ff"/>
+  <rect x="6.5" y="20" width="5" height="10" rx="2.5" fill="#4a6de0" opacity=".63"/>
+  <rect x="13.5" y="13" width="5" height="17" rx="2.5" fill="#4a6de0"/>
+  <rect x="20.5" y="17" width="5" height="13" rx="2.5" fill="#4a6de0" opacity=".8"/>
+  <text x="42" y="28" font-family="Manrope, 'DM Sans', Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="23" font-weight="800" letter-spacing="-1" fill="#1d2b45">ffs2<tspan fill="#5372df">iam</tspan></text>
+</svg>
