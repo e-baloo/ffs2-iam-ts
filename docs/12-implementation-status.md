@@ -65,9 +65,9 @@ All on the isolated Keycloak `26.8.2` at port 18081 (realm `iam-passkey-test`, s
 ## Not delivered or not qualified
 
 - **Business routes.** IAM has no business resource routes; the customer-facing surface is IAM administration only. Consuming BCs verify IAM tokens locally from the published JWKS; no consuming-API qualification exists.
-- **Browser TLS trust** (Chrome and the passkey origin) is deferred (decision 2026-12-15). The production Keycloak profile (image, domain/TLS/RP ID, realm, keys, account and passkey policy) is undefined.
+- **Browser TLS trust** (Chrome and the passkey origin) is deferred (decision 2026-12-15). The production Keycloak profile (image, domain/TLS/RP ID, realm, keys, account and passkey policy) is undefined and belongs to Infra/Ops (ADR-098).
 - **Not re-run live:** multi-tab refresh in real tabs, high load over HTTP/TLS with real signing.
-- **Organization:** no real source, transport, inbox (`eventId` deduplication) or resync trigger beyond the fake startup run; Entra ID/Google adapters are future and do not qualify Keycloak.
+- **Organization:** no real source, transport, inbox (`eventId` deduplication) or resync trigger beyond the fake startup run, all postponed to the external Organization BC integration (ADR-098); Entra ID/Google adapters are future and do not qualify Keycloak.
 - **Transport:** no NATS/JetStream adapter, no gRPC/Protobuf and no mTLS or BC-identity mapping (the `x-ffs2-coordination-id` helpers are not wired to a transport). No audit publication mapping exists for any event.
 - **Audit gaps** ([inventory G1–G8](16-audit-event-catalog-extension-proposal.md#inventory-of-unaudited-transitions-2026-12-18); G1 is closed by ADR-093 and ADR-094, G2 and G3 by ADR-095, G7 by ADR-096; G5, G6 and G8 are explicitly out of V1: membership removal and tenant-membership status, User deletion, global catalog retirement, role metadata change and authentication-configuration kind replacement).
 - **Authorization gaps:** resource ownership, per-permission scope levels, decision receipts, audit of allows and cache use (a bounded in-process cache primitive exists, no TTL or key contract is qualified).
@@ -82,7 +82,7 @@ All on the isolated Keycloak `26.8.2` at port 18081 (realm `iam-passkey-test`, s
 ## Next implementation gates
 
 1. Keep business routes closed until a consuming BC needs them; do not claim gRPC/mTLS support from the correlation-only helpers.
-2. Decide the real Organization source, transport and resync trigger before extending the projection (the snapshot/watermark contract and the quarantine bound are delivered, ADR-097); freeze label Unicode and recreation semantics first.
-3. Qualify what remains live: real tabs, HTTP/TLS load, and the production Keycloak profile with browser TLS trust.
+2. The real Organization source, transport, inbox and resync trigger are decided with the external Organization BC (ADR-098); the snapshot/watermark contract and the quarantine bound are delivered (ADR-097). Freeze label Unicode and recreation semantics first.
+3. Qualify what remains live: real tabs and HTTP/TLS load. The production Keycloak profile and browser TLS trust are Infra/Ops work (ADR-098).
 4. Complete the contract-gated audit/outbox events and the NATS adapter only after the event format and every BC producer are approved.
 5. Continue vertical slices in the [roadmap](07-roadmap.md) order with acceptance tests; do not expose unauthenticated registration or provisioning shortcuts.
