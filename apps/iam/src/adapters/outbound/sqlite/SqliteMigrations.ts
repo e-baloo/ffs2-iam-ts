@@ -36,6 +36,7 @@ import operatorSessionsSql from './migrations/023_operator_sessions.sql?raw';
 import sessionCleanupIndexesSql from './migrations/024_session_cleanup_indexes.sql?raw';
 import maintenanceLeasesSql from './migrations/025_maintenance_leases.sql?raw';
 import organizationEventIngestionSql from './migrations/026_organization_event_ingestion.sql?raw';
+import authenticationConfigurationAuditSql from './migrations/027_authentication_configuration_audit.sql?raw';
 import type { SqliteMigrationDefinition } from './SqliteMigrationRunner';
 
 /** Persisted IAM slices; complete machine token flows remain outstanding. */
@@ -169,5 +170,10 @@ export const IAM_SQLITE_MIGRATIONS: readonly SqliteMigrationDefinition[] = Objec
         version: 26,
         name: 'organization-event-ingestion',
         sql: organizationEventIngestionSql,
+    }),
+    Object.freeze({
+        version: 27,
+        name: 'authentication-configuration-audit',
+        sql: authenticationConfigurationAuditSql,
     }),
 ]);

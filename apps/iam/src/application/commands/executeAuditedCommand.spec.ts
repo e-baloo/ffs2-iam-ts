@@ -23,6 +23,7 @@ import { SqliteSessionRepository } from '../../adapters/outbound/sqlite/SqliteSe
 import { SqlitePlatformOperatorRepository } from '../../adapters/outbound/sqlite/SqlitePlatformOperatorRepository';
 import { SqliteCustomerSelectionRepository } from '../../adapters/outbound/sqlite/SqliteCustomerSelectionRepository';
 import { SqliteUserIdentityRepository } from '../../adapters/outbound/sqlite/SqliteUserIdentityRepository';
+import { SqliteAuthenticationConfigurationRepository } from '../../adapters/outbound/sqlite/SqliteAuthenticationConfigurationRepository';
 import { SqliteMachinePrincipalRepository } from '../../adapters/outbound/sqlite/SqliteMachinePrincipalRepository';
 import { SqliteMachineTokenScopePolicyRepository } from '../../adapters/outbound/sqlite/SqliteMachineTokenScopePolicyRepository';
 import { SqlitePermissionCatalogAdministrationRepository } from '../../adapters/outbound/sqlite/SqlitePermissionCatalogAdministrationRepository';
@@ -188,6 +189,7 @@ const withUnitOfWork = (run: (unitOfWork: SqliteUnitOfWorkAdapter<TestTransactio
         platformOperators: new SqlitePlatformOperatorRepository(connection),
         customerSelection: new SqliteCustomerSelectionRepository(connection),
         machinePrincipals: new SqliteMachinePrincipalRepository(connection),
+        authenticationConfiguration: new SqliteAuthenticationConfigurationRepository(connection),
         machineTokenScopePolicy: new SqliteMachineTokenScopePolicyRepository(connection),
         permissionCatalogs: new SqlitePermissionCatalogAdministrationRepository(connection),
         roles: new SqliteRoleRepository(connection),

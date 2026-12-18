@@ -17,6 +17,7 @@ import {
     isValidMachinePrincipalAuditMetadata,
     isValidOrganizationStatusAuditMetadata,
     isValidPermissionCatalogAuditMetadata,
+    isValidAuthenticationConfigurationAuditMetadata,
     isValidPlatformOperatorBindingAuditMetadata,
     isValidRoleManagementAuditMetadata,
     isValidUserStatusAuditMetadata,
@@ -43,7 +44,8 @@ export const createCatalogAuditEvent = (uuidV7: UuidV7Port, input: CatalogAuditE
         !isValidRoleManagementAuditMetadata(input) ||
         !isValidUserStatusAuditMetadata(input) ||
         !isValidPlatformOperatorBindingAuditMetadata(input) ||
-        !isValidOrganizationStatusAuditMetadata(input)
+        !isValidOrganizationStatusAuditMetadata(input) ||
+        !isValidAuthenticationConfigurationAuditMetadata(input)
     ) {
         throw new TypeError('Catalog audit event is invalid.');
     }
@@ -85,6 +87,8 @@ export const createCatalogAuditEvent = (uuidV7: UuidV7Port, input: CatalogAuditE
             : { catalogRevision: Object.freeze({ ...input.catalogRevision }) }),
         ...(input.resultingStatus === undefined ? {} : { resultingStatus: input.resultingStatus }),
         ...(input.sourceRevision === undefined ? {} : { sourceRevision: input.sourceRevision }),
+        ...(input.configurationKind === undefined ? {} : { configurationKind: input.configurationKind }),
+        ...(input.configurationStatus === undefined ? {} : { configurationStatus: input.configurationStatus }),
         ...(input.permissionId === undefined ? {} : { permissionId: input.permissionId }),
         ...(input.principalKind === undefined ? {} : { principalKind: input.principalKind }),
         ...(input.principalId === undefined ? {} : { principalId: input.principalId }),

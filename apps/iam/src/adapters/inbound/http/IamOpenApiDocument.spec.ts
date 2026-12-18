@@ -199,13 +199,14 @@ describe("generated IAM OpenAPI document (docs/openapi/iam.openapi.json)", () =>
       "KeycloakBootstrap",
       "Operator",
       "OperatorAuth",
+      "OperatorAuthenticationConfiguration",
       "OperatorMachinePrincipal",
       "OperatorProvisioning",
       "OperatorRead",
       "OperatorRole",
     ]);
     expect(described).toHaveLength(operations.length);
-    expect(operations).toHaveLength(64);
+    expect(operations).toHaveLength(68);
     // No route may be left with an authentication nobody wrote down.
     expect(
       operations.filter(

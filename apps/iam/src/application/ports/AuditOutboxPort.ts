@@ -21,6 +21,11 @@ export type AuditScope =
 
 export type AuditOrganizationStatus = 'active' | 'suspended' | 'deleted';
 
+/** Reviewed, finite kinds of customer authentication configuration that an operator can change (docs/16 family 5). */
+export type AuditConfigurationKind = 'oidc-connection-approval' | 'human-assurance-policy';
+
+export type AuditConfigurationStatus = 'active' | 'revoked';
+
 export type AuditCatalogRevision = Readonly<{
     catalogVersion: number;
     manifestSha256: string;
@@ -55,6 +60,10 @@ export type AuditEvent = {
     readonly resultingStatus?: AuditOrganizationStatus;
     /** Present only with `resultingStatus`: the source revision that produced the transition. */
     readonly sourceRevision?: number;
+    /** Present only on `authentication.configuration_*` events: which configuration, never its content. */
+    readonly configurationKind?: AuditConfigurationKind;
+    /** Present only on a committed `authentication.configuration_changed`: the state the configuration now has. */
+    readonly configurationStatus?: AuditConfigurationStatus;
     readonly correlationId?: string;
     readonly coordinationId?: UuidV7;
 };

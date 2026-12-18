@@ -38,6 +38,8 @@ import { OperatorAuthController } from './adapters/inbound/http/OperatorAuthCont
 import { OperatorController } from './adapters/inbound/http/OperatorController';
 import { OperatorReadController } from './adapters/inbound/http/OperatorReadController';
 import { OperatorMachinePrincipalController } from './adapters/inbound/http/OperatorMachinePrincipalController';
+import { ManageAuthenticationConfigurationService } from './application/authentication/ManageAuthenticationConfigurationService';
+import { OperatorAuthenticationConfigurationController } from './adapters/inbound/http/OperatorAuthenticationConfigurationController';
 import { OperatorProvisioningController } from './adapters/inbound/http/OperatorProvisioningController';
 import type { ProvisionUserByOperatorService } from './application/identities/ProvisionUserByOperatorService';
 import type { CreateCustomerMembershipByOperatorService } from './application/memberships/CreateCustomerMembershipByOperatorService';
@@ -323,6 +325,7 @@ describe('AppModule ordinary human-login composition', () => {
             OperatorRoleController,
             OperatorMachinePrincipalController,
             OperatorProvisioningController,
+            OperatorAuthenticationConfigurationController,
             OperatorReadController,
             OperatorAuthController,
         ]);
@@ -572,6 +575,9 @@ describe('AppModule ordinary human-login composition', () => {
             const operatorTenantMemberships = testingModule.get<CreateTenantMembershipByOperatorService | null>(
                 IAM_DI_TOKENS.OPERATOR_TENANT_MEMBERSHIP_CREATOR
             );
+            const authenticationConfigurationManager = testingModule.get<ManageAuthenticationConfigurationService | null>(
+                IAM_DI_TOKENS.AUTHENTICATION_CONFIGURATION_MANAGER
+            );
             const machineSigner = testingModule.get<MachineAccessTokenSignerPort | null>(
                 IAM_DI_TOKENS.MACHINE_ACCESS_TOKEN_SIGNER
             );
@@ -592,6 +598,7 @@ describe('AppModule ordinary human-login composition', () => {
 
             expect(loginFlow).not.toBeNull();
             expect(sessionRefresher).not.toBeNull();
+            expect(authenticationConfigurationManager).toBeInstanceOf(ManageAuthenticationConfigurationService);
             expect(authenticator).not.toBeNull();
             expect(authorizer).not.toBeNull();
             expect(catalogRevoker).not.toBeNull();

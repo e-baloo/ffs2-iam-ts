@@ -24,6 +24,7 @@ import { SqliteOperatorSessionRepository } from './SqliteOperatorSessionReposito
 import { SqliteSessionRepository } from './SqliteSessionRepository';
 import { SqlitePlatformOperatorRepository } from './SqlitePlatformOperatorRepository';
 import { SqliteCustomerSelectionRepository } from './SqliteCustomerSelectionRepository';
+import { SqliteAuthenticationConfigurationRepository } from './SqliteAuthenticationConfigurationRepository';
 import { SqliteMachinePrincipalRepository } from './SqliteMachinePrincipalRepository';
 import { SqliteMachineTokenScopePolicyRepository } from './SqliteMachineTokenScopePolicyRepository';
 import { SqlitePermissionCatalogAdministrationRepository } from './SqlitePermissionCatalogAdministrationRepository';
@@ -89,6 +90,7 @@ export class SqliteApplicationRuntime
                 platformOperators: new SqlitePlatformOperatorRepository(connection),
                 customerSelection: new SqliteCustomerSelectionRepository(connection),
                 machinePrincipals: new SqliteMachinePrincipalRepository(connection),
+                authenticationConfiguration: new SqliteAuthenticationConfigurationRepository(connection),
                 machineTokenScopePolicy: new SqliteMachineTokenScopePolicyRepository(connection),
                 permissionCatalogs: new SqlitePermissionCatalogAdministrationRepository(connection),
                 roles: new SqliteRoleRepository(connection),

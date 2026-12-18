@@ -22,6 +22,9 @@ import { CatalogPlatformOperatorBootstrapAuditEventFactoryAdapter } from './adap
 import { CatalogMembershipAuditEventFactoryAdapter } from './adapters/outbound/audit/CatalogMembershipAuditEventFactoryAdapter';
 import { CatalogCustomerSessionAuditEventFactoryAdapter } from './adapters/outbound/audit/CatalogCustomerSessionAuditEventFactoryAdapter';
 import { CatalogCustomerSelectionAuditEventFactoryAdapter } from './adapters/outbound/audit/CatalogCustomerSelectionAuditEventFactoryAdapter';
+import { CatalogAuthenticationConfigurationAuditEventFactoryAdapter } from './adapters/outbound/audit/CatalogAuthenticationConfigurationAuditEventFactoryAdapter';
+import { ManageAuthenticationConfigurationService } from './application/authentication/ManageAuthenticationConfigurationService';
+import type { AuthenticationConfigurationAuditEventFactoryPort } from './application/ports/AuthenticationConfigurationAuditEventFactoryPort';
 import { CatalogMachinePrincipalAuditEventFactoryAdapter } from './adapters/outbound/audit/CatalogMachinePrincipalAuditEventFactoryAdapter';
 import { CatalogPermissionCatalogAuditEventFactoryAdapter } from './adapters/outbound/audit/CatalogPermissionCatalogAuditEventFactoryAdapter';
 import { ApprovePermissionCatalogService } from './application/authorization/ApprovePermissionCatalogService';
@@ -59,6 +62,7 @@ import { AddMachineClientBindingService } from './application/machines/AddMachin
 import { RetireMachineClientBindingService } from './application/machines/RetireMachineClientBindingService';
 import { ReadMachinePrincipalsService } from './application/machines/ReadMachinePrincipalsService';
 import { OperatorMachinePrincipalController } from './adapters/inbound/http/OperatorMachinePrincipalController';
+import { OperatorAuthenticationConfigurationController } from './adapters/inbound/http/OperatorAuthenticationConfigurationController';
 import { OperatorProvisioningController } from './adapters/inbound/http/OperatorProvisioningController';
 import { ProvisionUserByOperatorService } from './application/identities/ProvisionUserByOperatorService';
 import { CreateCustomerMembershipByOperatorService } from './application/memberships/CreateCustomerMembershipByOperatorService';
@@ -646,6 +650,7 @@ const readSqliteDatabasePath = (): string => {
         OperatorRoleController,
         OperatorMachinePrincipalController,
         OperatorProvisioningController,
+        OperatorAuthenticationConfigurationController,
         OperatorReadController,
         OperatorAuthController,
     ],
@@ -682,6 +687,11 @@ const readSqliteDatabasePath = (): string => {
             provide: IAM_DI_TOKENS.MACHINE_PRINCIPAL_AUDIT_EVENTS,
             inject: [COMMON_DI_TOKENS.UUID_V7],
             useFactory: (uuidV7: UuidV7Port) => new CatalogMachinePrincipalAuditEventFactoryAdapter(uuidV7),
+        },
+        {
+            provide: IAM_DI_TOKENS.AUTHENTICATION_CONFIGURATION_AUDIT_EVENTS,
+            inject: [COMMON_DI_TOKENS.UUID_V7],
+            useFactory: (uuidV7: UuidV7Port) => new CatalogAuthenticationConfigurationAuditEventFactoryAdapter(uuidV7),
         },
         {
             provide: IAM_DI_TOKENS.PERMISSION_CATALOG_AUDIT_EVENTS,
@@ -1076,6 +1086,35 @@ const readSqliteDatabasePath = (): string => {
                           unitOfWork,
                           clock,
                           auditEvents,
+                          humanLoginConfiguration.clockUncertaintyMs
+                      );
+            },
+        },
+        {
+            provide: IAM_DI_TOKENS.AUTHENTICATION_CONFIGURATION_MANAGER,
+            inject: [
+                IAM_DI_TOKENS.SQLITE_RUNTIME,
+                COMMON_DI_TOKENS.CLOCK,
+                IAM_DI_TOKENS.AUTHENTICATION_CONFIGURATION_AUDIT_EVENTS,
+            ],
+            useFactory: (
+                unitOfWork: IamUnitOfWorkPort,
+                clock: ClockPort,
+                auditEvents: AuthenticationConfigurationAuditEventFactoryPort
+            ) => {
+                // The approvable connection and its issuer come from configuration only, never from a request.
+                const humanLoginConfiguration = readKeycloakHumanLoginConfiguration();
+
+                return humanLoginConfiguration === undefined
+                    ? null
+                    : new ManageAuthenticationConfigurationService(
+                          unitOfWork,
+                          clock,
+                          auditEvents,
+                          Object.freeze({
+                              connectionId: humanLoginConfiguration.connectionId,
+                              issuer: humanLoginConfiguration.issuer,
+                          }),
                           humanLoginConfiguration.clockUncertaintyMs
                       );
             },

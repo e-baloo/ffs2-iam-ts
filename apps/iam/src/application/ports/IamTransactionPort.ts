@@ -20,6 +20,7 @@ import type { OperatorSessionRepositoryPort } from './OperatorSessionRepositoryP
 import type { SessionRepositoryPort } from './SessionRepositoryPort';
 import type { PlatformOperatorRepositoryPort } from './PlatformOperatorRepositoryPort';
 import type { CustomerSelectionRepositoryPort } from './CustomerSelectionRepositoryPort';
+import type { AuthenticationConfigurationRepositoryPort } from './AuthenticationConfigurationRepositoryPort';
 import type { MachinePrincipalRepositoryPort } from './MachinePrincipalRepositoryPort';
 import type { MachineTokenScopePolicyRepositoryPort } from './MachineTokenScopePolicyRepositoryPort';
 import type { OrganizationProjectionRepositoryPort } from './OrganizationProjectionRepositoryPort';
@@ -132,6 +133,7 @@ export type IamTransactionPort = {
     readonly platformOperators: PlatformOperatorRepositoryPort;
     readonly customerSelection: CustomerSelectionRepositoryPort;
     readonly machinePrincipals: MachinePrincipalRepositoryPort;
+    readonly authenticationConfiguration: AuthenticationConfigurationRepositoryPort;
     readonly machineTokenScopePolicy: MachineTokenScopePolicyRepositoryPort;
     readonly permissionCatalogs: PermissionCatalogAdministrationRepositoryPort;
     readonly roles: RoleRepositoryPort;

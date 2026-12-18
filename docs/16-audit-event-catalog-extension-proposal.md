@@ -79,6 +79,8 @@ Ordinary successful refresh is not proposed as a separate audit event. Refresh r
 
 Open decisions: enumerate the configuration kinds, define safe stable identifiers, and decide whether changes to authentication policy require a second-person approval event. No generic `configuration.changed` event is approved.
 
+**Approved 2026-12-18 (ADR-087):** two kinds, no second-person approval. `configurationKind` is `oidc-connection-approval` (subject: the configured connection id) or `human-assurance-policy` (subject: the customer id); both use subject type `authentication-configuration` and the customer scope. A success carries `configurationStatus` `active` or `revoked` (its own field and column, not `resultingStatus`, whose closed Organization CHECK cannot be widened in SQLite) and the actor `platform-operator` with strictly fresh (`PT5M`) proof; one operator suffices. Denial reasons are `actor-not-authorized`, `customer-unavailable`, `connection-not-configured` and `invalid-command` (the reasons `configuration-not-found`, `configuration-unavailable` and `invalid-transition` above are not used: a repeated command is an unaudited no-op); a denial carries at most the kind and no subject, scope or status. Never issuer, URL, client id, secret, redirect URI or policy payload.
+
 ### 6. Permission-catalog import and approval
 
 | Candidate action | Candidate reasons | Subject and scope | Candidate explicit fields / redaction |

@@ -26,6 +26,7 @@ import { CatalogCustomerSelectionAuditEventFactoryAdapter } from './CatalogCusto
 import { createCatalogAuditEvent } from './CatalogAuditEventFactorySupport';
 import { CatalogMembershipAuditEventFactoryAdapter } from './CatalogMembershipAuditEventFactoryAdapter';
 import { CatalogUserIdentityAuditEventFactoryAdapter } from './CatalogUserIdentityAuditEventFactoryAdapter';
+import { CatalogAuthenticationConfigurationAuditEventFactoryAdapter } from './CatalogAuthenticationConfigurationAuditEventFactoryAdapter';
 import { CatalogMachinePrincipalAuditEventFactoryAdapter } from './CatalogMachinePrincipalAuditEventFactoryAdapter';
 import { CatalogPermissionCatalogAuditEventFactoryAdapter } from './CatalogPermissionCatalogAuditEventFactoryAdapter';
 
@@ -558,6 +559,84 @@ describe('approved catalog audit event factories', () => {
         expect(denied).not.toHaveProperty('subject');
         expect(denied).not.toHaveProperty('scope');
         expect(JSON.stringify(denied)).not.toContain('manifest');
+    });
+
+    it('records authentication configuration changes with kind, target and state, and refuses anything else', () => {
+        const factory = new CatalogAuthenticationConfigurationAuditEventFactoryAdapter(uuidV7);
+        const changed = factory.changed({
+            kind: 'oidc-connection-approval',
+            status: 'revoked',
+            customerId: parseCustomerId('1000000001'),
+            subjectId: 'keycloak-human',
+            occurredAtMs: 4_000,
+            context: { origin: 'http', actor },
+        });
+        const denied = factory.changeDenied({
+            kind: 'human-assurance-policy',
+            occurredAtMs: 4_000,
+            context: { origin: 'http', actor },
+            reasonCode: 'customer-unavailable',
+        });
+
+        expect(changed).toMatchObject({
+            action: 'authentication.configuration_changed',
+            reasonCode: 'completed',
+            subject: { type: 'authentication-configuration', id: 'keycloak-human' },
+            scope: { customerId: '1000000001' },
+            configurationKind: 'oidc-connection-approval',
+            configurationStatus: 'revoked',
+        });
+        expect(denied).toMatchObject({
+            action: 'authentication.configuration_change_denied',
+            reasonCode: 'customer-unavailable',
+            configurationKind: 'human-assurance-policy',
+        });
+        expect(denied).not.toHaveProperty('subject');
+        expect(denied).not.toHaveProperty('scope');
+        expect(denied).not.toHaveProperty('configurationStatus');
+
+        const build = (input: Record<string, unknown>) => createCatalogAuditEvent(uuidV7, input as never);
+        const base: Record<string, unknown> = {
+            occurredAtMs: 1,
+            action: 'authentication.configuration_changed',
+            reasonCode: 'completed',
+            origin: 'http',
+            actor,
+            subject: { type: 'authentication-configuration', id: 'keycloak-human' },
+            scope: { customerId: '1000000001' },
+            configurationKind: 'oidc-connection-approval',
+            configurationStatus: 'active',
+        };
+
+        expect(() => build(base)).not.toThrow();
+
+        for (const broken of [
+            { configurationKind: 'other' },
+            { configurationKind: undefined },
+            { configurationStatus: 'suspended' },
+            { configurationStatus: undefined },
+            { subject: undefined },
+            { subject: { type: 'user', id: 'keycloak-human' } },
+            { scope: undefined },
+            { actor: { kind: 'user' as const, id: 'someone' } },
+            { actor: undefined },
+        ]) {
+            expect(() => build({ ...base, ...broken }), JSON.stringify(broken)).toThrow('Catalog audit event is invalid.');
+        }
+
+        // A denial carries no target or state, and no other action may carry these fields at all.
+        expect(() =>
+            build({ ...base, action: 'authentication.configuration_change_denied', reasonCode: 'invalid-command' })
+        ).toThrow('Catalog audit event is invalid.');
+        expect(() =>
+            build({
+                occurredAtMs: 1,
+                action: 'user.identity.provisioned',
+                reasonCode: 'completed',
+                origin: 'internal',
+                configurationKind: 'oidc-connection-approval',
+            })
+        ).toThrow('Catalog audit event is invalid.');
     });
 
     it('rejects origins and reason codes outside the approved catalog', () => {

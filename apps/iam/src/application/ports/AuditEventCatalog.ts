@@ -90,6 +90,13 @@ export const AUDIT_EVENT_CATALOG = Object.freeze({
     'membership.customer.suspended': Object.freeze(['completed'] as const),
     'membership.customer.reactivated': Object.freeze(['completed'] as const),
     'membership.customer.status_change_denied': Object.freeze(['membership-not-found', 'last-administrator'] as const),
+    'authentication.configuration_changed': Object.freeze(['completed'] as const),
+    'authentication.configuration_change_denied': Object.freeze([
+        'actor-not-authorized',
+        'customer-unavailable',
+        'connection-not-configured',
+        'invalid-command',
+    ] as const),
     'session.customer.created': Object.freeze(['completed'] as const),
     'session.customer.creation_denied': Object.freeze([
         'resolved-session-deadline-expired',
@@ -366,6 +373,42 @@ export const isValidOrganizationStatusAuditMetadata = (
 };
 
 const isOrganizationStatus = (value: unknown): boolean => value === 'active' || value === 'suspended' || value === 'deleted';
+
+/**
+ * Authentication-configuration events (docs/16 family 5, approved 2026-12-18). A success is made by the authorized
+ * platform operator and names the configuration as the subject (the connection id for an approval, the customer id
+ * for an assurance policy) in the customer's scope, with its kind and the state it now has. A denial names at most the
+ * kind the operator attempted, never a subject, scope, state, issuer, URL, client id, secret or policy payload.
+ */
+export const isValidAuthenticationConfigurationAuditMetadata = (
+    event: Pick<AuditEvent, 'action' | 'actor' | 'scope' | 'subject' | 'configurationKind' | 'configurationStatus'>
+): boolean => {
+    const isSuccess = event.action === 'authentication.configuration_changed';
+
+    if (!isSuccess && event.action !== 'authentication.configuration_change_denied') {
+        return event.configurationKind === undefined && event.configurationStatus === undefined;
+    }
+
+    const kindIsValid =
+        event.configurationKind === undefined
+            ? !isSuccess
+            : event.configurationKind === 'oidc-connection-approval' || event.configurationKind === 'human-assurance-policy';
+
+    return (
+        kindIsValid &&
+        (isSuccess
+            ? event.actor?.kind === 'platform-operator' &&
+              (event.configurationStatus === 'active' || event.configurationStatus === 'revoked') &&
+              event.subject?.type === 'authentication-configuration' &&
+              event.subject.id.length > 0 &&
+              event.subject.id.length <= 128 &&
+              hasCustomerOnlyScope(event.scope)
+            : event.configurationStatus === undefined &&
+              event.subject === undefined &&
+              event.scope === undefined &&
+              isAllowedCatalogDenialActor(event.actor))
+    );
+};
 
 export const isValidMachinePrincipalAuditMetadata = (
     event: Pick<AuditEvent, 'action' | 'machinePrincipalId' | 'scope' | 'subject'>

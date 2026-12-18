@@ -30,6 +30,8 @@ import type { RefreshCredentialPort } from '../RefreshCredentialPort';
 import type { AuditFailureLoggerPort } from '../AuditFailureLoggerPort';
 import type { UserIdentityAuditEventFactoryPort } from '../UserIdentityAuditEventFactoryPort';
 import type { MembershipAuditEventFactoryPort } from '../MembershipAuditEventFactoryPort';
+import type { AuthenticationConfigurationAuditEventFactoryPort } from '../AuthenticationConfigurationAuditEventFactoryPort';
+import type { ManageAuthenticationConfigurationService } from '../../authentication/ManageAuthenticationConfigurationService';
 import type { MachinePrincipalAuditEventFactoryPort } from '../MachinePrincipalAuditEventFactoryPort';
 import type { PermissionCatalogAuditEventFactoryPort } from '../PermissionCatalogAuditEventFactoryPort';
 import type { ApprovePermissionCatalogService } from '../../authorization/ApprovePermissionCatalogService';
@@ -148,6 +150,10 @@ export const IAM_DI_TOKENS = Object.freeze({
         bc: 'iam',
         binding: 'machine-principal-audit-events',
     }),
+    AUTHENTICATION_CONFIGURATION_AUDIT_EVENTS: createDiToken<AuthenticationConfigurationAuditEventFactoryPort>({
+        bc: 'iam',
+        binding: 'authentication-configuration-audit-events',
+    }),
     PERMISSION_CATALOG_AUDIT_EVENTS: createDiToken<PermissionCatalogAuditEventFactoryPort>({
         bc: 'iam',
         binding: 'permission-catalog-audit-events',
@@ -183,6 +189,10 @@ export const IAM_DI_TOKENS = Object.freeze({
     OPERATOR_TENANT_MEMBERSHIP_CREATOR: createDiToken<CreateTenantMembershipByOperatorService | null>({
         bc: 'iam',
         binding: 'operator-tenant-membership-creator',
+    }),
+    AUTHENTICATION_CONFIGURATION_MANAGER: createDiToken<ManageAuthenticationConfigurationService | null>({
+        bc: 'iam',
+        binding: 'authentication-configuration-manager',
     }),
     MACHINE_PRINCIPAL_CREATOR: createDiToken<CreateMachinePrincipalService | null>({ bc: 'iam', binding: 'machine-principal-creator' }),
     MACHINE_BINDING_ADDER: createDiToken<AddMachineClientBindingService | null>({ bc: 'iam', binding: 'machine-binding-adder' }),
