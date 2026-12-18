@@ -69,6 +69,7 @@ All on the isolated Keycloak `26.8.2` at port 18081 (realm `iam-passkey-test`, s
 - **Not re-run live:** multi-tab refresh in real tabs, high load over HTTP/TLS with real signing.
 - **Organization:** no real source, transport, snapshot/watermark/resync, inbox or quarantine bound; Entra ID/Google adapters are future and do not qualify Keycloak.
 - **Transport:** no NATS/JetStream adapter, no gRPC/Protobuf and no mTLS or BC-identity mapping (the `x-ffs2-coordination-id` helpers are not wired to a transport). No audit publication mapping exists for any event.
+- **Audit gaps** ([inventory G1–G8](16-audit-event-catalog-extension-proposal.md#inventory-of-unaudited-transitions-2026-12-18), none approved): customer login callback refusals before a User is resolved, authorization decisions, machine token issuance successes, membership and User deletion, machine principal retirement.
 - **Authorization gaps:** resource ownership, per-permission scope levels, decision audit and receipts, and cache use (a bounded in-process cache primitive exists, no TTL or key contract is qualified).
 - **Operators:** no connection registry, no operator console, no two-person rule for operator grants, no global catalog retirement.
 - **Operations:** no HTTP rate limiting (reverse proxy), no cleanup or status-sync metrics, no lease for the status synchronization, no automated key rotation, no durable-delivery relay worker. Backup, RPO/RTO and production sizing are outside the project (ADR-037/R47).
