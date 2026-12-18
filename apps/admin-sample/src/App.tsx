@@ -81,6 +81,16 @@ export const AdminSampleApp = ({ session, admin }: AdminSampleAppProps = {}): Re
         void session?.start();
     }, [session]);
 
+    // Leaving the signed-in state (logout, expiry, another tab) resets the view; doing it at the click would mount the
+    // overview and fire reads with the very token that logout is revoking.
+    const signedIn = session !== undefined && real.phase === 'signed-in';
+
+    useEffect(() => {
+        if (session !== undefined && !signedIn) {
+            setActiveView('overview');
+        }
+    }, [session, signedIn]);
+
     if (session !== undefined && real.phase === 'restoring') {
         return <StatusScreen text="Restauration de la session IAM…" />;
     }
@@ -94,10 +104,7 @@ export const AdminSampleApp = ({ session, admin }: AdminSampleAppProps = {}): Re
             <AdminConsole
                 activeView={activeView}
                 onNavigate={setActiveView}
-                onSignOut={() => {
-                    setActiveView('overview');
-                    void session.signOut();
-                }}
+                onSignOut={() => void session.signOut()}
                 realSession={{
                     ...(real.customerId === undefined ? {} : { customerId: real.customerId }),
                     busy: real.busy,
