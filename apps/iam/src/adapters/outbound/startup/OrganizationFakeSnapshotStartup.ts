@@ -11,17 +11,18 @@
  */
 
 import type { OnModuleInit } from '@nestjs/common';
-import type { OrganizationSnapshotBootstrapResult } from '../../../application/organization/BootstrapOrganizationProjectionService';
+import type { OrganizationResyncResult } from '../../../application/organization/ResyncOrganizationProjectionService';
 
 /**
- * Runs the opt-in fake-snapshot bootstrap once, before the application starts serving. When disabled it does
- * nothing at all. A failure aborts startup rather than serving a half-seeded projection. It logs counts only, and
- * names the source as the fake snapshot: it says nothing about real Organization synchronization.
+ * Runs the opt-in fake-snapshot resynchronization once, before the application starts serving. When disabled it
+ * does nothing at all. A failed or unreadable snapshot aborts startup rather than serving a half-seeded projection;
+ * a snapshot at or below the checkpoint (a restart, or newer data already applied) is not an error. It logs counts
+ * only, and names the source as the fake snapshot: it says nothing about real Organization synchronization.
  */
 export class OrganizationFakeSnapshotStartup implements OnModuleInit {
     constructor(
         private readonly enabled: boolean,
-        private readonly bootstrap: Readonly<{ run(): Promise<OrganizationSnapshotBootstrapResult> }>,
+        private readonly resync: Readonly<{ run(): Promise<OrganizationResyncResult> }>,
         private readonly write: (line: string) => void = line => process.stderr.write(`${line}\n`)
     ) {}
 
@@ -30,7 +31,11 @@ export class OrganizationFakeSnapshotStartup implements OnModuleInit {
             return;
         }
 
-        const result = await this.bootstrap.run();
+        const result = await this.resync.run();
+
+        if (result.status === 'failed' || result.status === 'source-unavailable') {
+            throw new Error('The Organization fake snapshot could not be applied.');
+        }
 
         try {
             this.write(JSON.stringify({ component: 'iam', type: 'organization-fake-snapshot-bootstrapped', ...result }));

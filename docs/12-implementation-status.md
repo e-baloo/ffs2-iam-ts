@@ -33,7 +33,7 @@ Keycloak is the upstream credential authenticator behind IAM-owned contracts (AD
 
 ### Organization projection
 
-Source events apply to the local projection (ADR-075, migration 026): revision fence, tombstones that stay deleted, a persisted quarantine for tenants whose customer is unknown, audited status transitions. With `IAM_ORGANIZATION_FAKE_BOOTSTRAP=true` the projection is seeded once from the versioned fake snapshot (ADR-076). The in-memory `FakeOrganizationAdapter` and the projection are not a real Organization source.
+Source events apply to the local projection (ADR-075, migration 026): revision fence, tombstones that stay deleted, a persisted quarantine for tenants whose customer is unknown, audited status transitions. The quarantine is bounded (1 000 per customer, 10 000 in total, overflow rejected with the audited reason `quarantine-full`) and `ResyncOrganizationProjectionService` applies complete snapshots under a persisted per-source watermark checkpoint with a run trace (ADR-097, migration 028): older snapshots are refused, an unreadable source leaves the projection serving, absent entities are counted and never removed. With `IAM_ORGANIZATION_FAKE_BOOTSTRAP=true` the projection is resynchronized once at startup from the versioned fake snapshot (ADR-076/097). The in-memory `FakeOrganizationAdapter` and the projection are not a real Organization source.
 
 ### Audit, outbox and maintenance
 
@@ -67,7 +67,7 @@ All on the isolated Keycloak `26.8.2` at port 18081 (realm `iam-passkey-test`, s
 - **Business routes.** IAM has no business resource routes; the customer-facing surface is IAM administration only. Consuming BCs verify IAM tokens locally from the published JWKS; no consuming-API qualification exists.
 - **Browser TLS trust** (Chrome and the passkey origin) is deferred (decision 2026-12-15). The production Keycloak profile (image, domain/TLS/RP ID, realm, keys, account and passkey policy) is undefined.
 - **Not re-run live:** multi-tab refresh in real tabs, high load over HTTP/TLS with real signing.
-- **Organization:** no real source, transport, snapshot/watermark/resync, inbox or quarantine bound; Entra ID/Google adapters are future and do not qualify Keycloak.
+- **Organization:** no real source, transport, inbox (`eventId` deduplication) or resync trigger beyond the fake startup run; Entra ID/Google adapters are future and do not qualify Keycloak.
 - **Transport:** no NATS/JetStream adapter, no gRPC/Protobuf and no mTLS or BC-identity mapping (the `x-ffs2-coordination-id` helpers are not wired to a transport). No audit publication mapping exists for any event.
 - **Audit gaps** ([inventory G1–G8](16-audit-event-catalog-extension-proposal.md#inventory-of-unaudited-transitions-2026-12-18); G1 is closed by ADR-093 and ADR-094, G2 and G3 by ADR-095, G7 by ADR-096; G5, G6 and G8 are explicitly out of V1: membership removal and tenant-membership status, User deletion, global catalog retirement, role metadata change and authentication-configuration kind replacement).
 - **Authorization gaps:** resource ownership, per-permission scope levels, decision receipts, audit of allows and cache use (a bounded in-process cache primitive exists, no TTL or key contract is qualified).
@@ -77,12 +77,12 @@ All on the isolated Keycloak `26.8.2` at port 18081 (realm `iam-passkey-test`, s
 
 ## Verification
 
-`pnpm check` (pnpm `12.15.0`) on 2026-12-18: IAM type-check and 1 313 tests in 176 files, the React sample and browser-client suites, and the production builds, all passing. Live runs never touched a durable IAM database; the optional load suite is `pnpm qualify:load` (ADR-082).
+`pnpm check` (pnpm `12.15.0`) on 2026-12-18: IAM type-check and 1 319 tests in 176 files, the React sample and browser-client suites, and the production builds, all passing. Live runs never touched a durable IAM database; the optional load suite is `pnpm qualify:load` (ADR-082).
 
 ## Next implementation gates
 
 1. Keep business routes closed until a consuming BC needs them; do not claim gRPC/mTLS support from the correlation-only helpers.
-2. Decide the Organization source, transport and resync contract before extending the projection; freeze label Unicode and snapshot/recreation semantics first.
+2. Decide the real Organization source, transport and resync trigger before extending the projection (the snapshot/watermark contract and the quarantine bound are delivered, ADR-097); freeze label Unicode and recreation semantics first.
 3. Qualify what remains live: real tabs, HTTP/TLS load, and the production Keycloak profile with browser TLS trust.
 4. Complete the contract-gated audit/outbox events and the NATS adapter only after the event format and every BC producer are approved.
 5. Continue vertical slices in the [roadmap](07-roadmap.md) order with acceptance tests; do not expose unauthenticated registration or provisioning shortcuts.

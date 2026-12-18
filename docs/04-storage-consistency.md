@@ -39,7 +39,7 @@ Select and qualify a Node.js migration tool for SQLite/PostgreSQL; the requireme
 | --- | --- |
 | Identities | users, external_identities, operator_bindings and durable one-time first-operator bootstrap completion |
 | Authentication policies | approved OIDC connections, customer-to-connection approvals and customer assurance rules; Keycloak is selected under ADR-048 and has an isolated passkey-test realm/client, but IAM has no qualified ordinary-login integration |
-| Organization projection | customer_refs and tenant_refs including identifiers/labels/parent/status; source_checkpoints, sync_runs |
+| Organization projection | customer_refs and tenant_refs including identifiers/labels/parent/status; organization_sync_checkpoints, organization_sync_runs (ADR-097) |
 | Memberships | customer_memberships, tenant_memberships |
 | RBAC | roles, role_permissions, user_role_assignments, service_principal_role_assignments (migration 020; permission definitions come from imported catalogs, not a separate table) |
 | Sessions | sessions, refresh_families, refresh_credentials |
@@ -119,7 +119,7 @@ All directory list operations, including fake source-port lists, honor [the appr
 
 Application queries filter by current IAM membership/authorization before counts and page selection. Use stable ordering with canonical ID tie-breakers and checked offset arithmetic. Read items and totals from one coherent current-state view per request, not independently changing reads; this does not create a snapshot shared across pages. Recheck permissions on every call; creation/deletion and permission changes may shift subsequent pages. Existence in the fake does not create a membership or approve an IdP connection.
 
-Bootstrap the persisted projection from a versioned fake snapshot idempotently (**implemented, opt-in via `IAM_ORGANIZATION_FAKE_BOOTSTRAP=true`, ADR-076**). A restart must not delete IAM state, recreate revoked grants, overwrite newer revisions/tombstones or reset valid sessions. Define fixture revision/import behavior in phase 0 and test it across restarts. No automatic User, membership, role assignment or provider approval is implied by these default records.
+Bootstrap the persisted projection from a versioned fake snapshot idempotently (**implemented, opt-in via `IAM_ORGANIZATION_FAKE_BOOTSTRAP=true`, ADR-076, now a watermark-checked resync, ADR-097**). A restart must not delete IAM state, recreate revoked grants, overwrite newer revisions/tombstones or reset valid sessions. Define fixture revision/import behavior in phase 0 and test it across restarts. No automatic User, membership, role assignment or provider approval is implied by these default records.
 
 The event/snapshot simulator below remains a development/test harness for future integration semantics. The default fake profile has no live remote source, so it must not claim real Organization synchronization health or propagation latency. Use explicit fake-source status; qualify lifecycle/outage behavior with controlled test data, not an undocumented production mutation endpoint.
 
@@ -144,7 +144,7 @@ Consumer processing:
 
 Cache correctness must not depend solely on a successful post-commit `delete`. Version fencing and bounded entry age handle crashes, failed invalidation, and late cache fills.
 
-Unknown parent references are retried/quarantined or represented as unusable pending projections; they must never become an authorization grant. **Implemented (ADR-075):** a tenant event with an unprojected customer is held in a persisted quarantine (newest revision per tenant) and applied atomically when the customer is created. A stale event is acknowledged as an idempotent no-op, not applied over newer state.
+Unknown parent references are retried/quarantined or represented as unusable pending projections; they must never become an authorization grant. **Implemented (ADR-075):** a tenant event with an unprojected customer is held in a persisted quarantine (newest revision per tenant) and applied atomically when the customer is created. A stale event is acknowledged as an idempotent no-op, not applied over newer state. **The quarantine is bounded (ADR-097):** 1 000 held tenants per customer and 10 000 in total; a new tenant over a bound is rejected with the audited reason `quarantine-full`, a held tenant can still advance, and nothing is evicted. **Snapshot resync (ADR-097):** a complete snapshot carries the source's watermark and is applied as ordinary events; the per-source checkpoint (`organization_sync_checkpoints`) advances only after the last page, an older snapshot is refused, an unreadable source leaves the projection serving, and an entity absent from a snapshot is counted but never removed.
 
 Tenant moves and slug renames are unsupported in V1: TenantId and parent attachment are immutable. The consumer/snapshot contract must reject or quarantine an attempted identity mutation instead of reparenting existing memberships/sessions. Do not interpret an unexpected rename/transfer as a safe delete-and-create migration. Future support would require a new approved contract across Organization, IAM and business BCs.
 

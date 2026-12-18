@@ -79,7 +79,8 @@ const MAX_EVENT_ID_LENGTH = 128;
  * ingestion"), in a single transaction with its audit evidence. Only a revision strictly newer than the stored one
  * is applied; an older or repeated event is a silent, unaudited no-op. A deleted entity is a tombstone that no
  * later event revives, and identifiers and parent attachment never change. A tenant whose customer is not
- * projected is quarantined, not projected, and is applied in the same transaction as the customer's creation. Only
+ * projected is quarantined, not projected, and is applied in the same transaction as the customer's creation; the
+ * quarantine is bounded (ADR-097), and a tenant that would exceed a bound is rejected and audited, never evicting another. Only
  * a committed status transition (including creation) and a rejection are audited; a label-only change is not.
  * Unknown status values and malformed events are rejected, never read as `active`.
  */
@@ -181,8 +182,21 @@ export class ApplyOrganizationEventService {
                 receivedAtMs: nowMs,
             });
 
-            if (!stored) {
+            if (stored === 'stale') {
                 return { ...base, result: 'stale', releasedTenantCount: 0 };
+            }
+
+            if (stored === 'full') {
+                // Rolled back and audited as a rejection: nothing is evicted, so the source can replay it later.
+                throw new IamCommandDenied(
+                    'quarantine-full',
+                    this.auditEvents.applicationRejected({
+                        target: { entity: 'tenant', customerId: event.customerId, tenantId: event.tenantId! },
+                        reasonCode: 'quarantine-full',
+                        occurredAtMs: nowMs,
+                        correlationId: event.eventId,
+                    })
+                );
             }
 
             audit.push(

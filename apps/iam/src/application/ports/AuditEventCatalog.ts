@@ -67,7 +67,11 @@ export const AUDIT_EVENT_CATALOG = Object.freeze({
     'organization.customer.status_applied': Object.freeze(['completed'] as const),
     'organization.customer.status_application_rejected': Object.freeze(['schema-rejected'] as const),
     'organization.tenant.status_applied': Object.freeze(['completed'] as const),
-    'organization.tenant.status_application_rejected': Object.freeze(['parent-unavailable', 'schema-rejected'] as const),
+    'organization.tenant.status_application_rejected': Object.freeze([
+        'parent-unavailable',
+        'quarantine-full',
+        'schema-rejected',
+    ] as const),
     'membership.customer.created': Object.freeze(['completed'] as const),
     'membership.customer.creation_denied': Object.freeze([
         'actor-not-authorized',

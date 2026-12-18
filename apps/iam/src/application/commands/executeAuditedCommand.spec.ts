@@ -28,6 +28,7 @@ import { SqliteMachinePrincipalRepository } from '../../adapters/outbound/sqlite
 import { SqliteMachineTokenScopePolicyRepository } from '../../adapters/outbound/sqlite/SqliteMachineTokenScopePolicyRepository';
 import { SqlitePermissionCatalogAdministrationRepository } from '../../adapters/outbound/sqlite/SqlitePermissionCatalogAdministrationRepository';
 import { SqliteOrganizationProjectionRepository } from '../../adapters/outbound/sqlite/SqliteOrganizationProjectionRepository';
+import { SqliteOrganizationSyncRepository } from '../../adapters/outbound/sqlite/SqliteOrganizationSyncRepository';
 import { SqliteRoleRepository } from '../../adapters/outbound/sqlite/SqliteRoleRepository';
 import { SqliteUnitOfWorkAdapter } from '../../adapters/outbound/sqlite/SqliteUnitOfWorkAdapter';
 import type { IamTransactionPort } from '../ports/IamTransactionPort';
@@ -194,6 +195,7 @@ const withUnitOfWork = (run: (unitOfWork: SqliteUnitOfWorkAdapter<TestTransactio
         permissionCatalogs: new SqlitePermissionCatalogAdministrationRepository(connection),
         roles: new SqliteRoleRepository(connection),
         organizationProjection: new SqliteOrganizationProjectionRepository(connection),
+        organizationSync: new SqliteOrganizationSyncRepository(connection),
         insertBusinessRecord: id => {
             connection.prepare('INSERT INTO command_test_records (id) VALUES (?)').run(id);
         },

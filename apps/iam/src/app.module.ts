@@ -130,7 +130,8 @@ import { LocalLoggingOutboxPublisherAdapter } from './adapters/outbound/fake/Loc
 import { FAKE_ORGANIZATION_SNAPSHOT_REVISION, FakeOrganizationAdapter } from './adapters/outbound/fake/FakeOrganizationAdapter';
 import { readOrganizationFakeBootstrapConfiguration } from './adapters/outbound/config/OrganizationFakeBootstrapConfiguration';
 import { OrganizationFakeSnapshotStartup } from './adapters/outbound/startup/OrganizationFakeSnapshotStartup';
-import { BootstrapOrganizationProjectionService } from './application/organization/BootstrapOrganizationProjectionService';
+import { ResyncOrganizationProjectionService } from './application/organization/ResyncOrganizationProjectionService';
+import { FakeOrganizationSnapshotSourceAdapter } from './adapters/outbound/fake/FakeOrganizationSnapshotSourceAdapter';
 import { SqliteApplicationRuntime } from './adapters/outbound/sqlite/SqliteApplicationRuntime';
 import { SqliteMachineTokenScopePolicyAdapter } from './adapters/outbound/sqlite/SqliteMachineTokenScopePolicyAdapter';
 import { InMemoryOidcLoginTransactionAdapter } from './adapters/outbound/oidc/InMemoryOidcLoginTransactionAdapter';
@@ -1827,11 +1828,29 @@ const readSqliteDatabasePath = (): string => {
         },
         {
             provide: OrganizationFakeSnapshotStartup,
-            inject: [IAM_DI_TOKENS.ORGANIZATION_DIRECTORY, IAM_DI_TOKENS.ORGANIZATION_EVENT_APPLIER],
-            useFactory: (directory: OrganizationDirectoryPort, applier: ApplyOrganizationEventService) =>
+            inject: [
+                IAM_DI_TOKENS.ORGANIZATION_DIRECTORY,
+                IAM_DI_TOKENS.ORGANIZATION_EVENT_APPLIER,
+                IAM_DI_TOKENS.SQLITE_RUNTIME,
+                COMMON_DI_TOKENS.CLOCK,
+                COMMON_DI_TOKENS.UUID_V7,
+            ],
+            useFactory: (
+                directory: OrganizationDirectoryPort,
+                applier: ApplyOrganizationEventService,
+                unitOfWork: IamUnitOfWorkPort,
+                clock: ClockPort,
+                uuidV7: UuidV7Port
+            ) =>
                 new OrganizationFakeSnapshotStartup(
                     readOrganizationFakeBootstrapConfiguration().enabled,
-                    new BootstrapOrganizationProjectionService(directory, applier, FAKE_ORGANIZATION_SNAPSHOT_REVISION)
+                    new ResyncOrganizationProjectionService(
+                        new FakeOrganizationSnapshotSourceAdapter(directory, FAKE_ORGANIZATION_SNAPSHOT_REVISION),
+                        applier,
+                        unitOfWork,
+                        clock,
+                        uuidV7
+                    )
                 ),
         },
         { provide: IAM_DI_TOKENS.MAINTENANCE_LEASES, useExisting: IAM_DI_TOKENS.SQLITE_RUNTIME },

@@ -182,17 +182,19 @@ describe('AppModule human HTTP transport composition', () => {
 
                 return testingModule
                     .get(IAM_DI_TOKENS.SQLITE_RUNTIME)
-                    .runInTransaction((tx: IamTransactionPort) =>
-                        ['1000000001', '1000000002'].map(id => tx.organizationProjection.findCustomer(id as never)?.status)
-                    );
+                    .runInTransaction((tx: IamTransactionPort) => [
+                        ...['1000000001', '1000000002'].map(id => tx.organizationProjection.findCustomer(id as never)?.status),
+                        tx.organizationSync.findCheckpoint('fake-organization')?.watermark,
+                    ]);
             } finally {
                 await testingModule.close();
             }
         };
 
-        expect(await seededCustomers({})).toEqual([undefined, undefined]);
-        expect(await seededCustomers({ IAM_ORGANIZATION_FAKE_BOOTSTRAP: 'false' })).toEqual([undefined, undefined]);
-        expect(await seededCustomers({ IAM_ORGANIZATION_FAKE_BOOTSTRAP: 'true' })).toEqual(['active', 'active']);
+        expect(await seededCustomers({})).toEqual([undefined, undefined, undefined]);
+        expect(await seededCustomers({ IAM_ORGANIZATION_FAKE_BOOTSTRAP: 'false' })).toEqual([undefined, undefined, undefined]);
+        // Seeded through the snapshot resynchronization: the checkpoint records the fake dataset's revision.
+        expect(await seededCustomers({ IAM_ORGANIZATION_FAKE_BOOTSTRAP: 'true' })).toEqual(['active', 'active', 1]);
         await expect(composeWith({ IAM_ORGANIZATION_FAKE_BOOTSTRAP: 'yes' })).rejects.toThrow(
             'The Organization fake bootstrap configuration is invalid.'
         );

@@ -37,6 +37,13 @@ export type SaveTenantProjectionInput = Readonly<{
     updatedAtMs: number;
 }>;
 
+/** Bounds of the tenant quarantine (ADR-097): a source cannot grow it without limit by naming unknown customers. */
+export const ORGANIZATION_QUARANTINE_MAX_PER_CUSTOMER = 1_000;
+export const ORGANIZATION_QUARANTINE_MAX_TOTAL = 10_000;
+
+/** `stored`: a new or newer event is held; `stale`: the quarantine already holds the same or a newer revision; `full`: a bound was reached. */
+export type QuarantineOutcome = 'stored' | 'stale' | 'full';
+
 /** A tenant event waiting for its parent customer; it is not a projection row and can authorize nothing. */
 export type QuarantinedTenantEvent = Readonly<{
     tenantId: TenantId;
@@ -61,8 +68,9 @@ export type OrganizationProjectionRepositoryPort = {
     /** Inserts or advances the row, whose parent customer must exist; throws on a stale revision. */
     saveTenant(input: SaveTenantProjectionInput): void;
     /**
-     * Keeps the newest source revision of a tenant event whose customer is not projected. Returns false, storing
-     * nothing, when the quarantine already holds the same or a newer revision for that tenant.
+     * Keeps the newest source revision of a tenant event whose customer is not projected. Nothing is stored when
+     * the quarantine already holds the same or a newer revision for that tenant (`stale`), or when a tenant that is
+     * not yet held would exceed the per-customer or the global bound (`full`; replacing a held tenant never grows it).
      */
     quarantineTenant(
         input: Readonly<{
@@ -74,7 +82,7 @@ export type OrganizationProjectionRepositoryPort = {
             sourceRevision: number;
             receivedAtMs: number;
         }>
-    ): boolean;
+    ): QuarantineOutcome;
     /** Removes and returns the customer's quarantined tenant events, ordered by tenant id. */
     takeQuarantinedTenants(customerId: CustomerId): readonly QuarantinedTenantEvent[];
 };

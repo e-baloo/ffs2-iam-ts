@@ -14,9 +14,14 @@ import { describe, expect, it, vi } from 'vitest';
 import { OrganizationFakeSnapshotStartup } from './OrganizationFakeSnapshotStartup';
 
 const RESULT = Object.freeze({
+    status: 'completed' as const,
+    sourceId: 'fake-organization',
+    watermark: 1,
     customers: 2,
     tenants: 4,
     results: Object.freeze({ created: 6, 'status-changed': 0, updated: 0, stale: 0, tombstoned: 0, quarantined: 0 }),
+    absentCustomers: 0,
+    absentTenants: 0,
 });
 
 describe('OrganizationFakeSnapshotStartup', () => {
@@ -42,6 +47,20 @@ describe('OrganizationFakeSnapshotStartup', () => {
             type: 'organization-fake-snapshot-bootstrapped',
             ...RESULT,
         });
+    });
+
+    it('aborts startup when the snapshot failed or could not be read, but not for a restart or an older snapshot', async () => {
+        for (const status of ['failed', 'source-unavailable'] as const) {
+            await expect(
+                new OrganizationFakeSnapshotStartup(true, { run: async () => ({ ...RESULT, status }) }, () => undefined).onModuleInit()
+            ).rejects.toThrow('could not be applied');
+        }
+
+        for (const status of ['already-applied', 'stale-snapshot'] as const) {
+            await expect(
+                new OrganizationFakeSnapshotStartup(true, { run: async () => ({ ...RESULT, status }) }, () => undefined).onModuleInit()
+            ).resolves.toBeUndefined();
+        }
     });
 
     it('aborts startup when the bootstrap fails, but never because a log line could not be written', async () => {

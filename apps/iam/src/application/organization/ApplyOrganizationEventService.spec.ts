@@ -19,6 +19,10 @@ import { SqliteApplicationRuntime } from '../../adapters/outbound/sqlite/SqliteA
 import { SqliteUnitOfWorkAdapter } from '../../adapters/outbound/sqlite/SqliteUnitOfWorkAdapter';
 import { parseUnixTimestampSeconds } from '../../domain/durations/Duration';
 import { parseUuidV7 } from '../../types/UuidV7';
+import {
+    ORGANIZATION_QUARANTINE_MAX_PER_CUSTOMER,
+    ORGANIZATION_QUARANTINE_MAX_TOTAL,
+} from '../ports/OrganizationProjectionRepositoryPort';
 import { ApplyOrganizationEventService } from './ApplyOrganizationEventService';
 
 const ALPHA = '1000000001';
@@ -215,6 +219,62 @@ describe('ApplyOrganizationEventService', () => {
 
                 expect(f.apply(tenant(5, 'suspended'))).toMatchObject({ value: { result: 'quarantined' } });
                 expect(f.quarantine()).toEqual([{ tenant_id: 'paris', source_revision: 5, status: 'suspended' }]);
+            });
+        });
+
+        it('bounds the quarantine per customer and in total, rejecting with an audit and never evicting a held tenant (ADR-097)', () => {
+            withFixture(f => {
+                const fill = (customerId: string, count: number) =>
+                    f.writer.connectionForInfrastructure
+                        .prepare(
+                            `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
+                             INSERT INTO organization_quarantined_tenants
+                                 (customer_id, tenant_id, event_id, label, status, source_revision, received_at_ms)
+                             SELECT ?, 'seed-' || i, 'seed-' || i, 'Seed', 'active', 1, 1 FROM n`
+                        )
+                        .run(count, customerId);
+
+                fill(ALPHA, ORGANIZATION_QUARANTINE_MAX_PER_CUSTOMER);
+
+                // A new tenant of a full customer is refused, audited with its own reason, and stored nowhere.
+                expect(f.apply(tenant(2, 'active', ALPHA, 'one-too-many'))).toEqual({
+                    status: 'denied',
+                    reasonCode: 'quarantine-full',
+                    auditPersisted: true,
+                });
+                expect(f.quarantine()).toHaveLength(ORGANIZATION_QUARANTINE_MAX_PER_CUSTOMER);
+                expect(f.audit()).toEqual([
+                    expect.objectContaining({
+                        action: 'organization.tenant.status_application_rejected',
+                        reasonCode: 'quarantine-full',
+                        subject: { type: 'tenant', id: 'one-too-many' },
+                        scope: { customerId: ALPHA, tenantId: 'one-too-many' },
+                    }),
+                ]);
+
+                // A tenant already held can still advance to a newer revision (it does not grow the quarantine), or is stale.
+                expect(f.apply(tenant(5, 'suspended', ALPHA, 'seed-7'))).toMatchObject({ value: { result: 'quarantined' } });
+                expect(f.apply(tenant(1, 'active', ALPHA, 'seed-7'))).toMatchObject({ value: { result: 'stale' } });
+                expect(f.quarantine().find(row => row.tenant_id === 'seed-7')).toMatchObject({ source_revision: 5, status: 'suspended' });
+
+                // Another customer is still served until the global bound is reached.
+                expect(f.apply(tenant(2, 'active', BETA, 'fits'))).toMatchObject({ value: { result: 'quarantined' } });
+
+                // Fill the rest of the global bound with other customers: 1 001 held so far, then 8 x 1 000 and 999.
+                for (let index = 1; index <= 8; index += 1) {
+                    fill(`200000000${index}`, ORGANIZATION_QUARANTINE_MAX_PER_CUSTOMER);
+                }
+                fill('2000000009', ORGANIZATION_QUARANTINE_MAX_TOTAL - 1_001 - 8 * ORGANIZATION_QUARANTINE_MAX_PER_CUSTOMER);
+                expect(f.quarantine()).toHaveLength(ORGANIZATION_QUARANTINE_MAX_TOTAL);
+                expect(f.apply(tenant(2, 'active', '4000000001', 'overflow'))).toMatchObject({
+                    status: 'denied',
+                    reasonCode: 'quarantine-full',
+                });
+                expect(f.quarantine()).toHaveLength(ORGANIZATION_QUARANTINE_MAX_TOTAL);
+
+                // Creating the customer releases its waiting tenants and frees room again.
+                expect(f.apply(customer(1))).toMatchObject({ value: { releasedTenantCount: ORGANIZATION_QUARANTINE_MAX_PER_CUSTOMER } });
+                expect(f.quarantine()).toHaveLength(ORGANIZATION_QUARANTINE_MAX_TOTAL - ORGANIZATION_QUARANTINE_MAX_PER_CUSTOMER);
             });
         });
 

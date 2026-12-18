@@ -11,12 +11,15 @@
  */
 
 import type Database from 'better-sqlite3';
-import type {
-    OrganizationProjectionRecord,
-    OrganizationProjectionRepositoryPort,
-    QuarantinedTenantEvent,
-    SaveCustomerProjectionInput,
-    SaveTenantProjectionInput,
+import {
+    ORGANIZATION_QUARANTINE_MAX_PER_CUSTOMER,
+    ORGANIZATION_QUARANTINE_MAX_TOTAL,
+    type OrganizationProjectionRecord,
+    type OrganizationProjectionRepositoryPort,
+    type QuarantineOutcome,
+    type QuarantinedTenantEvent,
+    type SaveCustomerProjectionInput,
+    type SaveTenantProjectionInput,
 } from '../../../application/ports/OrganizationProjectionRepositoryPort';
 import { CustomerIdSchema, TenantIdSchema } from '../../../domain/identifiers';
 import type { CustomerId, TenantId } from '../../../domain/identifiers';
@@ -104,29 +107,49 @@ export class SqliteOrganizationProjectionRepository implements OrganizationProje
         }
     }
 
-    quarantineTenant(input: Parameters<OrganizationProjectionRepositoryPort['quarantineTenant']>[0]): boolean {
+    quarantineTenant(input: Parameters<OrganizationProjectionRepositoryPort['quarantineTenant']>[0]): QuarantineOutcome {
         assertWritable({ ...input, updatedAtMs: input.receivedAtMs });
 
         if (!CustomerIdSchema.safeParse(input.customerId).success || !TenantIdSchema.safeParse(input.tenantId).success) {
             throw new TypeError('Quarantined tenant event is invalid.');
         }
 
-        return (
-            this.connection
+        const held = this.connection
+            .prepare('SELECT 1 AS held FROM organization_quarantined_tenants WHERE customer_id = ? AND tenant_id = ?')
+            .get(input.customerId, input.tenantId);
+
+        if (held === undefined) {
+            const counts = this.connection
                 .prepare(
-                    `INSERT INTO organization_quarantined_tenants (
-                         customer_id, tenant_id, event_id, label, status, source_revision, received_at_ms
-                     ) VALUES (@customerId, @tenantId, @eventId, @label, @status, @sourceRevision, @receivedAtMs)
-                     ON CONFLICT (customer_id, tenant_id) DO UPDATE SET
-                         event_id = excluded.event_id,
-                         label = excluded.label,
-                         status = excluded.status,
-                         source_revision = excluded.source_revision,
-                         received_at_ms = excluded.received_at_ms
-                     WHERE excluded.source_revision > organization_quarantined_tenants.source_revision`
+                    `SELECT count(*) AS total, coalesce(sum(customer_id = ?), 0) AS perCustomer
+                     FROM organization_quarantined_tenants`
                 )
-                .run(input).changes === 1
-        );
+                .get(input.customerId) as { total: number; perCustomer: number };
+
+            if (
+                counts.perCustomer >= ORGANIZATION_QUARANTINE_MAX_PER_CUSTOMER ||
+                counts.total >= ORGANIZATION_QUARANTINE_MAX_TOTAL
+            ) {
+                return 'full';
+            }
+        }
+
+        return this.connection
+            .prepare(
+                `INSERT INTO organization_quarantined_tenants (
+                     customer_id, tenant_id, event_id, label, status, source_revision, received_at_ms
+                 ) VALUES (@customerId, @tenantId, @eventId, @label, @status, @sourceRevision, @receivedAtMs)
+                 ON CONFLICT (customer_id, tenant_id) DO UPDATE SET
+                     event_id = excluded.event_id,
+                     label = excluded.label,
+                     status = excluded.status,
+                     source_revision = excluded.source_revision,
+                     received_at_ms = excluded.received_at_ms
+                 WHERE excluded.source_revision > organization_quarantined_tenants.source_revision`
+            )
+            .run(input).changes === 1
+            ? 'stored'
+            : 'stale';
     }
 
     takeQuarantinedTenants(customerId: CustomerId): readonly QuarantinedTenantEvent[] {

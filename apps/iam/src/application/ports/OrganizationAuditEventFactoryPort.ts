@@ -14,7 +14,7 @@ import type { AuditEvent } from './AuditOutboxPort';
 
 export type OrganizationAuditEntity = 'customer' | 'tenant';
 export type OrganizationAuditStatus = 'active' | 'suspended' | 'deleted';
-export type OrganizationApplicationRejectionReason = 'parent-unavailable' | 'schema-rejected';
+export type OrganizationApplicationRejectionReason = 'parent-unavailable' | 'quarantine-full' | 'schema-rejected';
 
 type Target = Readonly<{
     entity: OrganizationAuditEntity;

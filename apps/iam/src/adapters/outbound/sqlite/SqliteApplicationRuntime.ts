@@ -18,6 +18,7 @@ import type { IamTransactionPort, IamUnitOfWorkPort } from '../../../application
 import type { SynchronousTransactionResult } from '../../../application/ports/UnitOfWorkPort';
 import { SqliteMembershipRepository } from './SqliteMembershipRepository';
 import { SqliteOrganizationProjectionRepository } from './SqliteOrganizationProjectionRepository';
+import { SqliteOrganizationSyncRepository } from './SqliteOrganizationSyncRepository';
 import { SqliteRoleRepository } from './SqliteRoleRepository';
 import { SqliteUserIdentityRepository } from './SqliteUserIdentityRepository';
 import { SqliteOperatorSessionRepository } from './SqliteOperatorSessionRepository';
@@ -95,6 +96,7 @@ export class SqliteApplicationRuntime
                 permissionCatalogs: new SqlitePermissionCatalogAdministrationRepository(connection),
                 roles: new SqliteRoleRepository(connection),
                 organizationProjection: new SqliteOrganizationProjectionRepository(connection),
+                organizationSync: new SqliteOrganizationSyncRepository(connection),
             })
         );
 

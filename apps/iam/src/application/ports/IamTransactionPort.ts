@@ -24,6 +24,7 @@ import type { AuthenticationConfigurationRepositoryPort } from './Authentication
 import type { MachinePrincipalRepositoryPort } from './MachinePrincipalRepositoryPort';
 import type { MachineTokenScopePolicyRepositoryPort } from './MachineTokenScopePolicyRepositoryPort';
 import type { OrganizationProjectionRepositoryPort } from './OrganizationProjectionRepositoryPort';
+import type { OrganizationSyncRepositoryPort } from './OrganizationSyncRepositoryPort';
 import type { PermissionCatalogAdministrationRepositoryPort } from './PermissionCatalogAdministrationRepositoryPort';
 import type { RoleRepositoryPort } from './RoleRepositoryPort';
 
@@ -138,6 +139,7 @@ export type IamTransactionPort = {
     readonly permissionCatalogs: PermissionCatalogAdministrationRepositoryPort;
     readonly roles: RoleRepositoryPort;
     readonly organizationProjection: OrganizationProjectionRepositoryPort;
+    readonly organizationSync: OrganizationSyncRepositoryPort;
 };
 
 export type IamUnitOfWorkPort = UnitOfWorkPort<IamTransactionPort> & {};
