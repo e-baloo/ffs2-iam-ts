@@ -13,6 +13,8 @@
 import type { AuthenticationEvidencePort, VerifiedAuthenticationEvidence } from './AuthenticationEvidencePort';
 import { isAuthenticationProofFreshAt } from './AuthenticationProof';
 import type { ClockPort } from '../ports/ClockPort';
+import type { CustomerSelectionAuditContext } from '../ports/CustomerSelectionAuditEventFactoryPort';
+import type { CustomerLoginRefusalRecorderPort } from './RecordCustomerLoginRefusalService';
 import type { OidcAuthorizationCodeExchangePort } from '../ports/OidcAuthorizationCodeExchangePort';
 import type { OidcLoginTransactionPort } from '../ports/OidcLoginTransactionPort';
 import { OidcProviderUnavailableError } from '../ports/OidcProviderUnavailableError';
@@ -29,6 +31,8 @@ export type CompleteKeycloakHumanLoginCallbackCommand = {
     readonly code?: string;
     /** Provider error is only a signal; its text is never reflected or logged. */
     readonly providerError?: true;
+    /** Origin of the refusal evidence; only read when a refusal recorder is configured. */
+    readonly auditContext?: CustomerSelectionAuditContext;
 };
 
 export type CompleteKeycloakHumanLoginCallbackConfiguration = {
@@ -66,7 +70,9 @@ export class CompleteKeycloakHumanLoginCallbackService {
         private readonly codeExchange: OidcAuthorizationCodeExchangePort,
         private readonly authenticationEvidence: AuthenticationEvidencePort,
         private readonly resolveExistingUser: Pick<ResolveExistingUserForLoginService, 'execute'>,
-        private readonly clock: ClockPort
+        private readonly clock: ClockPort,
+        /** Records refusals that happen after the provider evidence is verified; never before (ADR-093). */
+        private readonly refusals?: CustomerLoginRefusalRecorderPort
     ) {}
 
     async execute(command: CompleteKeycloakHumanLoginCallbackCommand): Promise<CompletedKeycloakHumanLogin> {
@@ -143,6 +149,7 @@ export class CompleteKeycloakHumanLoginCallbackService {
                 timestampPrecisionMs: evidence.timestampPrecisionMs,
             })
         ) {
+            this.recordRefusal('authentication-proof-stale', command);
             throw new KeycloakHumanLoginCallbackError();
         }
 
@@ -155,6 +162,7 @@ export class CompleteKeycloakHumanLoginCallbackService {
         }
 
         if (resolution.status !== 'resolved') {
+            this.recordRefusal('identity-unavailable', command);
             throw new KeycloakHumanLoginCallbackError();
         }
 
@@ -167,5 +175,16 @@ export class CompleteKeycloakHumanLoginCallbackService {
                 proof: Object.freeze({ ...evidence.proof }),
             }),
         });
+    }
+
+    private recordRefusal(
+        reasonCode: 'identity-unavailable' | 'authentication-proof-stale',
+        command: CompleteKeycloakHumanLoginCallbackCommand
+    ): void {
+        try {
+            this.refusals?.record(reasonCode, command.auditContext ?? { origin: 'internal' });
+        } catch {
+            // Best-effort evidence: the generic refusal below must not depend on the audit store.
+        }
     }
 }

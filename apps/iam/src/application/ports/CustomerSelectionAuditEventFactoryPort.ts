@@ -21,6 +21,8 @@ export type CustomerSelectionContextCreationDenialReason =
     | 'invalid-command';
 export type CustomerSelectionListDenialReason = 'selection-context-unavailable';
 export type CustomerSelectionLoginDenialReason = 'no-eligible-customer';
+/** Refusals of a verified provider login that did not reach an active IAM User (ADR-093). */
+export type CustomerLoginRefusalReason = 'identity-unavailable' | 'authentication-proof-stale';
 export type CustomerSelectionContextCancellationDenialReason = 'selection-context-unavailable' | 'invalid-command';
 export type CustomerSelectionConfirmationDenialReason =
     | 'selection-context-unavailable'
@@ -66,6 +68,8 @@ export type CustomerSelectionAuditEventFactoryPort = {
             readonly reasonCode: CustomerSelectionLoginDenialReason;
         }
     ): AuditEvent;
+    /** Anonymous by design: the identity did not resolve to an active User, so there is no actor subject or scope. */
+    loginRefused(input: CustomerSelectionAuditInput & { readonly reasonCode: CustomerLoginRefusalReason }): AuditEvent;
     contextCancelled(input: CustomerSelectionContextAuditInput): AuditEvent;
     contextCancellationDenied(
         input: CustomerSelectionContextDenialAuditInput & {

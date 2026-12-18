@@ -75,6 +75,17 @@ export class CatalogCustomerSelectionAuditEventFactoryAdapter implements Custome
         });
     }
 
+    loginRefused(input: Parameters<CustomerSelectionAuditEventFactoryPort['loginRefused']>[0]) {
+        return createCatalogAuditEvent(this.uuidV7, {
+            occurredAtMs: input.occurredAtMs,
+            action: 'authentication.login_denied',
+            reasonCode: input.reasonCode,
+            origin: input.context.origin,
+            actor: SYSTEM_ACTOR,
+            ...auditCorrelation(input),
+        });
+    }
+
     contextCancelled(input: CustomerSelectionContextAuditInput) {
         return createCatalogAuditEvent(this.uuidV7, {
             occurredAtMs: input.occurredAtMs,

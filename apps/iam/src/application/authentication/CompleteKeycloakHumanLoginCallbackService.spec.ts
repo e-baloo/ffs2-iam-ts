@@ -15,6 +15,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { InMemoryOidcLoginTransactionAdapter } from '../../adapters/outbound/oidc/InMemoryOidcLoginTransactionAdapter';
 import { parseUnixTimestampSeconds } from '../../domain/durations';
 import type { ClockPort } from '../ports/ClockPort';
+import type {
+    CustomerLoginRefusalReason,
+    CustomerSelectionAuditContext,
+} from '../ports/CustomerSelectionAuditEventFactoryPort';
 import { OidcProviderUnavailableError } from '../ports/OidcProviderUnavailableError';
 import type { OidcAuthorizationCodeExchangeRequest } from '../ports/OidcAuthorizationCodeExchangePort';
 import { ResolveExistingUserForLoginService } from '../identities/ResolveExistingUserForLoginService';
@@ -210,6 +214,62 @@ describe('CompleteKeycloakHumanLoginCallbackService', () => {
         }
     });
 
+    describe('refusal evidence after verified provider evidence (ADR-093)', () => {
+        const run = async (fixture: ReturnType<typeof createFixture>) => {
+            const state = fixture.authorizationUrl.searchParams.get('state') as string;
+
+            return fixture.service.execute(createCallbackCommand(state, fixture.started.browserBindingToken));
+        };
+
+        it('records identity-unavailable for an unknown, inactive or unprovisioned identity', async () => {
+            for (const options of [
+                { userId: undefined, status: undefined },
+                { userId: 'user-existing-1', status: 'suspended' as const },
+                { userId: 'user-existing-1', status: 'deleted' as const },
+            ]) {
+                const fixture = createFixture(options);
+
+                await expect(run(fixture)).rejects.toBeInstanceOf(KeycloakHumanLoginCallbackError);
+                expect(fixture.refusals.record).toHaveBeenCalledExactlyOnceWith('identity-unavailable', { origin: 'http' });
+            }
+        });
+
+        it('records authentication-proof-stale when the proof aged during the exchange', async () => {
+            const fixture = createFixture({ userId: 'user-existing-1', status: 'active', exchangeDelaySeconds: 299 });
+
+            await expect(run(fixture)).rejects.toBeInstanceOf(KeycloakHumanLoginCallbackError);
+            expect(fixture.refusals.record).toHaveBeenCalledExactlyOnceWith('authentication-proof-stale', { origin: 'http' });
+        });
+
+        it('records nothing for a resolved User or for any failure before the evidence is verified', async () => {
+            const resolved = createFixture({ userId: 'user-existing-1', status: 'active' });
+            const exchangeFailure = createFixture({ userId: undefined, status: undefined, exchangeFailure: new Error('refused') });
+            const evidenceFailure = createFixture({ userId: undefined, status: undefined, evidenceFailure: new Error('bad token') });
+            const wrongIssuer = createFixture({ userId: undefined, status: undefined, evidenceIssuer: 'https://other.example.test' });
+            const providerOutage = createFixture({ userId: undefined, status: undefined, exchangeFailure: new OidcProviderUnavailableError() });
+            const unknownState = createFixture({ userId: undefined, status: undefined });
+
+            await expect(run(resolved)).resolves.toMatchObject({ userId: 'user-existing-1' });
+            await expect(run(exchangeFailure)).rejects.toBeInstanceOf(KeycloakHumanLoginCallbackError);
+            await expect(run(evidenceFailure)).rejects.toBeInstanceOf(KeycloakHumanLoginCallbackError);
+            await expect(run(wrongIssuer)).rejects.toBeInstanceOf(KeycloakHumanLoginCallbackError);
+            await expect(run(providerOutage)).rejects.toBeInstanceOf(OidcProviderUnavailableError);
+            await expect(
+                unknownState.service.execute(createCallbackCommand('unknown-state', unknownState.started.browserBindingToken))
+            ).rejects.toBeInstanceOf(KeycloakHumanLoginCallbackError);
+
+            for (const fixture of [resolved, exchangeFailure, evidenceFailure, wrongIssuer, providerOutage, unknownState]) {
+                expect(fixture.refusals.record).not.toHaveBeenCalled();
+            }
+        });
+
+        it('keeps the generic refusal when the recorder fails', async () => {
+            const fixture = createFixture({ userId: undefined, status: undefined, refusalRecorderFailure: true });
+
+            await expect(run(fixture)).rejects.toBeInstanceOf(KeycloakHumanLoginCallbackError);
+        });
+    });
+
     it('lets a provider outage during the code exchange or key retrieval surface as such, after consuming the transaction', async () => {
         for (const options of [
             { exchangeFailure: new OidcProviderUnavailableError() },
@@ -232,6 +292,7 @@ const createCallbackCommand = (state: string, browserBindingToken: string) => ({
     browserBindingToken,
     authorizationResponseIssuer: configuration.issuer,
     code: 'synthetic-one-time-code',
+    auditContext: { origin: 'http' as const },
 });
 
 const createFixture = (options: {
@@ -241,6 +302,7 @@ const createFixture = (options: {
     readonly exchangeDelaySeconds?: number;
     readonly evidenceFailure?: Error;
     readonly evidenceIssuer?: string;
+    readonly refusalRecorderFailure?: boolean;
 }) => {
     const transactions = new InMemoryOidcLoginTransactionAdapter(10);
     const time = { nowSeconds: NOW_SECONDS };
@@ -277,6 +339,13 @@ const createFixture = (options: {
                 identities: { findUserIdByExternalIdentity, findUserStatus, findUserSecurityEpoch },
             } as never),
     });
+    const refusals = {
+        record: vi.fn((_reason: CustomerLoginRefusalReason, _context: CustomerSelectionAuditContext) => {
+            if (options.refusalRecorderFailure) {
+                throw new Error('audit unavailable');
+            }
+        }),
+    };
     const service = new CompleteKeycloakHumanLoginCallbackService(
         {
             connectionId: configuration.connectionId,
@@ -290,9 +359,11 @@ const createFixture = (options: {
         authenticationEvidence,
         resolveExistingUser,
         clock,
+        refusals
     );
 
     return {
+        refusals,
         started,
         authorizationUrl,
         service,

@@ -93,7 +93,7 @@ describe('CompleteKeycloakHumanLoginFlowService', () => {
 
         await expect(service.execute({ callback: callbackCommand, auditContext })).resolves.toEqual(confirmed);
         expect(order).toEqual(['callback', 'selection-context', 'confirmation']);
-        expect(callback.execute).toHaveBeenCalledExactlyOnceWith(callbackCommand);
+        expect(callback.execute).toHaveBeenCalledExactlyOnceWith({ ...callbackCommand, auditContext });
         expect(selectionContexts.execute).toHaveBeenCalledExactlyOnceWith({
             login: completedLogin,
             auditContext,

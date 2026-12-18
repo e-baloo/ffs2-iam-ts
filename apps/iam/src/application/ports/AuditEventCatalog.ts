@@ -27,6 +27,7 @@ export const AUDIT_EVENT_CATALOG = Object.freeze({
     ] as const),
     'authentication.customer_selection.list_denied': Object.freeze(['selection-context-unavailable'] as const),
     'authentication.customer_selection.login_denied': Object.freeze(['no-eligible-customer'] as const),
+    'authentication.login_denied': Object.freeze(['identity-unavailable', 'authentication-proof-stale'] as const),
     'authentication.customer_selection.context_cancelled': Object.freeze(['completed'] as const),
     'authentication.customer_selection.context_cancellation_denied': Object.freeze([
         'selection-context-unavailable',

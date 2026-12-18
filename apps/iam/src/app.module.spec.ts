@@ -19,6 +19,7 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import { decodeProtectedHeader, SignJWT } from 'jose';
 import { describe, expect, it, vi } from 'vitest';
 import { AuthenticateCustomerAccessTokenService } from './application/authentication/AuthenticateCustomerAccessTokenService';
+import { KeycloakHumanLoginCallbackError } from './application/authentication/CompleteKeycloakHumanLoginCallbackService';
 import type { ManageRoleAssignmentsService } from './application/authorization/ManageRoleAssignmentsService';
 import type { ManageRolePermissionsService } from './application/authorization/ManageRolePermissionsService';
 import type { RevokePermissionCatalogApprovalService } from './application/authorization/RevokePermissionCatalogApprovalService';
@@ -674,6 +675,34 @@ describe('AppModule ordinary human-login composition', () => {
                 sessionId: parseUuidV7(loginResult.value.sessionId),
             });
 
+            // A verified provider login for a suspended User is refused and leaves one anonymous audit row (ADR-093).
+            setUserStatus(databaseFile, 'suspended');
+            const refusedAuthorization = loginFlow!.startAuthorization();
+            const refusedUrl = new URL(refusedAuthorization.authorizationUrl);
+            currentNonce = refusedUrl.searchParams.get('nonce') ?? undefined;
+            await expect(
+                loginFlow!.completeLogin({
+                    callback: {
+                        state: refusedUrl.searchParams.get('state') ?? '',
+                        browserBindingToken: refusedAuthorization.browserBindingToken,
+                        authorizationResponseIssuer: HUMAN_ISSUER,
+                        code: 'synthetic-authorization-code-refused',
+                    },
+                    auditContext: { origin: 'http' },
+                })
+            ).rejects.toBeInstanceOf(KeycloakHumanLoginCallbackError);
+            expect(readAuditRows(databaseFile, 'authentication.login_denied')).toEqual([
+                {
+                    reason_code: 'identity-unavailable',
+                    origin: 'http',
+                    actor_kind: 'system',
+                    actor_id: 'iam',
+                    subject_type: null,
+                    customer_id: null,
+                },
+            ]);
+            setUserStatus(databaseFile, 'active');
+
             // No catalog is imported in this fixture, so the wired decision must fail closed after authenticating.
             await expect(
                 authorizer!.execute({
@@ -896,6 +925,30 @@ describe('AppModule ordinary human-login composition', () => {
         }
     });
 });
+
+const setUserStatus = (filename: string, status: 'active' | 'suspended'): void => {
+    const unitOfWork = new SqliteUnitOfWorkAdapter<undefined>(filename, () => undefined);
+
+    try {
+        unitOfWork.connectionForInfrastructure.prepare('UPDATE users SET status = ? WHERE user_id = ?').run(status, USER_ID);
+    } finally {
+        unitOfWork.close();
+    }
+};
+
+const readAuditRows = (filename: string, action: string): unknown[] => {
+    const unitOfWork = new SqliteUnitOfWorkAdapter<undefined>(filename, () => undefined);
+
+    try {
+        return unitOfWork.connectionForInfrastructure
+            .prepare(
+                'SELECT reason_code, origin, actor_kind, actor_id, subject_type, customer_id FROM audit_events WHERE action = ?'
+            )
+            .all(action);
+    } finally {
+        unitOfWork.close();
+    }
+};
 
 const seedEligibleIdentity = (filename: string): void => {
     const seed = new SqliteUnitOfWorkAdapter<undefined>(filename, () => undefined);

@@ -166,6 +166,7 @@ import { BootstrapFirstPlatformOperatorService } from './application/bootstrap/B
 import { CompleteKeycloakAuthorizationCallbackService } from './application/authentication/CompleteKeycloakAuthorizationCallbackService';
 import { KeycloakBootstrapFlow } from './application/authentication/KeycloakBootstrapFlow';
 import type { KeycloakBootstrapFlowPort } from './application/authentication/KeycloakBootstrapFlowPort';
+import { RecordCustomerLoginRefusalService } from './application/authentication/RecordCustomerLoginRefusalService';
 import { CompleteKeycloakHumanLoginCallbackService } from './application/authentication/CompleteKeycloakHumanLoginCallbackService';
 import { CompleteKeycloakHumanLoginFlowService } from './application/authentication/CompleteKeycloakHumanLoginFlowService';
 import type { CompleteKeycloakHumanLoginFlowCommand } from './application/authentication/CompleteKeycloakHumanLoginFlowService';
@@ -348,7 +349,8 @@ const KEYCLOAK_HUMAN_LOGIN_FLOW_PROVIDER = {
             codeExchange,
             authenticationEvidence,
             resolveExistingUser,
-            clock
+            clock,
+            new RecordCustomerLoginRefusalService(unitOfWork, clock, selectionAuditEvents)
         );
         const selectionContext = new CreateCustomerSelectionContextService(
             unitOfWork,
