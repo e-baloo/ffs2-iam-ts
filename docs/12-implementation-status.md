@@ -74,7 +74,7 @@ All on the isolated Keycloak `26.8.2` at port 18081 (realm `iam-passkey-test`, s
 
 - **Business routes.** IAM has no business resource routes; the customer-facing surface is IAM administration only. Consuming BCs verify IAM tokens locally from the published JWKS; no consuming-API qualification exists.
 - **Browser TLS trust** (Chrome and the passkey origin) is deferred (decision 2026-12-15). The production Keycloak profile (image, domain/TLS/RP ID, realm, keys, account and passkey policy) is undefined and belongs to Infra/Ops (ADR-098).
-- **Not re-run live:** multi-tab refresh in real tabs, high load over HTTP/TLS with real signing.
+- **Not re-run live:** multi-tab refresh in real tabs. HTTP and mutual-TLS gRPC throughput with real RS256 signing is measured locally (ADR-103, docs/08); not covered there: TLS on the HTTP side (it ends at the reverse proxy), several `api` processes, a client on another host and soak runs.
 - **Organization:** no real source, transport, inbox (`eventId` deduplication) or resync trigger beyond the fake startup run, all postponed to the external Organization BC integration (ADR-098); Entra ID/Google adapters are future and do not qualify Keycloak.
 - **Transport:** no NATS/JetStream adapter. gRPC serves the three V1 authorization methods for customer access tokens and the machine decision `CheckMachinePermission` over mandatory mTLS (ADR-099, ADR-100, off unless `IAM_GRPC_CONFIGURATION_FILE` is set); not delivered: an OR group for machine decisions, a SAN-URI binding and any PKI (none is planned in this repository), a reload without restart, decision receipts and a live run with a real BC. No audit publication mapping exists for any event.
 - **Audit gaps** ([inventory G1–G8](16-audit-event-catalog-extension-proposal.md#inventory-of-unaudited-transitions-2026-12-18); G1 is closed by ADR-093 and ADR-094, G2 (authorization refusals) by ADR-095 and removed again by ADR-104, G3 by ADR-095, G7 by ADR-096; G5, G6 and G8 are explicitly out of V1: membership removal and tenant-membership status, User deletion, global catalog retirement, role metadata change and authentication-configuration kind replacement).
@@ -91,6 +91,6 @@ All on the isolated Keycloak `26.8.2` at port 18081 (realm `iam-passkey-test`, s
 
 1. Keep business routes closed until a consuming BC needs them. gRPC/mTLS serves customer access tokens (ADR-099) and the single-permission machine decision (ADR-100); do not add an OR group for machines or claim a PKI-backed identity without a new decision.
 2. The real Organization source, transport, inbox and resync trigger are decided with the external Organization BC (ADR-098); the snapshot/watermark contract and the quarantine bound are delivered (ADR-097). Freeze label Unicode and recreation semantics first.
-3. Qualify what remains live: real tabs and HTTP/TLS load. The production Keycloak profile and browser TLS trust are Infra/Ops work (ADR-098).
+3. Qualify what remains live: multi-tab refresh in real tabs. The production Keycloak profile and browser TLS trust are Infra/Ops work (ADR-098).
 4. Complete the contract-gated audit/outbox events and the NATS adapter only after the event format and every BC producer are approved.
 5. Continue vertical slices in the [roadmap](07-roadmap.md) order with acceptance tests; do not expose unauthenticated registration or provisioning shortcuts.
