@@ -15,7 +15,6 @@ import { describe, expect, it } from 'vitest';
 import { AdminConsole } from '../App';
 import type { AdminClient, Member, RoleDetail } from './AdminApi';
 import {
-    AuditUnavailable,
     MembersTable,
     Pager,
     RemoteBoundary,
@@ -156,12 +155,11 @@ describe('real administration views', () => {
         ).toContain('Aucun titulaire.');
     });
 
-    it('formats instants as stable UTC and says the audit log has no read route', () => {
+    it('formats instants as stable UTC', () => {
         expect(formatInstant(0)).toBe('1970-01-01 00:00 UTC');
-        expect(renderToStaticMarkup(<AuditUnavailable />)).toContain('n’expose aucune route de lecture');
     });
 
-    it('labels a real console honestly: IAM data, the session customer, no sample administrator, no fake audit', () => {
+    it('labels a real console honestly: IAM data, the session customer, no sample administrator, no audit entry', () => {
         const render = (activeView: Parameters<typeof AdminConsole>[0]['activeView']) =>
             renderToStaticMarkup(
                 <AdminConsole
@@ -172,7 +170,6 @@ describe('real administration views', () => {
                 />
             );
         const overview = render('overview');
-        const audit = render('audit');
 
         expect(overview).toContain('Les membres et les rôles sont lus depuis IAM');
         expect(overview).toContain('Données IAM');
@@ -184,7 +181,7 @@ describe('real administration views', () => {
         expect(overview).not.toContain('Utilisateurs');
         expect(render('members')).toContain('Membres du customer');
         expect(render('roles')).toContain('Rôles du customer');
-        expect(audit).toContain('Pas encore exposé par IAM');
-        expect(audit).not.toContain('Connexion administrateur');
+        expect(overview).toContain('relève d’un autre service');
+        expect(overview).not.toContain('Journal d’audit');
     });
 });

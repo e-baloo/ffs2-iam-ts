@@ -16,7 +16,7 @@ import { useRealSession } from './iam/useRealSession';
 import type { SelectionPage } from './iam/IamApi';
 import { PanelHeading, StatCard, StatusPill } from './components';
 import type { AdminClient } from './iam/AdminApi';
-import { AuditUnavailable, MembersView, RealOverview, RolesView } from './iam/AdminViews';
+import { MembersView, RealOverview, RolesView } from './iam/AdminViews';
 import {
     SAMPLE_ACCESS,
     SAMPLE_ADMIN,
@@ -43,7 +43,6 @@ const REAL_NAVIGATION: ReadonlyArray<{ readonly id: AdminView; readonly label: s
     { id: 'overview', label: 'Vue d’ensemble', icon: '⌂' },
     { id: 'members', label: 'Membres', icon: '♙' },
     { id: 'roles', label: 'Rôles & permissions', icon: '◇' },
-    { id: 'audit', label: 'Journal d’audit', icon: '≋' },
 ];
 
 const VIEW_TITLES: Record<AdminView, { readonly title: string; readonly description: string }> = {
@@ -261,7 +260,7 @@ export const AdminConsole = ({ activeView, onNavigate, onSignOut, realSession }:
                     {realSession === undefined ? (
                         <p><strong>Session d’échantillon simulée.</strong> Aucun appel n’est envoyé à Logto ou à IAM; toutes les données affichées sont fictives.</p>
                     ) : admin !== undefined ? (
-                        <p><strong>Session IAM réelle.</strong> Les membres et les rôles sont lus depuis IAM avec votre jeton, pour le customer de la session. Le journal d’audit n’a pas encore de route de lecture.</p>
+                        <p><strong>Session IAM réelle.</strong> Les membres et les rôles sont lus depuis IAM avec votre jeton, pour le customer de la session. Le journal d’audit relève d’un autre service et n’est pas affiché ici.</p>
                     ) : (
                         <p><strong>Session IAM réelle.</strong> Seule l’authentification est réelle : IAM n’expose pas encore de routes de lecture d’administration, donc les données affichées restent fictives.</p>
                     )}
@@ -293,7 +292,6 @@ export const AdminConsole = ({ activeView, onNavigate, onSignOut, realSession }:
                             )}
                             {activeView === 'members' && <MembersView client={admin} />}
                             {activeView === 'roles' && <RolesView client={admin} />}
-                            {activeView === 'audit' && <AuditUnavailable />}
                         </Fragment>
                     )}
                     <footer className="content-footer">FFS2 IAM Sample <span>·</span> {admin === undefined ? 'Interface de démonstration uniquement' : 'Console de démonstration branchée sur IAM'}</footer>

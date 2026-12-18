@@ -456,9 +456,3 @@ export const RealOverview = ({
     );
 };
 
-export const AuditUnavailable = (): ReactElement => (
-    <section className="panel table-panel">
-        <PanelHeading title="Journal d’audit" subtitle="Pas encore exposé par IAM" />
-        <div className="table-note">IAM écrit son journal d’audit mais n’expose aucune route de lecture : il n’y a donc rien de réel à afficher ici.</div>
-    </section>
-);
