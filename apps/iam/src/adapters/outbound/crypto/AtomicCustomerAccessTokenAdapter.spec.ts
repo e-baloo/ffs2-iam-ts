@@ -11,7 +11,7 @@
  */
 
 import { generateKeyPairSync, type KeyObject } from 'node:crypto';
-import { decodeProtectedHeader } from 'jose';
+import { decodeProtectedHeader, importJWK, jwtVerify } from 'jose';
 import { describe, expect, it } from 'vitest';
 import { parseUnixTimestampSeconds } from '../../../domain/durations';
 import { parseCustomerId } from '../../../domain/identifiers';
@@ -74,6 +74,52 @@ describe('AtomicCustomerAccessTokenAdapter', () => {
         await expect(runtime.verifyCustomerAccessToken(oldToken, parseUnixTimestampSeconds(101))).resolves.toMatchObject({
             userId: USER_ID,
         });
+    });
+
+    it('publishes only the public members of the verification keys and follows a rotation and its overlap', () => {
+        const [oldKey, newKey] = [generateRsaKeyPair('iam-key-v1'), generateRsaKeyPair('iam-key-v2')];
+        const runtime = new AtomicCustomerAccessTokenAdapter(configuration('iam-key-v1', oldKey, [oldKey]));
+
+        expect(runtime.currentPublicKeySet()?.keys.map(key => key.kid)).toEqual(['iam-key-v1']);
+
+        runtime.replaceConfiguration(configuration('iam-key-v2', newKey, [newKey, oldKey]));
+        const overlap = runtime.currentPublicKeySet();
+
+        expect(overlap?.keys.map(key => key.kid)).toEqual(['iam-key-v2', 'iam-key-v1']);
+        for (const key of overlap?.keys ?? []) {
+            expect(Object.keys(key).sort()).toEqual(['alg', 'e', 'kid', 'kty', 'n', 'use']);
+            expect(key).toMatchObject({ kty: 'RSA', use: 'sig', alg: 'RS256' });
+        }
+
+        runtime.replaceConfiguration(configuration('iam-key-v2', newKey, [newKey]));
+        expect(runtime.currentPublicKeySet()?.keys.map(key => key.kid)).toEqual(['iam-key-v2']);
+    });
+
+    it('publishes keys that really verify the issued tokens, and keeps the last set if a reload is rejected', async () => {
+        const [oldKey, newKey] = [generateRsaKeyPair('iam-key-v1'), generateRsaKeyPair('iam-key-v2')];
+        const runtime = new AtomicCustomerAccessTokenAdapter(configuration('iam-key-v1', oldKey, [oldKey]));
+        const token = await runtime.issueCustomerAccessToken(CLAIMS);
+        const published = runtime.currentPublicKeySet();
+        const jwk = published?.keys.find(key => key.kid === decodeProtectedHeader(token).kid);
+
+        // A consumer holding only the published JWK can verify the token (and a modulus swap would not).
+        const consumerKey = await importJWK(jwk as never, 'RS256');
+        await expect(
+            jwtVerify(token, consumerKey, { issuer: ISSUER, audience: AUDIENCE, currentDate: new Date(150_000) })
+        ).resolves.toBeDefined();
+
+        expect(() => runtime.replaceConfiguration(configuration('iam-key-v2', newKey, [oldKey]))).toThrow();
+        expect(runtime.currentPublicKeySet()).toBe(published);
+    });
+
+    it('has no key set without a verification keyring', () => {
+        const key = generateRsaKeyPair('iam-key-v1');
+        const runtime = new AtomicCustomerAccessTokenAdapter({
+            signing: { issuer: ISSUER, audience: AUDIENCE, keyId: 'iam-key-v1', privateKey: key.privateKey },
+            verification: undefined,
+        });
+
+        expect(runtime.currentPublicKeySet()).toBeUndefined();
     });
 });
 

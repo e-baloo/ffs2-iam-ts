@@ -6,6 +6,107 @@
     "description": "Generated from the Nest controllers and the Zod contracts attached with @ApiContract; do not edit by hand. Every operation states how it authenticates. Reading this document needs no credential; calling an operation keeps its authentication, authorization, Origin and recent-proof requirements."
   },
   "paths": {
+    "/.well-known/jwks.json": {
+      "get": {
+        "operationId": "Jwks_keys",
+        "tags": [
+          "Jwks"
+        ],
+        "summary": "The public keys that verify IAM access tokens.",
+        "description": "Public and unauthenticated. The set holds the signing key and, during a rotation, the retiring keys that stay valid for at least the maximum token lifetime plus a margin. Select the key by the `kid` of the token and refetch once when it is unknown. Customer, operator and machine tokens share these keys; the audience tells the profiles apart.",
+        "responses": {
+          "200": {
+            "description": "The current verification keys.",
+            "headers": {
+              "Cache-Control": {
+                "description": "`public, max-age=300`: a new key is seen within five minutes.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "keys": {
+                      "minItems": 1,
+                      "maxItems": 16,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "kty": {
+                            "type": "string",
+                            "const": "RSA"
+                          },
+                          "use": {
+                            "type": "string",
+                            "const": "sig"
+                          },
+                          "alg": {
+                            "type": "string",
+                            "const": "RS256"
+                          },
+                          "kid": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128
+                          },
+                          "n": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "e": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "kty",
+                          "use",
+                          "alg",
+                          "kid",
+                          "n",
+                          "e"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "keys"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No verification keyring is configured; nothing about the configuration is revealed. Never cached.",
+            "headers": {
+              "Cache-Control": {
+                "description": "`no-store`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "x-iam-contract": "described",
+        "security": [],
+        "x-iam-authentication": "public"
+      }
+    },
     "/admin/memberships": {
       "get": {
         "operationId": "AdminMemberships_listCustomerMemberships",

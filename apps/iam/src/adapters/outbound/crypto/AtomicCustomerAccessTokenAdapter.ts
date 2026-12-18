@@ -12,6 +12,10 @@
 
 import { createPublicKey } from 'node:crypto';
 import type {
+    AccessTokenPublicKeySetPort,
+    PublishedKeySet,
+} from '../../../application/ports/AccessTokenPublicKeySetPort';
+import type {
     CustomerAccessTokenClaims,
     CustomerAccessTokenPort,
     CustomerAccessTokenVerifierPort,
@@ -35,6 +39,8 @@ import { JoseOperatorAccessTokenAdapter } from './JoseOperatorAccessTokenAdapter
 import { JoseOperatorAccessTokenVerifierAdapter } from './JoseOperatorAccessTokenVerifierAdapter';
 
 type RuntimeAdapters = {
+    /** The public verification keys exactly as configured, frozen with the adapters they belong to. */
+    readonly publicKeySet: PublishedKeySet | undefined;
     readonly signer: CustomerAccessTokenPort | undefined;
     readonly verifier: CustomerAccessTokenVerifierPort | undefined;
     readonly machineTokens: MachineAccessTokenRuntimePort | undefined;
@@ -48,6 +54,7 @@ export class AtomicCustomerAccessTokenAdapter
         CustomerAccessTokenPort,
         CustomerAccessTokenVerifierPort,
         CustomerAccessTokenRuntimePort,
+        AccessTokenPublicKeySetPort,
         MachineAccessTokenRuntimePort,
         OperatorAccessTokenPort,
         OperatorAccessTokenVerifierPort,
@@ -61,6 +68,10 @@ export class AtomicCustomerAccessTokenAdapter
 
     get hasSigner(): boolean {
         return this.adapters.signer !== undefined;
+    }
+
+    currentPublicKeySet(): PublishedKeySet | undefined {
+        return this.adapters.publicKeySet;
     }
 
     get hasVerifier(): boolean {
@@ -195,7 +206,14 @@ const createAdapters = (configuration: CustomerAccessTokenRuntimeConfiguration):
                   verificationKeys: configuration.verification.verificationKeys,
               });
 
-    return Object.freeze({ signer, verifier, machineTokens, operatorSigner, operatorVerifier });
+    return Object.freeze({
+        publicKeySet: toPublishedKeySet(configuration),
+        signer,
+        verifier,
+        machineTokens,
+        operatorSigner,
+        operatorVerifier,
+    });
 };
 
 const validatePair = (configuration: CustomerAccessTokenRuntimeConfiguration): void => {
@@ -233,4 +251,25 @@ const validatePair = (configuration: CustomerAccessTokenRuntimeConfiguration): v
     } catch {
         throw new TypeError('IAM access-token runtime configuration is invalid.');
     }
+};
+
+/** Exports only the public RSA members (`n`, `e`) of each verification key; the private key is never read here. */
+const toPublishedKeySet = (configuration: CustomerAccessTokenRuntimeConfiguration): PublishedKeySet | undefined => {
+    if (configuration.verification === undefined) {
+        return undefined;
+    }
+
+    return Object.freeze({
+        keys: Object.freeze(
+            configuration.verification.verificationKeys.map(({ keyId, publicKey }) => {
+                const jwk = publicKey.export({ format: 'jwk' });
+
+                if (jwk.kty !== 'RSA' || typeof jwk.n !== 'string' || typeof jwk.e !== 'string') {
+                    throw new TypeError('IAM access-token runtime configuration is invalid.');
+                }
+
+                return Object.freeze({ kty: 'RSA', use: 'sig', alg: 'RS256', kid: keyId, n: jwk.n, e: jwk.e } as const);
+            })
+        ),
+    });
 };

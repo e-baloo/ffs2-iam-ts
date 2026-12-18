@@ -83,6 +83,7 @@ import type { LogoutOperatorSessionService } from '../../operator-sessions/Logou
 import type { SwitchCustomerSessionService } from '../../sessions/SwitchCustomerSessionService';
 import type { KeycloakHumanLoginFlowPort } from '../../authentication/KeycloakHumanLoginFlowPort';
 import type { KeycloakOperatorLoginFlowPort } from '../../operator-sessions/CompleteKeycloakOperatorLoginFlowService';
+import type { AccessTokenPublicKeySetPort } from '../AccessTokenPublicKeySetPort';
 import type { CustomerAccessTokenPort, CustomerAccessTokenVerifierPort } from '../CustomerAccessTokenPort';
 import type { CustomerAccessTokenRuntimePort } from '../CustomerAccessTokenRuntimeConfigurationPort';
 import type { MachineClientCredentialsAuthenticatorPort } from '../MachineClientCredentialsAuthenticatorPort';
@@ -273,6 +274,10 @@ export const IAM_DI_TOKENS = Object.freeze({
     OPERATOR_ACCESS_TOKEN_VERIFIER: createDiToken<OperatorAccessTokenVerifierPort | null>({
         bc: 'iam',
         binding: 'operator-access-token-verifier',
+    }),
+    ACCESS_TOKEN_PUBLIC_KEY_SET: createDiToken<AccessTokenPublicKeySetPort | null>({
+        bc: 'iam',
+        binding: 'access-token-public-key-set',
     }),
     CUSTOMER_ACCESS_TOKEN_RUNTIME: createDiToken<
         (CustomerAccessTokenPort & CustomerAccessTokenVerifierPort & CustomerAccessTokenRuntimePort) | null

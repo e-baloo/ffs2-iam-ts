@@ -13,6 +13,7 @@
 import { closeSync, fstatSync, openSync, readFileSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { z } from 'zod';
+import type { AccessTokenPublicKeySetPort } from '../../../application/ports/AccessTokenPublicKeySetPort';
 import type { CustomerAccessTokenRuntimeConfigurationPort } from '../../../application/ports/CustomerAccessTokenRuntimeConfigurationPort';
 import type { CustomerAccessTokenVerifierPort, CustomerAccessTokenPort } from '../../../application/ports/CustomerAccessTokenPort';
 import type { MachineAccessTokenSignerPort, MachineAccessTokenVerifierPort } from '../../../application/ports/MachineAccessTokenPort';
@@ -91,6 +92,11 @@ export const configuredSigner = (
 export const configuredVerifier = (
     runtime: AtomicCustomerAccessTokenAdapter | null
 ): CustomerAccessTokenVerifierPort | null => (runtime?.hasVerifier === true ? runtime : null);
+
+/** Makes the public key set available only when a verification keyring is loaded. */
+export const configuredPublicKeySet = (
+    runtime: AtomicCustomerAccessTokenAdapter | null
+): AccessTokenPublicKeySetPort | null => (runtime?.currentPublicKeySet() !== undefined ? runtime : null);
 
 /** Makes the operator signer available only when the trusted shared key runtime has a signer and an operator audience. */
 export const configuredOperatorSigner = (

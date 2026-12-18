@@ -58,6 +58,7 @@ import { parseUnixTimestampSeconds } from './domain/durations';
 import type { IamTransactionPort } from './application/ports/IamTransactionPort';
 import { IAM_DI_TOKENS } from './application/ports/di/tokens';
 import { HealthController } from './health/HealthController';
+import { JwksController } from './adapters/inbound/http/JwksController';
 import type { CustomerAccessTokenPort } from './application/ports/CustomerAccessTokenPort';
 import type { MachineAccessTokenSignerPort, MachineAccessTokenVerifierPort } from './application/ports/MachineAccessTokenPort';
 import type { MachineTokenScopePolicyPort } from './application/ports/MachineTokenScopePolicyPort';
@@ -315,6 +316,7 @@ describe('AppModule ordinary human-login composition', () => {
 
         expect(controllers).toEqual([
             HealthController,
+            JwksController,
             KeycloakBootstrapController,
             HumanLoginController,
             CustomerSelectionController,

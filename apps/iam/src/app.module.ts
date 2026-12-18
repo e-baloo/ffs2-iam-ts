@@ -96,6 +96,7 @@ import {
     configuredOperatorSigner,
     configuredOperatorVerifier,
     configuredSigner,
+    configuredPublicKeySet,
     configuredVerifier,
     createAccessTokenRuntime,
     LocalCustomerAccessTokenRuntimeConfigurationAdapter,
@@ -154,6 +155,7 @@ import { SynchronizeProviderAccountStatusService } from './application/maintenan
 import { KeycloakMachineClientCredentialsAuthenticatorAdapter } from './adapters/outbound/oidc/KeycloakMachineClientCredentialsAuthenticatorAdapter';
 import { COMMON_DI_TOKENS, IAM_DI_TOKENS } from './application/ports/di/tokens';
 import { HealthController } from './health/HealthController';
+import { JwksController } from './adapters/inbound/http/JwksController';
 import { KeycloakBootstrapController } from './adapters/inbound/http/KeycloakBootstrapController';
 import { BootstrapFirstPlatformOperatorService } from './application/bootstrap/BootstrapFirstPlatformOperatorService';
 import { CompleteKeycloakAuthorizationCallbackService } from './application/authentication/CompleteKeycloakAuthorizationCallbackService';
@@ -640,6 +642,7 @@ const readSqliteDatabasePath = (): string => {
 @Module({
     controllers: [
         HealthController,
+        JwksController,
         KeycloakBootstrapController,
         HumanLoginController,
         CustomerSelectionController,
@@ -1291,6 +1294,11 @@ const readSqliteDatabasePath = (): string => {
             provide: IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_VERIFIER,
             inject: [IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_RUNTIME],
             useFactory: configuredVerifier,
+        },
+        {
+            provide: IAM_DI_TOKENS.ACCESS_TOKEN_PUBLIC_KEY_SET,
+            inject: [IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_RUNTIME],
+            useFactory: configuredPublicKeySet,
         },
         {
             provide: IAM_DI_TOKENS.OPERATOR_ACCESS_TOKEN_SIGNER,
