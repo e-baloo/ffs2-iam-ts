@@ -181,10 +181,10 @@ KEYCLOAK_POC_ISSUER=http://localhost:18081/realms/iam-passkey-test \
 
 - [ ] Définir et qualifier le profil Keycloak de production : version/image, domaine/TLS/RP ID, realm, clés et rotation, politiques de comptes/passkeys.
 - [ ] Qualifier la détection de désactivation des comptes, la synchronisation de statut et le comportement lors d’une panne du provider.
-- [ ] Définir puis vérifier sauvegardes/restauration, objectifs RPO/RTO, capacité et performance avant de faire des promesses opérationnelles.
 
 ## Reporté / hors du gate V1 actuel
 
+- [ ] Hors périmètre du projet (décision du 2026-12-18, avec R47 et ADR-037) : sauvegardes, restauration et objectifs RPO/RTO relèvent d'Ops/Infra, et V1 (SQLite, instance unique, ADR-002) n'est pas une solution de production. Le projet n'ajoute aucun outil de sauvegarde et n'en déduit aucun dimensionnement de production; les mesures de charge locales (ADR-082) servent de signal de régression pour ce store.
 - [ ] Intégration réelle NATS/JetStream, après stabilisation des contrats d’événements et des producteurs transactionnels de tous les BC concernés.
 - [ ] Intégration réseau réelle du Config BC; l’adaptateur V1 reste volontairement defaults-only.
 - [ ] Intégration d’un Organization BC externe et adaptateurs Entra ID/Google, qui restent futurs et ne qualifient pas Keycloak.

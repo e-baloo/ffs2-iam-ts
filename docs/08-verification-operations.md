@@ -120,7 +120,7 @@ These targets are not measured capacity results or automatically enforced provis
 
 ### Local load qualification (ADR-082)
 
-`pnpm qualify:load` runs the scenarios above that need no provider, HTTP or broker, against the real SQLite adapters on disposable databases, and writes its tables to the console and to `ffs2-iam-load-report.md` in the load directory (`IAM_LOAD_DIRECTORY`, `IAM_LOAD_REPORT`, `IAM_LOAD_ONLY=<scenario>`). It is not part of `pnpm check`; a tiny-scale run of the same scenarios (`LoadScenarios.spec.ts`) is, and asserts integrity but never speed. The figures below are from one Intel Core Ultra 9 185H laptop with an ext4 NVMe disk, Node 26, WAL and `synchronous = FULL`; they are evidence for sizing, not capacity promises.
+`pnpm qualify:load` runs the scenarios above that need no provider, HTTP or broker, against the real SQLite adapters on disposable databases, and writes its tables to the console and to `ffs2-iam-load-report.md` in the load directory (`IAM_LOAD_DIRECTORY`, `IAM_LOAD_REPORT`, `IAM_LOAD_ONLY=<scenario>`). It is not part of `pnpm check`; a tiny-scale run of the same scenarios (`LoadScenarios.spec.ts`) is, and asserts integrity but never speed. The figures below are from one Intel Core Ultra 9 185H laptop with an ext4 NVMe disk, Node 26, WAL and `synchronous = FULL`; V1 and its SQLite store are not a production solution (decision of 2026-12-18), so they are regression evidence, not production sizing or capacity promises.
 
 | Scenario | Observed |
 | --- | --- |
