@@ -35,7 +35,7 @@ type EligibleCustomerRow = {
 };
 
 type CountRow = {
-    readonly total_items: number;
+    readonly totalItems: number;
 };
 
 type SelectionContextRow = {
@@ -285,7 +285,7 @@ export class SqliteCustomerSelectionRepository implements CustomerSelectionRepos
         }
 
         const count = this.connection
-            .prepare(`SELECT count(*) AS total_items ${ELIGIBLE_CUSTOMER_QUERY}`)
+            .prepare(`SELECT count(*) AS totalItems ${ELIGIBLE_CUSTOMER_QUERY}`)
             .get(input.issuer, input.subject, input.connectionId, input.issuer, input.assuranceProfile, input.userId) as CountRow;
         const rows = this.connection
             .prepare(
@@ -304,7 +304,7 @@ export class SqliteCustomerSelectionRepository implements CustomerSelectionRepos
                 offset
             ) as EligibleCustomerRow[];
 
-        if (!Number.isSafeInteger(count.total_items) || count.total_items < 0) {
+        if (!Number.isSafeInteger(count.totalItems) || count.totalItems < 0) {
             throw new RangeError('Eligible-customer count exceeds the safe integer range.');
         }
 
@@ -314,9 +314,9 @@ export class SqliteCustomerSelectionRepository implements CustomerSelectionRepos
             ),
             pagination: Object.freeze({
                 page: input.page,
-                page_size: input.pageSize,
-                total_items: count.total_items,
-                total_pages: Math.ceil(count.total_items / input.pageSize),
+                pageSize: input.pageSize,
+                totalItems: count.totalItems,
+                totalPages: Math.ceil(count.totalItems / input.pageSize),
             }),
         });
     }

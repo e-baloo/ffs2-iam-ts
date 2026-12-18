@@ -156,13 +156,13 @@ export class ConfirmCustomerSelectionService {
                     pageSize: AUTO_SELECTION_PAGE_SIZE,
                 });
 
-                if (options.pagination.total_items > 1) {
+                if (options.pagination.totalItems > 1) {
                     return { value: Object.freeze({ kind: 'selection-required' as const, options }) };
                 }
 
                 const onlyOption = options.items[0];
 
-                if (options.pagination.total_items === 0 || options.items.length !== 1 || onlyOption === undefined) {
+                if (options.pagination.totalItems === 0 || options.items.length !== 1 || onlyOption === undefined) {
                     throw this.confirmationDenied(context, command.auditContext, nowMs, 'customer-not-eligible');
                 }
 

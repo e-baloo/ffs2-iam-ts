@@ -109,17 +109,17 @@ export class BootstrapOrganizationProjectionService {
 }
 
 async function* pages<TItem>(
-    read: (request: { page: number; page_size: number }) => Promise<{
+    read: (request: { page: number; pageSize: number }) => Promise<{
         items: readonly TItem[];
-        pagination: { total_pages: number };
+        pagination: { totalPages: number };
     }>
 ): AsyncGenerator<TItem> {
     for (let page = 1; ; page += 1) {
-        const result = await read({ page, page_size: PAGE_SIZE });
+        const result = await read({ page, pageSize: PAGE_SIZE });
 
         yield* result.items;
 
-        if (page >= result.pagination.total_pages) {
+        if (page >= result.pagination.totalPages) {
             return;
         }
     }

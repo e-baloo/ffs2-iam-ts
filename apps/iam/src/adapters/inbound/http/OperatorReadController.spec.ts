@@ -21,7 +21,7 @@ const BEARER = { authorization: 'Bearer header.payload.signature' };
 const OPERATOR = Object.freeze({ userId: 'operator-1', sessionId: 'session-1' });
 const CUSTOMER = '1000000001';
 const ROLE_ID = '018f47a2-7b3c-7def-8abc-00000000a001';
-const PAGE = Object.freeze({ items: [], pagination: { page: 1, page_size: 25, total_items: 0, total_pages: 0 } });
+const PAGE = Object.freeze({ items: [], pagination: { page: 1, pageSize: 25, totalItems: 0, totalPages: 0 } });
 
 const PAGED = new Set([
     'catalogs',
@@ -84,7 +84,7 @@ describe('OperatorReadController (ADR-074)', () => {
             const f = await fixture();
 
             try {
-                const response = await f.get(`${url}${PAGED.has(name) ? '?page=2&page_size=10' : ''}`);
+                const response = await f.get(`${url}${PAGED.has(name) ? '?page=2&pageSize=10' : ''}`);
 
                 expect(response.statusCode).toBe(200);
                 expect(response.json()).toEqual(PAGE);
@@ -95,7 +95,7 @@ describe('OperatorReadController (ADR-074)', () => {
                 });
 
                 const expected = args.map(arg =>
-                    typeof arg === 'object' ? { ...arg, ...(PAGED.has(name) ? { page: 2, page_size: 10 } : {}) } : arg
+                    typeof arg === 'object' ? { ...arg, ...(PAGED.has(name) ? { page: 2, pageSize: 10 } : {}) } : arg
                 );
 
                 expect(f.fn(call)).toHaveBeenCalledExactlyOnceWith(...expected);
@@ -131,7 +131,7 @@ describe('OperatorReadController (ADR-074)', () => {
 
         try {
             for (const [, url] of ROUTES.filter(([name]) => PAGED.has(name))) {
-                for (const query of ['?page=0', '?page_size=9', '?page_size=101', '?page=x', '?sort=name', '?page=1&page=2']) {
+                for (const query of ['?page=0', '?pageSize=9', '?pageSize=101', '?page=x', '?sort=name', '?page=1&page=2']) {
                     expect((await f.get(`${url}${query}`)).statusCode, `${url}${query}`).toBe(400);
                 }
             }

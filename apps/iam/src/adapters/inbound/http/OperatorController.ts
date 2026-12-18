@@ -168,9 +168,9 @@ export class OperatorController {
 
             if (result.status === 'completed') {
                 return sendJson(reply, 201, {
-                    role_id: result.value.roleId,
-                    user_id: result.value.userId,
-                    role_created: result.value.roleCreated,
+                    roleId: result.value.roleId,
+                    userId: result.value.userId,
+                    roleCreated: result.value.roleCreated,
                 });
             }
 
@@ -193,7 +193,7 @@ export class OperatorController {
     /**
      * Numbered page (ADR-029) of every platform-operator binding, active and revoked, oldest first (ADR-071). A
      * read needs an active operator but no strictly fresh proof. Items carry the User id, the binding and User
-     * statuses and the binding dates, never the external identity. Only `page` and `page_size` are accepted.
+     * statuses and the binding dates, never the external identity. Only `page` and `pageSize` are accepted.
      */
     @Get('operators')
     @RequirePlatformOperator({ requireRecentProof: false })
@@ -287,11 +287,11 @@ export class OperatorController {
                 const change = result.value;
 
                 return sendJson(reply, change.change === 'created' ? 201 : 200, {
-                    catalog_namespace: change.catalogNamespace,
+                    catalogNamespace: change.catalogNamespace,
                     revision: toRevisionBody(change.revision),
                     change: change.change,
-                    added_permission_ids: change.addedPermissionIds,
-                    removed_permission_ids: change.removedPermissionIds,
+                    addedPermissionIds: change.addedPermissionIds,
+                    removedPermissionIds: change.removedPermissionIds,
                 });
             }
 
@@ -312,7 +312,7 @@ export class OperatorController {
 
     /**
      * Replaces one customer's complete approval of a catalog (ADR-072). The body is exactly
-     * `{"expected_revision": {"catalog_version", "manifest_sha256"}, "permission_ids": [...]}`: the revision the
+     * `{"expectedRevision": {"catalogVersion", "manifestSha256"}, "permissionIds": [...]}`: the revision the
      * operator reviewed, and the full set of PermissionIds the customer's machine scopes may use (empty allowed).
      * `201` when the approval is created, `200` when it is replaced or unchanged. The approver must differ from the
      * operator who imported the revision (`403`); `409 revision-not-imported` if the catalog moved; `409
@@ -365,10 +365,10 @@ export class OperatorController {
                 const approval = result.value;
 
                 return sendJson(reply, approval.change === 'created' ? 201 : 200, {
-                    catalog_namespace: approval.catalogNamespace,
-                    customer_id: approval.customerId,
+                    catalogNamespace: approval.catalogNamespace,
+                    customerId: approval.customerId,
                     revision: toRevisionBody(approval.revision),
-                    permission_ids: approval.permissionIds,
+                    permissionIds: approval.permissionIds,
                     change: approval.change,
                 });
             }
@@ -426,10 +426,10 @@ export class OperatorController {
                 const revocation = result.value;
 
                 return sendJson(reply, 200, {
-                    catalog_namespace: revocation.catalogNamespace,
-                    customer_id: revocation.customerId,
+                    catalogNamespace: revocation.catalogNamespace,
+                    customerId: revocation.customerId,
                     revision: toRevisionBody(revocation.revision),
-                    revoked_permission_ids: revocation.revokedPermissionIds,
+                    revokedPermissionIds: revocation.revokedPermissionIds,
                 });
             }
 
@@ -490,12 +490,12 @@ const isCatalogPath = (customerId: string, catalogNamespace: string): boolean =>
     CustomerIdSchema.safeParse(customerId).success && SlugSchema.safeParse(catalogNamespace).success;
 
 const toRevisionBody = (revision: Readonly<{ catalogVersion: number; manifestSha256: string }>) => ({
-    catalog_version: revision.catalogVersion,
-    manifest_sha256: revision.manifestSha256,
+    catalogVersion: revision.catalogVersion,
+    manifestSha256: revision.manifestSha256,
 });
 
 /**
- * Exactly `{expected_revision: {catalog_version, manifest_sha256}, permission_ids: string[]}` (the contract schema);
+ * Exactly `{expectedRevision: {catalogVersion, manifestSha256}, permissionIds: string[]}` (the contract schema);
  * any other shape is rejected, never coerced. Whether the PermissionIds belong to the catalog is the use case's call.
  */
 const readCatalogApprovalBody = (
@@ -509,10 +509,10 @@ const readCatalogApprovalBody = (
     return parsed.success
         ? Object.freeze({
               expectedRevision: Object.freeze({
-                  catalogVersion: parsed.data.expected_revision.catalog_version,
-                  manifestSha256: parsed.data.expected_revision.manifest_sha256,
+                  catalogVersion: parsed.data.expectedRevision.catalogVersion,
+                  manifestSha256: parsed.data.expectedRevision.manifestSha256,
               }),
-              permissionIds: Object.freeze([...parsed.data.permission_ids]),
+              permissionIds: Object.freeze([...parsed.data.permissionIds]),
           })
         : undefined;
 };

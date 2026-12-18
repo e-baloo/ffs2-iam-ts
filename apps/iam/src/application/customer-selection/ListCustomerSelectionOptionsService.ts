@@ -105,7 +105,7 @@ export class ListCustomerSelectionOptionsService {
                     connectionId: context.connectionId,
                     assuranceProfile: 'webauthn_uv_v1',
                     page: pageRequest.page,
-                    pageSize: pageRequest.page_size,
+                    pageSize: pageRequest.pageSize,
                 }),
             };
         });
@@ -149,21 +149,21 @@ export class ListCustomerSelectionOptionsService {
 
 const normalizePageRequest = (command: NumberedPageRequest): Required<NumberedPageRequest> => {
     const page = command.page ?? 1;
-    const page_size = command.page_size ?? 25;
-    const offset = (page - 1) * page_size;
-    const endOffset = offset + page_size;
+    const pageSize = command.pageSize ?? 25;
+    const offset = (page - 1) * pageSize;
+    const endOffset = offset + pageSize;
 
     if (
         !Number.isSafeInteger(page) ||
         page < 1 ||
-        !Number.isSafeInteger(page_size) ||
-        page_size < 10 ||
-        page_size > 100 ||
+        !Number.isSafeInteger(pageSize) ||
+        pageSize < 10 ||
+        pageSize > 100 ||
         !Number.isSafeInteger(offset) ||
         !Number.isSafeInteger(endOffset)
     ) {
         throw new TypeError('Customer-selection page request is invalid.');
     }
 
-    return Object.freeze({ page, page_size });
+    return Object.freeze({ page, pageSize });
 };

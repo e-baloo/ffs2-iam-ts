@@ -38,6 +38,7 @@ The main Compose file currently passes only those three IAM settings to the cont
 | `NODE_ENV` | IAM | Compose sets `development`; `production` changes runtime composition | Disables the local console outbox publisher in production. The local Keycloak bootstrap flow is forbidden in production. |
 | `PORT` | IAM | `3000`; integer `1`–`65535` | HTTP listener port inside the IAM container. |
 | `IAM_DATABASE_PATH` | IAM | `/var/lib/iam/iam.sqlite` in Compose | SQLite database file path. The parent directory must be writable and persistent. |
+| `IAM_OPENAPI_ENABLED` | IAM, optional | `true` (default) or `false` | Publishes the generated OpenAPI document at `/api-docs/openapi.json` and Swagger UI at `/api-docs`, readable without login. `false` removes both (404); any other value stops startup. |
 | `IAM_HTTPS_PORT` | Main Compose | `8443` | Host loopback port for Caddy HTTPS (`127.0.0.1`). |
 | `NATS_PORT` | Main Compose, optional NATS profile | `4222` | Host loopback port for NATS. NATS is not connected to IAM yet; start it separately with `docker compose --profile nats-integration up --build -d`. |
 | `OTEL_METRICS_EXPORTER` | IAM, optional | `none` or `otlp`; inferred as `otlp` if an endpoint is set | Enables optional OTLP metrics export. `otlp` requires one of the endpoint variables below. |

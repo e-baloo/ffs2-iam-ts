@@ -3,3 +3,5 @@ packages:
 
 allowBuilds:
   '@swc/core': true
+  # Telemetry beacon pulled in by swagger-ui-dist; its install script stays blocked.
+  '@scarf/scarf': false

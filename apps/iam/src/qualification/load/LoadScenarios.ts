@@ -418,22 +418,22 @@ export const paginatedReads = async (scale: LoadScale): Promise<ScenarioReport> 
 
         const results = [
             await measure(`list memberships, page of 100 across ${scale.memberships} members`, scale.pageReads, index => {
-                const page = memberships.listCustomerMemberships({ customerId: ALPHA, page: spread(index, memberPages), page_size: 100 });
+                const page = memberships.listCustomerMemberships({ customerId: ALPHA, page: spread(index, memberPages), pageSize: 100 });
 
-                check(page.items.length > 0 && page.pagination.total_items === scale.memberships, 'a membership page must hold members');
+                check(page.items.length > 0 && page.pagination.totalItems === scale.memberships, 'a membership page must hold members');
             }),
             await measure(`list memberships, first page, label search over ${scale.memberships} members`, scale.pageReads, () => {
-                const page = memberships.listCustomerMemberships({ customerId: ALPHA, page: 1, page_size: 100, q: 'member 4 of' });
+                const page = memberships.listCustomerMemberships({ customerId: ALPHA, page: 1, pageSize: 100, q: 'member 4 of' });
 
-                check(page.pagination.total_items > 0, 'a label search must find members');
+                check(page.pagination.totalItems > 0, 'a label search must find members');
             }),
             await measure(`list customer roles, page of 100 across ${scale.roles * 10} roles`, scale.pageReads, index => {
-                const page = roles.execute({ customerId: ALPHA, page: spread(index, rolePages), page_size: 100 });
+                const page = roles.execute({ customerId: ALPHA, page: spread(index, rolePages), pageSize: 100 });
 
                 check(page.items.length > 0, 'a role page must hold roles');
             }),
             await measure(`list catalog PermissionIds, page of 100 across ${scale.catalogPermissions}`, scale.pageReads, index => {
-                const page = catalogs.listCatalogPermissions('crm', { page: spread(index, catalogPages), page_size: 100 });
+                const page = catalogs.listCatalogPermissions('crm', { page: spread(index, catalogPages), pageSize: 100 });
 
                 check(page !== undefined && page.items.length > 0, 'a catalog page must hold PermissionIds');
             }),

@@ -39,7 +39,7 @@ describe('OperatorRoleController (ADR-073)', () => {
                 });
 
                 expect(customer.statusCode).toBe(201);
-                expect(customer.json()).toEqual({ role_id: ROLE_ID });
+                expect(customer.json()).toEqual({ roleId: ROLE_ID });
                 expect(f.roles.createRole).toHaveBeenLastCalledWith({
                     name: 'Support',
                     ownerScope: { kind: 'customer', customerId: '1000000001' },

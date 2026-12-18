@@ -25,12 +25,12 @@ describe('ListPlatformOperatorsService', () => {
         withFixture(({ service }) => {
             const page = service.execute();
 
-            expect(page.pagination).toEqual({ page: 1, page_size: 25, total_items: 4, total_pages: 1 });
+            expect(page.pagination).toEqual({ page: 1, pageSize: 25, totalItems: 4, totalPages: 1 });
             expect(page.items).toEqual([
-                { user_id: 'op-a', binding_status: 'active', user_status: 'active', created_at_ms: 100, revoked_at_ms: null },
-                { user_id: 'op-b', binding_status: 'active', user_status: 'suspended', created_at_ms: 100, revoked_at_ms: null },
-                { user_id: 'op-c', binding_status: 'revoked', user_status: 'active', created_at_ms: 200, revoked_at_ms: 900 },
-                { user_id: 'op-d', binding_status: 'active', user_status: 'active', created_at_ms: 300, revoked_at_ms: null },
+                { userId: 'op-a', bindingStatus: 'active', userStatus: 'active', createdAtMs: 100, revokedAtMs: null },
+                { userId: 'op-b', bindingStatus: 'active', userStatus: 'suspended', createdAtMs: 100, revokedAtMs: null },
+                { userId: 'op-c', bindingStatus: 'revoked', userStatus: 'active', createdAtMs: 200, revokedAtMs: 900 },
+                { userId: 'op-d', bindingStatus: 'active', userStatus: 'active', createdAtMs: 300, revokedAtMs: null },
             ]);
             expect(JSON.stringify(page)).not.toMatch(/issuer|subject|session|plain/);
             expect(numberedPageSchema(PlatformOperatorItemSchema).safeParse(page).success).toBe(true);
@@ -41,20 +41,20 @@ describe('ListPlatformOperatorsService', () => {
         withFixture(({ service, addOperators }) => {
             addOperators(26);
 
-            const first = service.execute({ page: 1, page_size: 10 });
-            const last = service.execute({ page: 3, page_size: 10 });
+            const first = service.execute({ page: 1, pageSize: 10 });
+            const last = service.execute({ page: 3, pageSize: 10 });
 
             expect(first.items).toHaveLength(10);
-            expect(first.pagination).toEqual({ page: 1, page_size: 10, total_items: 30, total_pages: 3 });
+            expect(first.pagination).toEqual({ page: 1, pageSize: 10, totalItems: 30, totalPages: 3 });
             expect(last.items).toHaveLength(10);
-            expect(service.execute({ page: 4, page_size: 10 }).items).toEqual([]);
-            expect(new Set([...first.items, ...last.items].map(item => item.user_id)).size).toBe(20);
+            expect(service.execute({ page: 4, pageSize: 10 }).items).toEqual([]);
+            expect(new Set([...first.items, ...last.items].map(item => item.userId)).size).toBe(20);
         });
     });
 
     it('rejects an invalid page request instead of clamping it', () => {
         withFixture(({ service }) => {
-            for (const request of [{ page: 0 }, { page: 1.5 }, { page_size: 9 }, { page_size: 101 }]) {
+            for (const request of [{ page: 0 }, { page: 1.5 }, { pageSize: 9 }, { pageSize: 101 }]) {
                 expect(() => service.execute(request)).toThrow(TypeError);
             }
         });

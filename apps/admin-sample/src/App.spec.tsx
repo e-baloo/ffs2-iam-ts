@@ -108,7 +108,7 @@ describe('admin React sample', () => {
                     message: 'customer-refused',
                     page: {
                         items: [{ id: '1000000001', label: 'Alpha' }],
-                        pagination: { page: 1, page_size: 25, total_items: 40, total_pages: 2 },
+                        pagination: { page: 1, pageSize: 25, totalItems: 40, totalPages: 2 },
                     },
                 }}
             />

@@ -242,7 +242,7 @@ describe('OperatorController', () => {
                 const response = await f.provision('1000000001', 'user-a');
 
                 expect(response.statusCode).toBe(201);
-                expect(response.json()).toEqual({ role_id: ROLE_ID, user_id: 'user-a', role_created: true });
+                expect(response.json()).toEqual({ roleId: ROLE_ID, userId: 'user-a', roleCreated: true });
                 expect(ProvisionCustomerAdministratorResponseSchema.safeParse(response.json()).success).toBe(true);
             } finally {
                 await f.close();
@@ -455,12 +455,12 @@ describe('OperatorController', () => {
             const f = await fixture();
 
             try {
-                const response = await f.list('?page=2&page_size=10');
+                const response = await f.list('?page=2&pageSize=10');
 
                 expect(response.statusCode).toBe(200);
-                expect(response.json().items[0]).toMatchObject({ user_id: 'op-a', binding_status: 'active' });
+                expect(response.json().items[0]).toMatchObject({ userId: 'op-a', bindingStatus: 'active' });
                 expect(numberedPageSchema(PlatformOperatorItemSchema).safeParse(response.json()).success).toBe(true);
-                expect(f.lister.execute).toHaveBeenCalledExactlyOnceWith({ page: 2, page_size: 10 });
+                expect(f.lister.execute).toHaveBeenCalledExactlyOnceWith({ page: 2, pageSize: 10 });
                 expect(f.authorizer.execute).toHaveBeenLastCalledWith({
                     accessToken: 'header.payload.signature',
                     requireRecentProof: false,
@@ -475,7 +475,7 @@ describe('OperatorController', () => {
             const f = await fixture();
 
             try {
-                for (const query of ['?page=0', '?page_size=9', '?page_size=101', '?page=x', '?status=active', '?page=1&page=2']) {
+                for (const query of ['?page=0', '?pageSize=9', '?pageSize=101', '?page=x', '?status=active', '?page=1&page=2']) {
                     expect((await f.list(query)).statusCode, query).toBe(400);
                 }
 
@@ -522,8 +522,8 @@ describe('OperatorController', () => {
             permissionIds: ['crm:contact.read'],
         };
         const APPROVAL = {
-            expected_revision: { catalog_version: 2, manifest_sha256: 'a'.repeat(64) },
-            permission_ids: ['crm:contact.read'],
+            expectedRevision: { catalogVersion: 2, manifestSha256: 'a'.repeat(64) },
+            permissionIds: ['crm:contact.read'],
         };
         const PATH = '1000000001/permission-catalogs/crm';
 
@@ -535,11 +535,11 @@ describe('OperatorController', () => {
 
                 expect(created.statusCode).toBe(201);
                 expect(created.json()).toEqual({
-                    catalog_namespace: 'crm',
-                    revision: { catalog_version: 2, manifest_sha256: 'a'.repeat(64) },
+                    catalogNamespace: 'crm',
+                    revision: { catalogVersion: 2, manifestSha256: 'a'.repeat(64) },
                     change: 'created',
-                    added_permission_ids: ['crm:contact.read'],
-                    removed_permission_ids: [],
+                    addedPermissionIds: ['crm:contact.read'],
+                    removedPermissionIds: [],
                 });
                 expect(ImportPermissionCatalogResponseSchema.safeParse(created.json()).success).toBe(true);
                 expect(f.importer.execute).toHaveBeenCalledExactlyOnceWith({
@@ -607,10 +607,10 @@ describe('OperatorController', () => {
                 expect(created.statusCode).toBe(201);
                 expect(ApprovePermissionCatalogResponseSchema.safeParse(created.json()).success).toBe(true);
                 expect(created.json()).toEqual({
-                    catalog_namespace: 'crm',
-                    customer_id: '1000000001',
-                    revision: { catalog_version: 2, manifest_sha256: 'a'.repeat(64) },
-                    permission_ids: ['crm:contact.read'],
+                    catalogNamespace: 'crm',
+                    customerId: '1000000001',
+                    revision: { catalogVersion: 2, manifestSha256: 'a'.repeat(64) },
+                    permissionIds: ['crm:contact.read'],
                     change: 'created',
                 });
                 expect(f.approver.execute).toHaveBeenCalledExactlyOnceWith({
@@ -621,7 +621,7 @@ describe('OperatorController', () => {
                     authenticatedOperator: OPERATOR,
                     origin: 'http',
                 });
-                expect((await f.approveCatalog(PATH, { ...APPROVAL, permission_ids: [] })).statusCode).toBe(201);
+                expect((await f.approveCatalog(PATH, { ...APPROVAL, permissionIds: [] })).statusCode).toBe(201);
 
                 f.approver.execute.mockReturnValueOnce({
                     status: 'completed',
@@ -647,13 +647,13 @@ describe('OperatorController', () => {
                 const bad = [
                     {},
                     { ...APPROVAL, extra: true },
-                    { permission_ids: [] },
-                    { ...APPROVAL, permission_ids: 'crm:contact.read' },
-                    { ...APPROVAL, permission_ids: [1] },
-                    { ...APPROVAL, expected_revision: { catalog_version: 0, manifest_sha256: hash } },
-                    { ...APPROVAL, expected_revision: { catalog_version: 1.5, manifest_sha256: hash } },
-                    { ...APPROVAL, expected_revision: { catalog_version: 1, manifest_sha256: 'A'.repeat(64) } },
-                    { ...APPROVAL, expected_revision: { catalog_version: 1, manifest_sha256: hash, extra: 1 } },
+                    { permissionIds: [] },
+                    { ...APPROVAL, permissionIds: 'crm:contact.read' },
+                    { ...APPROVAL, permissionIds: [1] },
+                    { ...APPROVAL, expectedRevision: { catalogVersion: 0, manifestSha256: hash } },
+                    { ...APPROVAL, expectedRevision: { catalogVersion: 1.5, manifestSha256: hash } },
+                    { ...APPROVAL, expectedRevision: { catalogVersion: 1, manifestSha256: 'A'.repeat(64) } },
+                    { ...APPROVAL, expectedRevision: { catalogVersion: 1, manifestSha256: hash, extra: 1 } },
                     [],
                 ];
 
@@ -705,10 +705,10 @@ describe('OperatorController', () => {
                 expect(revoked.statusCode).toBe(200);
                 expect(RevokePermissionCatalogApprovalResponseSchema.safeParse(revoked.json()).success).toBe(true);
                 expect(revoked.json()).toEqual({
-                    catalog_namespace: 'crm',
-                    customer_id: '1000000001',
-                    revision: { catalog_version: 2, manifest_sha256: 'a'.repeat(64) },
-                    revoked_permission_ids: ['crm:contact.read'],
+                    catalogNamespace: 'crm',
+                    customerId: '1000000001',
+                    revision: { catalogVersion: 2, manifestSha256: 'a'.repeat(64) },
+                    revokedPermissionIds: ['crm:contact.read'],
                 });
                 expect(f.revoker.execute).toHaveBeenCalledExactlyOnceWith({
                     customerId: '1000000001',
@@ -788,8 +788,8 @@ const fixture = async (overrides: Overrides = {}) => {
         revokeOperator: vi.fn((_command: unknown): unknown => ({ status: 'completed', value: { userId: 'user-a', outcome: 'changed' } })),
     };
     const PAGE = {
-        items: [{ user_id: 'op-a', binding_status: 'active', user_status: 'active', created_at_ms: 1, revoked_at_ms: null }],
-        pagination: { page: 1, page_size: 25, total_items: 1, total_pages: 1 },
+        items: [{ userId: 'op-a', bindingStatus: 'active', userStatus: 'active', createdAtMs: 1, revokedAtMs: null }],
+        pagination: { page: 1, pageSize: 25, totalItems: 1, totalPages: 1 },
     };
     const lister = { execute: vi.fn((_page: unknown): unknown => PAGE) };
     const REVISION = { catalogVersion: 2, manifestSha256: 'a'.repeat(64) };

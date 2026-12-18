@@ -27,32 +27,32 @@ import type { HttpOperationContract } from './HttpOperationContract';
  */
 export const ClientIdentityBodySchema = z.strictObject({
     issuer: z.string().min(1).describe('Exact issuer of the OAuth client, as the provider names it.'),
-    client_identifier: z.string().min(1).describe('Exact OAuth client identifier at that issuer.'),
+    clientIdentifier: z.string().min(1).describe('Exact OAuth client identifier at that issuer.'),
 });
 
 export const MachinePrincipalItemSchema = z.strictObject({
-    service_principal_id: ServicePrincipalIdSchema,
-    customer_id: CustomerIdSchema,
-    is_active: z.boolean(),
-    created_at_ms: z.number().int().min(0),
-    active_binding_count: z.number().int().min(0).max(2),
+    servicePrincipalId: ServicePrincipalIdSchema,
+    customerId: CustomerIdSchema,
+    isActive: z.boolean(),
+    createdAtMs: z.number().int().min(0),
+    activeBindingCount: z.number().int().min(0).max(2),
 });
 
 /** One exact client identity of a principal. Identifiers only: no secret is stored, so none can be read. */
 export const MachineClientBindingItemSchema = z.strictObject({
-    binding_id: MachineClientBindingIdSchema,
+    bindingId: MachineClientBindingIdSchema,
     issuer: z.string().min(1),
-    client_identifier: z.string().min(1),
-    created_at_ms: z.number().int().min(0),
-    retired_at_ms: z.number().int().min(0).nullable(),
+    clientIdentifier: z.string().min(1),
+    createdAtMs: z.number().int().min(0),
+    retiredAtMs: z.number().int().min(0).nullable(),
 });
 
 export const CreateMachinePrincipalResponseSchema = z.strictObject({
-    service_principal_id: ServicePrincipalIdSchema,
-    binding_id: MachineClientBindingIdSchema,
+    servicePrincipalId: ServicePrincipalIdSchema,
+    bindingId: MachineClientBindingIdSchema,
 });
 
-export const AddMachineClientBindingResponseSchema = z.strictObject({ binding_id: MachineClientBindingIdSchema });
+export const AddMachineClientBindingResponseSchema = z.strictObject({ bindingId: MachineClientBindingIdSchema });
 
 export type MachinePrincipalItem = z.infer<typeof MachinePrincipalItemSchema>;
 export type MachineClientBindingItem = z.infer<typeof MachineClientBindingItemSchema>;

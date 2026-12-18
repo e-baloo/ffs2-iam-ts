@@ -54,11 +54,11 @@ describe('ListCustomerRolesService', () => {
             const service = new ListCustomerRolesService(runtime);
 
             expect(service.execute({ customerId: ALPHA })).toEqual({
-                items: [{ id: '018f47a2-7b3c-7def-8abc-00000000a101', name: 'customer-iam-admin', allow_count: 5, deny_count: 0 }],
-                pagination: { page: 1, page_size: 25, total_items: 1, total_pages: 1 },
+                items: [{ id: '018f47a2-7b3c-7def-8abc-00000000a101', name: 'customer-iam-admin', allowCount: 5, denyCount: 0 }],
+                pagination: { page: 1, pageSize: 25, totalItems: 1, totalPages: 1 },
             });
             expect(numberedPageSchema(CustomerRoleItemSchema).safeParse(service.execute({ customerId: ALPHA })).success).toBe(true);
-            expect(service.execute({ customerId: parseCustomerId('1000000009') }).pagination.total_items).toBe(0);
+            expect(service.execute({ customerId: parseCustomerId('1000000009') }).pagination.totalItems).toBe(0);
         });
     });
 
@@ -77,13 +77,13 @@ describe('ListCustomerRolesService', () => {
                 }
             });
             const service = new ListCustomerRolesService(runtime);
-            const second = service.execute({ customerId: ALPHA, page: 2, page_size: 10 });
+            const second = service.execute({ customerId: ALPHA, page: 2, pageSize: 10 });
 
             expect(second.items.map(role => role.name)).toEqual(['role-10', 'role-11']);
-            expect(second.pagination).toEqual({ page: 2, page_size: 10, total_items: 12, total_pages: 2 });
-            expect(service.execute({ customerId: ALPHA, page: 3, page_size: 10 }).items).toEqual([]);
+            expect(second.pagination).toEqual({ page: 2, pageSize: 10, totalItems: 12, totalPages: 2 });
+            expect(service.execute({ customerId: ALPHA, page: 3, pageSize: 10 }).items).toEqual([]);
 
-            for (const request of [{ page: 0 }, { page_size: 9 }, { page_size: 101 }]) {
+            for (const request of [{ page: 0 }, { pageSize: 9 }, { pageSize: 101 }]) {
                 expect(() => service.execute({ customerId: ALPHA, ...request })).toThrow(TypeError);
             }
         });

@@ -111,7 +111,7 @@ export class CreateCustomerSelectionContextService {
                 throw this.denied('security-epoch-changed', command.auditContext, login.userId, occurredAtMs);
             }
 
-            // The public paging contract requires at least ten; total_items is filtered before paging.
+            // The public paging contract requires at least ten; totalItems is filtered before paging.
             const eligibleCustomers = transaction.customerSelection.listEligibleCustomers({
                 userId: login.userId,
                 issuer: login.issuer,
@@ -122,7 +122,7 @@ export class CreateCustomerSelectionContextService {
                 pageSize: 10,
             });
 
-            if (eligibleCustomers.pagination.total_items === 0) {
+            if (eligibleCustomers.pagination.totalItems === 0) {
                 throw new IamCommandDenied(
                     'no-eligible-customer',
                     this.auditEvents.loginDenied({

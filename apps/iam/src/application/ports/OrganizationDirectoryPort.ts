@@ -16,7 +16,7 @@ import type { OrganizationStatus } from '../../domain/organization';
 /** Numbered-page request shared by the internal Organization directory lists. */
 export type NumberedPageRequest = {
     readonly page?: number;
-    readonly page_size?: number;
+    readonly pageSize?: number;
 };
 
 /** Coherent numbered-page result using the approved logical response envelope. */
@@ -24,9 +24,9 @@ export type NumberedPage<TItem> = {
     readonly items: readonly TItem[];
     readonly pagination: Readonly<{
         page: number;
-        page_size: number;
-        total_items: number;
-        total_pages: number;
+        pageSize: number;
+        totalItems: number;
+        totalPages: number;
     }>;
 };
 

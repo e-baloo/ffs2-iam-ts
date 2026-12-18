@@ -111,7 +111,7 @@ export class FakeOrganizationAdapter implements OrganizationDirectoryPort {
 
 const createPage = <TItem>(items: readonly TItem[], request?: NumberedPageRequest): NumberedPage<TItem> => {
     const page = request?.page ?? DEFAULT_PAGE;
-    const pageSize = request?.page_size ?? DEFAULT_PAGE_SIZE;
+    const pageSize = request?.pageSize ?? DEFAULT_PAGE_SIZE;
 
     if (!Number.isSafeInteger(page) || page < 1) {
         throw new RangeError('Page must be a positive safe integer.');
@@ -133,7 +133,7 @@ const createPage = <TItem>(items: readonly TItem[], request?: NumberedPageReques
 
     return Object.freeze({
         items: Object.freeze(items.slice(offset, endOffset)),
-        pagination: Object.freeze({ page, page_size: pageSize, total_items: totalItems, total_pages: totalPages }),
+        pagination: Object.freeze({ page, pageSize, totalItems, totalPages }),
     });
 };
 

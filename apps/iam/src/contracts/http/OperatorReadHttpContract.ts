@@ -29,31 +29,31 @@ import type { HttpOperationContract } from './HttpOperationContract';
 
 /** One imported catalog without its PermissionIds, which are a separate bounded page. */
 export const PermissionCatalogItemSchema = z.strictObject({
-    catalog_namespace: SlugSchema,
-    resource_identifier: z.string().min(1),
+    catalogNamespace: SlugSchema,
+    resourceIdentifier: z.string().min(1),
     revision: CatalogRevisionSchema,
-    permission_count: z.number().int().min(0),
-    imported_at_ms: z.number().int().min(0),
-    imported_by_operator_user_id: z.string().nullable(),
+    permissionCount: z.number().int().min(0),
+    importedAtMs: z.number().int().min(0),
+    importedByOperatorUserId: z.string().nullable(),
 });
 
 /** One customer's approval of a catalog; the scope PermissionIds are a separate bounded page. */
 export const CustomerCatalogApprovalItemSchema = z.strictObject({
-    catalog_namespace: SlugSchema,
-    customer_id: CustomerIdSchema,
-    current_revision: CatalogRevisionSchema.describe('The catalog revision as it is now.'),
-    approved_permission_count: z.number().int().min(0),
-    approved_at_ms: z.number().int().min(0),
-    approved_by_operator_user_id: z.string().nullable(),
+    catalogNamespace: SlugSchema,
+    customerId: CustomerIdSchema,
+    currentRevision: CatalogRevisionSchema.describe('The catalog revision as it is now.'),
+    approvedPermissionCount: z.number().int().min(0),
+    approvedAtMs: z.number().int().min(0),
+    approvedByOperatorUserId: z.string().nullable(),
 });
 
-export const PermissionIdItemSchema = z.strictObject({ permission_id: PermissionIdSchema });
+export const PermissionIdItemSchema = z.strictObject({ permissionId: PermissionIdSchema });
 
 export const CustomerRoleItemSchema = z.strictObject({
     id: UuidV7Schema,
     name: z.string(),
-    allow_count: z.number().int().min(0),
-    deny_count: z.number().int().min(0),
+    allowCount: z.number().int().min(0),
+    denyCount: z.number().int().min(0),
 });
 
 export const CustomerRoleDetailSchema = z.strictObject({
@@ -61,24 +61,24 @@ export const CustomerRoleDetailSchema = z.strictObject({
     name: z.string(),
     scope: z.union([
         z.strictObject({ kind: z.literal('customer') }),
-        z.strictObject({ kind: z.literal('tenant'), tenant_id: z.string().min(1) }),
+        z.strictObject({ kind: z.literal('tenant'), tenantId: z.string().min(1) }),
     ]),
-    allow_count: z.number().int().min(0),
-    deny_count: z.number().int().min(0),
-    created_at_ms: z.number().int().min(0),
-    updated_at_ms: z.number().int().min(0),
+    allowCount: z.number().int().min(0),
+    denyCount: z.number().int().min(0),
+    createdAtMs: z.number().int().min(0),
+    updatedAtMs: z.number().int().min(0),
 });
 
-export const RolePermissionItemSchema = z.strictObject({ permission_id: PermissionIdSchema, effect: z.enum(['allow', 'deny']) });
+export const RolePermissionItemSchema = z.strictObject({ permissionId: PermissionIdSchema, effect: z.enum(['allow', 'deny']) });
 
 export const RoleAssignmentItemSchema = z.strictObject({
-    principal_kind: z.enum(['user', 'machine-principal']),
-    principal_id: z.string().min(1),
+    principalKind: z.enum(['user', 'machine-principal']),
+    principalId: z.string().min(1),
     label: z
         .string()
         .nullable()
         .describe('The owning customer’s display label for a User holder; always null for a machine principal.'),
-    created_at_ms: z.number().int().min(0),
+    createdAtMs: z.number().int().min(0),
 });
 
 export type PermissionCatalogListItem = z.input<typeof PermissionCatalogItemSchema>;

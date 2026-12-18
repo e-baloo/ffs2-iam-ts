@@ -206,9 +206,9 @@ describe('numbered page query contract', () => {
         for (const query of [
             {},
             { page: '1' },
-            { page_size: '10' },
-            { page: '2', page_size: '100' },
-            { page: '1000000', page_size: '25' },
+            { pageSize: '10' },
+            { page: '2', pageSize: '100' },
+            { page: '1000000', pageSize: '25' },
         ]) {
             expect(readNumberedPageQuery(query), JSON.stringify(query)).toBeDefined();
             expect(NumberedPageQuerySchema.safeParse(query).success, JSON.stringify(query)).toBe(true);
@@ -219,14 +219,14 @@ describe('numbered page query contract', () => {
             expect(NumberedPageQuerySchema.safeParse(query).success).toBe(false);
         }
 
-        // The pattern is syntactic: bounds (page_size 10-100) are enforced, and documented, by the route.
+        // The pattern is syntactic: bounds (pageSize 10-100) are enforced, and documented, by the route.
         for (const query of [
             { page: '0' },
             { page: '01' },
             { page: '-1' },
             { page: '1.5' },
-            { page_size: 'ten' },
-            { page_size: '' },
+            { pageSize: 'ten' },
+            { pageSize: '' },
         ]) {
             expect(readNumberedPageQuery(query), JSON.stringify(query)).toBeUndefined();
             expect(NumberedPageQuerySchema.safeParse(query).success, JSON.stringify(query)).toBe(false);

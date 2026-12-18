@@ -30,18 +30,18 @@ export class ListPlatformOperatorsService {
 
         return this.unitOfWork.runInTransaction(transaction => {
             const { items, totalItems } = transaction.platformOperators.listPlatformOperators({
-                offset: (request.page - 1) * request.page_size,
-                limit: request.page_size,
+                offset: (request.page - 1) * request.pageSize,
+                limit: request.pageSize,
             });
 
             return buildNumberedPage(
                 items.map(operator =>
                     Object.freeze({
-                        user_id: operator.userId,
-                        binding_status: operator.bindingStatus,
-                        user_status: operator.userStatus,
-                        created_at_ms: operator.createdAtMs,
-                        revoked_at_ms: operator.revokedAtMs ?? null,
+                        userId: operator.userId,
+                        bindingStatus: operator.bindingStatus,
+                        userStatus: operator.userStatus,
+                        createdAtMs: operator.createdAtMs,
+                        revokedAtMs: operator.revokedAtMs ?? null,
                     })
                 ),
                 totalItems,

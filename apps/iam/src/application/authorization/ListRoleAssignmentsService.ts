@@ -52,17 +52,17 @@ export class ListRoleAssignmentsService {
             const { items, totalItems } = transaction.roles.listRoleAssignments({
                 roleId: command.roleId,
                 customerId: command.customerId,
-                offset: (request.page - 1) * request.page_size,
-                limit: request.page_size,
+                offset: (request.page - 1) * request.pageSize,
+                limit: request.pageSize,
             });
 
             return buildNumberedPage(
                 items.map(assignment =>
                     Object.freeze({
-                        principal_kind: assignment.principalKind,
-                        principal_id: assignment.principalId,
+                        principalKind: assignment.principalKind,
+                        principalId: assignment.principalId,
                         label: assignment.label ?? null,
-                        created_at_ms: assignment.createdAtMs,
+                        createdAtMs: assignment.createdAtMs,
                     })
                 ),
                 totalItems,

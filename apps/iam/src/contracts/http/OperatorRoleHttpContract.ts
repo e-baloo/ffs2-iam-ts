@@ -29,7 +29,7 @@ import type { HttpOperationContract } from './HttpOperationContract';
 /** Display label only; the use case rejects reserved, padded or empty names. */
 export const CreateRoleBodySchema = z.strictObject({ name: z.string() });
 
-export const CreateRoleResponseSchema = z.strictObject({ role_id: UuidV7Schema });
+export const CreateRoleResponseSchema = z.strictObject({ roleId: UuidV7Schema });
 
 const strict = platformOperatorGuardResponses(true);
 const refusal = (codes: string) => errorResponse(`A refusal with its reason code: ${codes}.`);

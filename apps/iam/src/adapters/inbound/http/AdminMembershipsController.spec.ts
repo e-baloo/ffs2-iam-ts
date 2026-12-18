@@ -22,12 +22,12 @@ import { CustomerMembershipItemSchema, TenantMembershipItemSchema } from '../../
 const BEARER = { authorization: 'Bearer header.payload.signature' };
 const PRINCIPAL = Object.freeze({ userId: 'user-1', sessionId: 'session-1', customerId: '1000000001' });
 const PAGE = Object.freeze({
-    items: [{ user_id: 'user-a', label: 'Ada', status: 'active', created_at_ms: 10 }],
-    pagination: { page: 1, page_size: 25, total_items: 1, total_pages: 1 },
+    items: [{ userId: 'user-a', label: 'Ada', status: 'active', createdAtMs: 10 }],
+    pagination: { page: 1, pageSize: 25, totalItems: 1, totalPages: 1 },
 });
 const TENANT_PAGE = Object.freeze({
-    items: [{ user_id: 'user-a', label: null, created_at_ms: 12 }],
-    pagination: { page: 1, page_size: 25, total_items: 1, total_pages: 1 },
+    items: [{ userId: 'user-a', label: null, createdAtMs: 12 }],
+    pagination: { page: 1, pageSize: 25, totalItems: 1, totalPages: 1 },
 });
 
 describe('AdminMembershipsController', () => {
@@ -37,7 +37,7 @@ describe('AdminMembershipsController', () => {
         const app = await createApp(authorizer, memberships);
 
         try {
-            const response = await get(app, '/admin/memberships?page=2&page_size=10', BEARER);
+            const response = await get(app, '/admin/memberships?page=2&pageSize=10', BEARER);
 
             expect(response.statusCode).toBe(200);
             expect(response.json()).toEqual(PAGE);
@@ -52,7 +52,7 @@ describe('AdminMembershipsController', () => {
             expect(memberships.listCustomerMemberships).toHaveBeenCalledExactlyOnceWith({
                 customerId: '1000000001',
                 page: 2,
-                page_size: 10,
+                pageSize: 10,
             });
         } finally {
             await app.close();
@@ -97,11 +97,11 @@ describe('AdminMembershipsController', () => {
             for (const url of [
                 '/admin/memberships?customerId=1000000002',
                 '/admin/memberships?page=0',
-                '/admin/memberships?page_size=9',
-                '/admin/memberships?page_size=101',
+                '/admin/memberships?pageSize=9',
+                '/admin/memberships?pageSize=101',
                 '/admin/memberships?sort=user',
                 '/admin/tenants/paris/memberships?customerId=1000000002',
-                '/admin/tenants/paris/memberships?page_size=5',
+                '/admin/tenants/paris/memberships?pageSize=5',
             ]) {
                 const response = await get(app, url, BEARER);
 
@@ -154,12 +154,12 @@ describe('AdminMembershipsController search', () => {
         const app = await createApp(createAuthorizer(), memberships);
 
         try {
-            expect((await get(app, '/admin/memberships?q=Alice%20Martin&page=2&page_size=10', BEARER)).statusCode).toBe(200);
+            expect((await get(app, '/admin/memberships?q=Alice%20Martin&page=2&pageSize=10', BEARER)).statusCode).toBe(200);
             expect(memberships.listCustomerMemberships).toHaveBeenLastCalledWith({
                 customerId: '1000000001',
                 q: 'Alice Martin',
                 page: 2,
-                page_size: 10,
+                pageSize: 10,
             });
             expect((await get(app, '/admin/tenants/paris/memberships?q=al', BEARER)).statusCode).toBe(200);
             expect(memberships.listTenantMemberships).toHaveBeenLastCalledWith({

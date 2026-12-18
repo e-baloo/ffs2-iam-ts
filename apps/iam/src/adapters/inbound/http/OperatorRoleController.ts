@@ -64,7 +64,7 @@ export class OperatorRoleController {
         private readonly roleAssignments: ManageRoleAssignmentsService | null
     ) {}
 
-    /** Creates an empty customer-owned role; the body is exactly `{"name": string}`. `201 {role_id}`. */
+    /** Creates an empty customer-owned role; the body is exactly `{"name": string}`. `201 {roleId}`. */
     @Post('customers/:customerId/roles')
     @RequirePlatformOperator({ requireRecentProof: true })
     @ApiContract(operatorRoleContracts.createCustomerRole)
@@ -303,7 +303,7 @@ export class OperatorRoleController {
             });
 
             if (result.status === 'completed') {
-                return sendJson(reply, 201, { role_id: result.value.roleId });
+                return sendJson(reply, 201, { roleId: result.value.roleId });
             }
 
             // An invalid command here can only be a rejected name (reserved or malformed): the scope came from the path.

@@ -10,12 +10,12 @@
  * See LICENSE.md for the full license terms.
  */
 
-/** ADR-029: positive integer `page` (default 1) and `page_size` 10–100 (default 25); invalid values are rejected. */
-export type NumberedPageRequest = Readonly<{ page?: number; page_size?: number }>;
+/** ADR-029: positive integer `page` (default 1) and `pageSize` 10–100 (default 25); invalid values are rejected. */
+export type NumberedPageRequest = Readonly<{ page?: number; pageSize?: number }>;
 
 export type NumberedPage<T> = Readonly<{
     items: readonly T[];
-    pagination: Readonly<{ page: number; page_size: number; total_items: number; total_pages: number }>;
+    pagination: Readonly<{ page: number; pageSize: number; totalItems: number; totalPages: number }>;
 }>;
 
 export const MIN_PAGE_SIZE = 10;
@@ -25,20 +25,20 @@ export const DEFAULT_PAGE_SIZE = 25;
 /** Throws on anything outside the contract, including offsets that leave the safe-integer range. */
 export const normalizeNumberedPageRequest = (request: NumberedPageRequest): Required<NumberedPageRequest> => {
     const page = request.page ?? 1;
-    const page_size = request.page_size ?? DEFAULT_PAGE_SIZE;
+    const pageSize = request.pageSize ?? DEFAULT_PAGE_SIZE;
 
     if (
         !Number.isSafeInteger(page) ||
         page < 1 ||
-        !Number.isSafeInteger(page_size) ||
-        page_size < MIN_PAGE_SIZE ||
-        page_size > MAX_PAGE_SIZE ||
-        !Number.isSafeInteger((page - 1) * page_size + page_size)
+        !Number.isSafeInteger(pageSize) ||
+        pageSize < MIN_PAGE_SIZE ||
+        pageSize > MAX_PAGE_SIZE ||
+        !Number.isSafeInteger((page - 1) * pageSize + pageSize)
     ) {
         throw new TypeError('Numbered page request is invalid.');
     }
 
-    return Object.freeze({ page, page_size });
+    return Object.freeze({ page, pageSize });
 };
 
 export const buildNumberedPage = <T>(
@@ -54,9 +54,9 @@ export const buildNumberedPage = <T>(
         items: Object.freeze([...items]),
         pagination: Object.freeze({
             page: request.page,
-            page_size: request.page_size,
-            total_items: totalItems,
-            total_pages: Math.ceil(totalItems / request.page_size),
+            pageSize: request.pageSize,
+            totalItems,
+            totalPages: Math.ceil(totalItems / request.pageSize),
         }),
     });
 };

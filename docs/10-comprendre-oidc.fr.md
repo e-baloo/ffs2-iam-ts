@@ -62,7 +62,7 @@ Les flèches OIDC résument un échange qui implique aussi le navigateur. Le sch
 
 ### Documentation publique des API HTTP
 
-La V1 doit publier une **spécification OpenAPI et une Swagger UI publiques, sans authentification pour consulter la documentation**. Les routes `/openapi.json` et `/swagger-ui` sont proposées, pas encore figées ; ce guide ne prétend pas qu'elles sont déjà disponibles. Swagger documente les API HTTP, pas nativement les contrats gRPC.
+La V1 doit publier une **spécification OpenAPI et une Swagger UI publiques, sans authentification pour consulter la documentation**. Elles sont servies sur `/api-docs` (interface) et `/api-docs/openapi.json` (document), activées par défaut et désactivables avec `IAM_OPENAPI_ENABLED=false` (ADR-084). Swagger documente les API HTTP, pas nativement les contrats gRPC.
 
 Cette publication expose les contrats et des exemples fictifs, **pas l'annuaire réel des Customer/User**, des credentials, des jetons utilisables ou des détails sensibles des validateurs externes. Elle n'ajoute pas d'interface de management de production. Les appels « Try it out » restent soumis aux contrôles normaux de l'API : authentification, RBAC et scope, protections des cookies/Origin/CSRF et step-up lorsque requis. Aucun credential n'est persisté dans le `localStorage` du navigateur.
 
@@ -119,10 +119,10 @@ sequenceDiagram
     I->>D: Enregistrer contexte de sélection + audit / outbox<br/>lié au navigateur et à la connexion vérifiée
     I-->>B: Cookie de ticket opaque Secure/HttpOnly<br/>Redirection vers l'écran de choix
     Note over B,I: Ticket sans customer de travail<br/>Aucun nouveau JWT métier ou refresh applicatif
-    B->>I: Lister mes customers avec le cookie de sélection<br/>page=1, page_size=25 (défauts)
+    B->>I: Lister mes customers avec le cookie de sélection<br/>page=1, pageSize=25 (défauts)
     I->>D: Vérifier les appartenances et politiques de connexion
     D-->>I: Customers accessibles 1000000001 et 1000000002
-    I-->>B: Alpha et Beta filtrés pour Alice<br/>total_items=2, total_pages=1
+    I-->>B: Alpha et Beta filtrés pour Alice<br/>totalItems=2, totalPages=1
     B-->>U: Sur quel customer veux-tu travailler ?
     U->>B: Choisir 1000000002
     B->>I: Confirmer le customer avec le ticket<br/>et les protections Origin / CSRF
@@ -195,15 +195,15 @@ Si un autre customer exige une connexion différente, une nouvelle authentificat
 | Paramètre | Règle |
 | --- | --- |
 | `page` | Entier strictement positif ; première page `1`, et `1` si le paramètre est omis. `0`, les valeurs négatives et non entières sont invalides. |
-| `page_size` | Entier ; défaut `25`, minimum `10`, maximum `100`, bornes incluses. Toute valeur non entière ou hors bornes est rejetée, jamais ramenée silencieusement à une borne. |
+| `pageSize` | Entier ; défaut `25`, minimum `10`, maximum `100`, bornes incluses. Toute valeur non entière ou hors bornes est rejetée, jamais ramenée silencieusement à une borne. |
 
-La réponse logique exacte est `{items, pagination: {page, page_size, total_items, total_pages}}`. Les totaux portent sur **tout l'ensemble autorisé et filtré**, avant le découpage : `total_pages = ceil(total_items / page_size)` pour un ensemble non vide. Une liste vide a `total_items: 0` et `total_pages: 0`. Une page positive au-delà de la dernière renvoie HTTP `200`, `items: []`, les totaux réels et le numéro de page demandé, sans revenir automatiquement à la dernière page.
+La réponse logique exacte est `{items, pagination: {page, pageSize, totalItems, totalPages}}`. Les totaux portent sur **tout l'ensemble autorisé et filtré**, avant le découpage : `totalPages = ceil(totalItems / pageSize)` pour un ensemble non vide. Une liste vide a `totalItems: 0` et `totalPages: 0`. Une page positive au-delà de la dernière renvoie HTTP `200`, `items: []`, les totaux réels et le numéro de page demandé, sans revenir automatiquement à la dernière page.
 
-**Le minimum de `10` concerne la taille demandée, pas le nombre d'éléments renvoyés.** Une petite liste ou la dernière page peut contenir moins de `10` éléments. Dans le parcours d'Alice autorisée sur Alpha et Beta, les défauts `page=1`, `page_size=25` renvoient les deux customers (`total_items=2`, `total_pages=1`) ; `page=2` avec la même taille renvoie une page vide avec ces mêmes totaux. Le jeu fake par défaut reste inchangé. Les tests multi-pages utilisent des fixtures supplémentaires injectées, jamais `page_size=1`, qui est invalide. Voir [le contrat et son exemple JSON](05-contracts.md#numbered-page-list-contract).
+**Le minimum de `10` concerne la taille demandée, pas le nombre d'éléments renvoyés.** Une petite liste ou la dernière page peut contenir moins de `10` éléments. Dans le parcours d'Alice autorisée sur Alpha et Beta, les défauts `page=1`, `pageSize=25` renvoient les deux customers (`totalItems=2`, `totalPages=1`) ; `page=2` avec la même taille renvoie une page vide avec ces mêmes totaux. Le jeu fake par défaut reste inchangé. Les tests multi-pages utilisent des fixtures supplémentaires injectées, jamais `pageSize=1`, qui est invalide. Voir [le contrat et son exemple JSON](05-contracts.md#numbered-page-list-contract).
 
 Le filtrage d'autorisation précède le comptage et la pagination : les éléments et les métadonnées ne portent que sur le périmètre autorisé du sujet. Avec un ticket de sélection, ce périmètre se limite aux customers éligibles compatibles. **Un seul élément sur la dernière page ne signifie pas un seul customer éligible au total** : les autres peuvent être sur les pages précédentes. La décision initiale de confirmation automatique compte tous les éligibles, toutes pages confondues. À la confirmation, IAM revérifie le customer choisi et son état courant, mais une hausse du nombre de customers éligibles ne réinitialise pas le parcours en cours.
 
-Chaque appel revérifie les permissions et utilise l'état courant : `items` et les totaux doivent être cohérents **dans une même réponse**, sans snapshot partagé entre plusieurs pages. Une création, une suppression ou un changement de droits peut déplacer des éléments entre deux appels. Le tri est stable, avec l'identifiant canonique pour départager les égalités ; les libellés ne sont pas des identifiants. Le calcul de l'offset `(page - 1) * page_size` doit être contrôlé contre les débordements avant son utilisation en base.
+Chaque appel revérifie les permissions et utilise l'état courant : `items` et les totaux doivent être cohérents **dans une même réponse**, sans snapshot partagé entre plusieurs pages. Une création, une suppression ou un changement de droits peut déplacer des éléments entre deux appels. Le tri est stable, avec l'identifiant canonique pour départager les égalités ; les libellés ne sont pas des identifiants. Le calcul de l'offset `(page - 1) * pageSize` doit être contrôlé contre les débordements avant son utilisation en base.
 
 Les appels gRPC d'introspection, de vérification et de vérification par lot (`IntrospectSession`, `CheckPermission`, `CheckPermissions`) ne sont pas des API de liste : un lot d'entrées fixé par l'appelant n'est pas paginé.
 
@@ -268,7 +268,7 @@ sequenceDiagram
     I->>D: Vérifier le User et créer contexte / audit / outbox
     D-->>I: Transaction validée
     I-->>B: Cookie de ticket opaque et écran de sélection
-    B->>I: Lister les customers compatibles<br/>page + page_size
+    B->>I: Lister les customers compatibles<br/>page + pageSize
     I-->>B: items filtrés par appartenance et politique<br/>+ métadonnées de pagination
     U->>B: Choisir un customer autorisé
     B->>I: Confirmer avec ticket et protections Origin / CSRF
@@ -776,7 +776,7 @@ Ne pas confondre cette rotation avec celle des **clés de signature des JWT du f
 | Alice n'a qu'un customer éligible compatible au début du parcours après OIDC. | Confirmation automatique par la même API protégée Origin/CSRF, mêmes revérifications et transaction ; aucun bypass par GET. |
 | La dernière page contient un seul customer, mais d'autres sont éligibles sur les pages précédentes. | Pas de confirmation automatique : le total éligible compte, pas la longueur de `items`. |
 | Un second customer devient éligible pendant la préparation de la confirmation automatique. | Le parcours en cours n'est pas interrompu ; IAM revalide le customer choisi et ne propose le nouveau que la prochaine fois. |
-| Alice demande `page_size=1` ou `101`, ou `page=0`. | Paramètres invalides rejetés, sans ajustement silencieux. Les défauts sont `page=1`, `page_size=25`. |
+| Alice demande `pageSize=1` ou `101`, ou `page=0`. | Paramètres invalides rejetés, sans ajustement silencieux. Les défauts sont `page=1`, `pageSize=25`. |
 | Une liste autorisée ne contient que les deux customers Alpha et Beta. | Les deux éléments sont renvoyés sur la première page de taille `25` : le minimum demandé de `10` n'impose pas dix résultats. |
 | Alice demande une page positive au-delà de la dernière. | HTTP `200`, `items: []`, numéro demandé et totaux réels ; pour une liste vide, les deux totaux valent `0`. |
 | Une création, suppression ou perte de droits intervient entre deux pages. | Le nouvel appel revérifie les droits et utilise l'état courant ; aucun snapshot inter-pages, mais éléments et totaux cohérents dans chaque réponse. |

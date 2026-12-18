@@ -15,7 +15,7 @@ import { createIamApi, parsePage } from './IamApi';
 
 const PAGE = {
     items: [{ id: '1000000001', label: 'Alpha' }],
-    pagination: { page: 1, page_size: 25, total_items: 1, total_pages: 1 },
+    pagination: { page: 1, pageSize: 25, totalItems: 1, totalPages: 1 },
 };
 const json = (status: number, body: unknown): Response =>
     new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -116,7 +116,7 @@ describe('parsePage', () => {
             { ...PAGE, items: [{ id: '', label: 'x' }] },
             { ...PAGE, items: [{ id: '1', label: 2 }] },
             { ...PAGE, pagination: { ...PAGE.pagination, page: -1 } },
-            { ...PAGE, pagination: { ...PAGE.pagination, total_pages: 1.5 } },
+            { ...PAGE, pagination: { ...PAGE.pagination, totalPages: 1.5 } },
             { items: PAGE.items },
         ]) {
             expect(parsePage(value)).toBeUndefined();

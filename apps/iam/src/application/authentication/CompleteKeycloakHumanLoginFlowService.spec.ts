@@ -116,7 +116,7 @@ describe('CompleteKeycloakHumanLoginFlowService', () => {
         const selectionContexts = { execute: vi.fn(() => context) };
         const options = Object.freeze({
             items: Object.freeze([{ id: '1000000001', label: 'Customer Alpha' }]),
-            pagination: Object.freeze({ page: 1, page_size: 25, total_items: 2, total_pages: 1 }),
+            pagination: Object.freeze({ page: 1, pageSize: 25, totalItems: 2, totalPages: 1 }),
         });
         const customerConfirmation = {
             execute: vi.fn(async () => Object.freeze({ status: 'selection-required' as const, options })),

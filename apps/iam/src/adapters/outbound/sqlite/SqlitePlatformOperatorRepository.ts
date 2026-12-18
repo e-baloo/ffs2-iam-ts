@@ -65,8 +65,8 @@ export class SqlitePlatformOperatorRepository implements PlatformOperatorReposit
             throw new TypeError('Platform operator list query is invalid.');
         }
 
-        const total = this.connection.prepare('SELECT count(*) AS total_items FROM platform_operator_bindings').get() as {
-            readonly total_items: number;
+        const total = this.connection.prepare('SELECT count(*) AS totalItems FROM platform_operator_bindings').get() as {
+            readonly totalItems: number;
         };
         const rows = this.connection
             .prepare(
@@ -96,7 +96,7 @@ export class SqlitePlatformOperatorRepository implements PlatformOperatorReposit
                     })
                 )
             ),
-            totalItems: total.total_items,
+            totalItems: total.totalItems,
         });
     }
 

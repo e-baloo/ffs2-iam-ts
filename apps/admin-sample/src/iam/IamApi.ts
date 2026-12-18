@@ -16,7 +16,7 @@ export type SelectionOption = Readonly<{ id: string; label: string }>;
 
 export type SelectionPage = Readonly<{
     items: readonly SelectionOption[];
-    pagination: Readonly<{ page: number; page_size: number; total_items: number; total_pages: number }>;
+    pagination: Readonly<{ page: number; pageSize: number; totalItems: number; totalPages: number }>;
 }>;
 
 export type SelectionListResult =
@@ -209,12 +209,12 @@ export const parsePage = (value: unknown): SelectionPage | undefined => {
         items.push(Object.freeze({ id: item.id, label: item.label }));
     }
 
-    const { page, page_size, total_items, total_pages } = value.pagination;
+    const { page, pageSize, totalItems, totalPages } = value.pagination;
 
-    return isCount(page) && isCount(page_size) && isCount(total_items) && isCount(total_pages)
+    return isCount(page) && isCount(pageSize) && isCount(totalItems) && isCount(totalPages)
         ? Object.freeze({
               items: Object.freeze(items),
-              pagination: Object.freeze({ page, page_size, total_items, total_pages }),
+              pagination: Object.freeze({ page, pageSize, totalItems, totalPages }),
           })
         : undefined;
 };

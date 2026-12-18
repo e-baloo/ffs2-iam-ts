@@ -27,8 +27,8 @@ const JSON_HEADERS = { ...BEARER, 'content-type': 'application/json' };
 const OPERATOR = Object.freeze({ userId: 'operator-1', sessionId: 'session-1', customerId: '1000000009' });
 const PRINCIPAL_ID = '018f47a2-7b3c-7def-8abc-00000000a001';
 const BINDING_ID = '018f47a2-7b3c-7def-8abc-00000000a002';
-const IDENTITY = { issuer: 'https://issuer.example.test/realm', client_identifier: 'invoice-worker-v1' };
-const PAGE = { items: [], pagination: { page: 1, page_size: 25, total_items: 0, total_pages: 0 } };
+const IDENTITY = { issuer: 'https://issuer.example.test/realm', clientIdentifier: 'invoice-worker-v1' };
+const PAGE = { items: [], pagination: { page: 1, pageSize: 25, totalItems: 0, totalPages: 0 } };
 
 describe('OperatorMachinePrincipalController (ADR-078)', () => {
     describe('writes', () => {
@@ -39,12 +39,12 @@ describe('OperatorMachinePrincipalController (ADR-078)', () => {
                 const response = await f.post('/operator/customers/1000000001/machine-principals', IDENTITY);
 
                 expect(response.statusCode).toBe(201);
-                expect(response.json()).toEqual({ service_principal_id: PRINCIPAL_ID, binding_id: BINDING_ID });
+                expect(response.json()).toEqual({ servicePrincipalId: PRINCIPAL_ID, bindingId: BINDING_ID });
                 expect(CreateMachinePrincipalResponseSchema.safeParse(response.json()).success).toBe(true);
                 expect(f.creator.execute).toHaveBeenCalledExactlyOnceWith({
                     customerId: '1000000001',
                     issuer: IDENTITY.issuer,
-                    clientIdentifier: IDENTITY.client_identifier,
+                    clientIdentifier: IDENTITY.clientIdentifier,
                     authenticatedOperator: OPERATOR,
                     origin: 'http',
                 });
@@ -65,12 +65,12 @@ describe('OperatorMachinePrincipalController (ADR-078)', () => {
                 const added = await f.post(`/operator/machine-principals/${PRINCIPAL_ID}/bindings`, IDENTITY);
 
                 expect(added.statusCode).toBe(201);
-                expect(added.json()).toEqual({ binding_id: BINDING_ID });
+                expect(added.json()).toEqual({ bindingId: BINDING_ID });
                 expect(AddMachineClientBindingResponseSchema.safeParse(added.json()).success).toBe(true);
                 expect(f.adder.execute).toHaveBeenCalledExactlyOnceWith({
                     servicePrincipalId: PRINCIPAL_ID,
                     issuer: IDENTITY.issuer,
-                    clientIdentifier: IDENTITY.client_identifier,
+                    clientIdentifier: IDENTITY.clientIdentifier,
                     authenticatedOperator: OPERATOR,
                     origin: 'http',
                 });
@@ -100,7 +100,7 @@ describe('OperatorMachinePrincipalController (ADR-078)', () => {
                     for (const body of [
                         {},
                         { issuer: 'https://i' },
-                        { issuer: 1, client_identifier: 'c' },
+                        { issuer: 1, clientIdentifier: 'c' },
                         { ...IDENTITY, client_secret: 'secret' },
                         [],
                     ]) {
@@ -193,11 +193,11 @@ describe('OperatorMachinePrincipalController (ADR-078)', () => {
             const f = await fixture();
 
             try {
-                const list = await f.get('/operator/customers/1000000001/machine-principals?page=2&page_size=10');
+                const list = await f.get('/operator/customers/1000000001/machine-principals?page=2&pageSize=10');
 
                 expect(list.statusCode).toBe(200);
                 expect(list.json()).toEqual(PAGE);
-                expect(f.reader.listCustomerPrincipals).toHaveBeenLastCalledWith('1000000001', { page: 2, page_size: 10 });
+                expect(f.reader.listCustomerPrincipals).toHaveBeenLastCalledWith('1000000001', { page: 2, pageSize: 10 });
                 expect(f.authorizer.execute).toHaveBeenLastCalledWith({
                     accessToken: 'header.payload.signature',
                     requireRecentProof: false,
@@ -207,9 +207,9 @@ describe('OperatorMachinePrincipalController (ADR-078)', () => {
                 const one = await f.get(`/operator/machine-principals/${PRINCIPAL_ID}`);
 
                 expect(one.statusCode).toBe(200);
-                expect(one.json()).toEqual({ service_principal_id: PRINCIPAL_ID });
-                expect((await f.get(`/operator/machine-principals/${PRINCIPAL_ID}/bindings?page_size=100`)).statusCode).toBe(200);
-                expect(f.reader.listBindings).toHaveBeenLastCalledWith(PRINCIPAL_ID, { page_size: 100 });
+                expect(one.json()).toEqual({ servicePrincipalId: PRINCIPAL_ID });
+                expect((await f.get(`/operator/machine-principals/${PRINCIPAL_ID}/bindings?pageSize=100`)).statusCode).toBe(200);
+                expect(f.reader.listBindings).toHaveBeenLastCalledWith(PRINCIPAL_ID, { pageSize: 100 });
             } finally {
                 await f.close();
             }
@@ -219,7 +219,7 @@ describe('OperatorMachinePrincipalController (ADR-078)', () => {
             const f = await fixture();
 
             try {
-                for (const query of ['?page=0', '?page_size=9', '?page_size=101', '?other=1', '?page=1&page=2']) {
+                for (const query of ['?page=0', '?pageSize=9', '?pageSize=101', '?other=1', '?page=1&page=2']) {
                     expect((await f.get(`/operator/customers/1000000001/machine-principals${query}`)).statusCode, query).toBe(
                         400
                     );
@@ -360,7 +360,7 @@ const fixture = async (overrides: Overrides = {}) => {
     };
     const reader = {
         listCustomerPrincipals: vi.fn((_customerId: string, _page: unknown): unknown => PAGE),
-        getPrincipal: vi.fn((_id: string): unknown => ({ service_principal_id: PRINCIPAL_ID })),
+        getPrincipal: vi.fn((_id: string): unknown => ({ servicePrincipalId: PRINCIPAL_ID })),
         listBindings: vi.fn((_id: string, _page: unknown): unknown => PAGE),
     };
     const testingModule = await Test.createTestingModule({

@@ -343,7 +343,7 @@ describe('SQLite customer login eligibility repository', () => {
 
             expect(readEligibleCustomers(runtime)).toEqual({
                 items: [{ id: '1000000001', label: 'Eligible Alpha' }],
-                pagination: { page: 1, page_size: 25, total_items: 1, total_pages: 1 },
+                pagination: { page: 1, pageSize: 25, totalItems: 1, totalPages: 1 },
             });
         });
     });
@@ -357,7 +357,7 @@ describe('SQLite customer login eligibility repository', () => {
 
             expect(readEligibleCustomers(runtime)).toEqual({
                 items: [],
-                pagination: { page: 1, page_size: 25, total_items: 0, total_pages: 0 },
+                pagination: { page: 1, pageSize: 25, totalItems: 0, totalPages: 0 },
             });
         });
     });
@@ -374,7 +374,7 @@ describe('SQLite customer login eligibility repository', () => {
 
             expect(readEligibleCustomers(runtime, { page: 3, pageSize: 10 })).toEqual({
                 items: [{ id: '1000000120', label: 'Customer 21' }],
-                pagination: { page: 3, page_size: 10, total_items: 21, total_pages: 3 },
+                pagination: { page: 3, pageSize: 10, totalItems: 21, totalPages: 3 },
             });
         });
     });
@@ -389,7 +389,7 @@ describe('SQLite customer login eligibility repository', () => {
 
             expect(readEligibleCustomers(runtime)).toMatchObject({
                 items: [],
-                pagination: { total_items: 0, total_pages: 0 },
+                pagination: { totalItems: 0, totalPages: 0 },
             });
         });
     });
@@ -403,11 +403,11 @@ describe('SQLite customer login eligibility repository', () => {
 
             expect(readEligibleCustomers(runtime, { subject: 'different-opaque-subject' })).toMatchObject({
                 items: [],
-                pagination: { total_items: 0 },
+                pagination: { totalItems: 0 },
             });
             expect(readEligibleCustomers(runtime, { connectionId: 'another-connection' })).toMatchObject({
                 items: [],
-                pagination: { total_items: 0 },
+                pagination: { totalItems: 0 },
             });
         });
     });

@@ -28,8 +28,8 @@ const BEARER = { authorization: 'Bearer header.payload.signature' };
 const PRINCIPAL = Object.freeze({ userId: 'user-1', sessionId: 'session-1', customerId: '1000000001' });
 const ROLE_ID = '018f47a2-7b3c-7def-8abc-00000000a001';
 const PAGE = Object.freeze({
-    items: [{ id: ROLE_ID, name: 'customer-iam-admin', allow_count: 3, deny_count: 0 }],
-    pagination: { page: 1, page_size: 25, total_items: 1, total_pages: 1 },
+    items: [{ id: ROLE_ID, name: 'customer-iam-admin', allowCount: 3, denyCount: 0 }],
+    pagination: { page: 1, pageSize: 25, totalItems: 1, totalPages: 1 },
 });
 
 describe('AdminRolesController', () => {
@@ -39,7 +39,7 @@ describe('AdminRolesController', () => {
         const app = await createApp(authorizer, roles);
 
         try {
-            const response = await get(app, '/admin/roles?page=2&page_size=10', BEARER);
+            const response = await get(app, '/admin/roles?page=2&pageSize=10', BEARER);
 
             expect(response.statusCode).toBe(200);
             expect(response.json()).toEqual(PAGE);
@@ -51,7 +51,7 @@ describe('AdminRolesController', () => {
                 target: { kind: 'customer' },
                 requireRecentProof: false,
             });
-            expect(roles.execute).toHaveBeenCalledExactlyOnceWith({ customerId: '1000000001', page: 2, page_size: 10 });
+            expect(roles.execute).toHaveBeenCalledExactlyOnceWith({ customerId: '1000000001', page: 2, pageSize: 10 });
 
             await get(app, '/admin/roles', BEARER);
             expect(roles.execute).toHaveBeenLastCalledWith({ customerId: '1000000001' });
@@ -70,9 +70,9 @@ describe('AdminRolesController', () => {
                 '/admin/roles?customer_id=1000000002',
                 '/admin/roles?page=0',
                 '/admin/roles?page=1&page=2',
-                '/admin/roles?page_size=9',
-                '/admin/roles?page_size=101',
-                '/admin/roles?page_size=25.5',
+                '/admin/roles?pageSize=9',
+                '/admin/roles?pageSize=101',
+                '/admin/roles?pageSize=25.5',
                 '/admin/roles?sort=name',
             ]) {
                 const response = await get(app, url, BEARER);
@@ -147,7 +147,7 @@ describe('AdminRolesController assignments', () => {
         const app = await createApp(authorizer, createLister(), assignments);
 
         try {
-            const response = await get(app, '/admin/roles/r-1/assignments?page=2&page_size=10', BEARER);
+            const response = await get(app, '/admin/roles/r-1/assignments?page=2&pageSize=10', BEARER);
 
             expect(response.statusCode).toBe(200);
             expect(response.json()).toEqual(ASSIGNMENTS);
@@ -162,7 +162,7 @@ describe('AdminRolesController assignments', () => {
                 customerId: '1000000001',
                 roleId: 'r-1',
                 page: 2,
-                page_size: 10,
+                pageSize: 10,
             });
         } finally {
             await app.close();
@@ -188,7 +188,7 @@ describe('AdminRolesController assignments', () => {
 
             // Fastify refuses an oversized route parameter itself, before the guard or any service.
             expect((await get(app, `/admin/roles/${'x'.repeat(129)}/assignments`, BEARER)).statusCode).toBe(414);
-            expect((await get(app, '/admin/roles/r-1/assignments?page_size=9', BEARER)).statusCode).toBe(400);
+            expect((await get(app, '/admin/roles/r-1/assignments?pageSize=9', BEARER)).statusCode).toBe(400);
             expect((await get(app, '/admin/roles/r-1/assignments?customerId=1000000002', BEARER)).statusCode).toBe(400);
             expect(assignments.execute).toHaveBeenCalledTimes(1);
         } finally {
@@ -235,7 +235,7 @@ describe('AdminRolesController detail', () => {
             expect(detail.headers['cache-control']).toContain('no-store');
             expect(reader.getRole).toHaveBeenCalledExactlyOnceWith({ customerId: '1000000001', roleId: 'r-1' });
 
-            const rules = await get(app, '/admin/roles/r-1/permissions?page=2&page_size=10', BEARER);
+            const rules = await get(app, '/admin/roles/r-1/permissions?page=2&pageSize=10', BEARER);
 
             expect(rules.statusCode).toBe(200);
             expect(rules.json()).toEqual(RULES);
@@ -244,7 +244,7 @@ describe('AdminRolesController detail', () => {
                 customerId: '1000000001',
                 roleId: 'r-1',
                 page: 2,
-                page_size: 10,
+                pageSize: 10,
             });
             expect(authorizer.execute).toHaveBeenCalledTimes(2);
             expect(authorizer.execute).toHaveBeenLastCalledWith({
@@ -281,7 +281,7 @@ describe('AdminRolesController detail', () => {
                 }
             }
 
-            for (const query of ['page_size=9', 'page=0', 'customerId=1000000002', 'sort=permission_id']) {
+            for (const query of ['pageSize=9', 'page=0', 'customerId=1000000002', 'sort=permission_id']) {
                 expect((await get(app, `/admin/roles/r-1/permissions?${query}`, BEARER)).statusCode, query).toBe(400);
             }
 
@@ -525,21 +525,21 @@ const createAuthorizer = () => ({
 });
 
 const ASSIGNMENTS = Object.freeze({
-    items: [{ principal_kind: 'user', principal_id: 'user-a', label: null, created_at_ms: 20 }],
-    pagination: { page: 1, page_size: 25, total_items: 1, total_pages: 1 },
+    items: [{ principalKind: 'user', principalId: 'user-a', label: null, createdAtMs: 20 }],
+    pagination: { page: 1, pageSize: 25, totalItems: 1, totalPages: 1 },
 });
 const DETAIL = Object.freeze({
     id: ROLE_ID,
     name: 'customer-iam-admin',
     scope: { kind: 'customer' },
-    allow_count: 3,
-    deny_count: 0,
-    created_at_ms: 1,
-    updated_at_ms: 2,
+    allowCount: 3,
+    denyCount: 0,
+    createdAtMs: 1,
+    updatedAtMs: 2,
 });
 const RULES = Object.freeze({
-    items: [{ permission_id: 'bc-iam:role.read', effect: 'allow' }],
-    pagination: { page: 2, page_size: 10, total_items: 11, total_pages: 2 },
+    items: [{ permissionId: 'bc-iam:role.read', effect: 'allow' }],
+    pagination: { page: 2, pageSize: 10, totalItems: 11, totalPages: 2 },
 });
 const createReader = () => ({
     getRole: vi.fn((_command: unknown): unknown => DETAIL),

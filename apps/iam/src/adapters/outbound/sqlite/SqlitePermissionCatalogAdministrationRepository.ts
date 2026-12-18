@@ -184,8 +184,8 @@ export class SqlitePermissionCatalogAdministrationRepository implements Permissi
     listCatalogs(query: PermissionCatalogPageQuery): Readonly<{ items: readonly PermissionCatalogSummary[]; totalItems: number }> {
         assertPageQuery(query);
 
-        const total = this.connection.prepare('SELECT count(*) AS total_items FROM permission_catalogs').get() as {
-            readonly total_items: number;
+        const total = this.connection.prepare('SELECT count(*) AS totalItems FROM permission_catalogs').get() as {
+            readonly totalItems: number;
         };
         const rows = this.connection.prepare(`
             SELECT c.catalog_namespace, c.resource_identifier, c.catalog_version, c.manifest_sha256, c.imported_at_ms,
@@ -197,7 +197,7 @@ export class SqlitePermissionCatalogAdministrationRepository implements Permissi
             LIMIT ? OFFSET ?
         `).all(query.limit, query.offset) as readonly CatalogSummaryRow[];
 
-        return Object.freeze({ items: Object.freeze(rows.map(toCatalogSummary)), totalItems: total.total_items });
+        return Object.freeze({ items: Object.freeze(rows.map(toCatalogSummary)), totalItems: total.totalItems });
     }
 
     findCatalogSummary(catalogNamespace: string): PermissionCatalogSummary | undefined {
@@ -228,14 +228,14 @@ export class SqlitePermissionCatalogAdministrationRepository implements Permissi
         }
 
         const total = this.connection
-            .prepare('SELECT count(*) AS total_items FROM permission_catalog_entries WHERE catalog_namespace = ?')
-            .get(catalogNamespace) as { readonly total_items: number };
+            .prepare('SELECT count(*) AS totalItems FROM permission_catalog_entries WHERE catalog_namespace = ?')
+            .get(catalogNamespace) as { readonly totalItems: number };
         const rows = this.connection.prepare(`
             SELECT permission_id FROM permission_catalog_entries
             WHERE catalog_namespace = ? ORDER BY permission_id LIMIT ? OFFSET ?
         `).all(catalogNamespace, query.limit, query.offset) as readonly { readonly permission_id: string }[];
 
-        return Object.freeze({ items: Object.freeze(rows.map(row => row.permission_id)), totalItems: total.total_items });
+        return Object.freeze({ items: Object.freeze(rows.map(row => row.permission_id)), totalItems: total.totalItems });
     }
 
     listCustomerApprovals(
@@ -249,8 +249,8 @@ export class SqlitePermissionCatalogAdministrationRepository implements Permissi
         }
 
         const total = this.connection
-            .prepare('SELECT count(*) AS total_items FROM customer_permission_catalog_approvals WHERE customer_id = ?')
-            .get(customerId) as { readonly total_items: number };
+            .prepare('SELECT count(*) AS totalItems FROM customer_permission_catalog_approvals WHERE customer_id = ?')
+            .get(customerId) as { readonly totalItems: number };
         const rows = this.connection.prepare(`
             ${APPROVAL_SUMMARY_SELECT}
             WHERE a.customer_id = ?
@@ -258,7 +258,7 @@ export class SqlitePermissionCatalogAdministrationRepository implements Permissi
             LIMIT ? OFFSET ?
         `).all(customerId, query.limit, query.offset) as readonly ApprovalSummaryRow[];
 
-        return Object.freeze({ items: Object.freeze(rows.map(toApprovalSummary)), totalItems: total.total_items });
+        return Object.freeze({ items: Object.freeze(rows.map(toApprovalSummary)), totalItems: total.totalItems });
     }
 
     findCustomerApprovalSummary(
@@ -289,16 +289,16 @@ export class SqlitePermissionCatalogAdministrationRepository implements Permissi
         }
 
         const total = this.connection.prepare(`
-            SELECT count(*) AS total_items FROM customer_permission_scope_approvals
+            SELECT count(*) AS totalItems FROM customer_permission_scope_approvals
             WHERE customer_id = ? AND catalog_namespace = ?
-        `).get(customerId, catalogNamespace) as { readonly total_items: number };
+        `).get(customerId, catalogNamespace) as { readonly totalItems: number };
         const rows = this.connection.prepare(`
             SELECT permission_id FROM customer_permission_scope_approvals
             WHERE customer_id = ? AND catalog_namespace = ?
             ORDER BY permission_id LIMIT ? OFFSET ?
         `).all(customerId, catalogNamespace, query.limit, query.offset) as readonly { readonly permission_id: string }[];
 
-        return Object.freeze({ items: Object.freeze(rows.map(row => row.permission_id)), totalItems: total.total_items });
+        return Object.freeze({ items: Object.freeze(rows.map(row => row.permission_id)), totalItems: total.totalItems });
     }
 
     findCatalogNamespaceByResourceIdentifier(resourceIdentifier: string): string | undefined {

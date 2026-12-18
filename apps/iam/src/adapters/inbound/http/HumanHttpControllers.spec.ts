@@ -39,7 +39,7 @@ const ACCESS_TOKEN = 'synthetic.access.token';
 const ISSUER = 'https://keycloak.example.test/realms/iam';
 const AUTHORIZATION_URL = `https://keycloak.example.test/auth?state=${STATE}&client_id=synthetic`;
 const ALPHA = parseCustomerId('1000000001');
-const PAGE = { items: [{ id: ALPHA, label: 'Alpha' }], pagination: { page: 1, page_size: 25, total_items: 1, total_pages: 1 } };
+const PAGE = { items: [{ id: ALPHA, label: 'Alpha' }], pagination: { page: 1, pageSize: 25, totalItems: 1, totalPages: 1 } };
 const SELECTION_COOKIES = `__Host-iam_selection_ticket=${TICKET}; __Host-iam_selection_binding=${SELECTION_BINDING}`;
 const JSON_HEADERS = { origin: ORIGIN, 'content-type': 'application/json' };
 
@@ -241,7 +241,7 @@ describe('CustomerSelectionController', () => {
         try {
             const response = await app.inject({
                 method: 'GET',
-                url: '/auth/customer-selection?page=2&page_size=10',
+                url: '/auth/customer-selection?page=2&pageSize=10',
                 headers: { cookie: SELECTION_COOKIES },
             });
 
@@ -253,15 +253,15 @@ describe('CustomerSelectionController', () => {
                 ticket: TICKET,
                 browserBindingToken: SELECTION_BINDING,
                 page: 2,
-                page_size: 10,
+                pageSize: 10,
                 auditContext: { origin: 'http' },
             });
 
             for (const url of [
                 '/auth/customer-selection?page=0',
                 '/auth/customer-selection?page=1.5',
-                '/auth/customer-selection?page_size=101',
-                '/auth/customer-selection?page_size=9',
+                '/auth/customer-selection?pageSize=101',
+                '/auth/customer-selection?pageSize=9',
                 '/auth/customer-selection?page=1&page=2',
                 '/auth/customer-selection?sort=name',
             ]) {

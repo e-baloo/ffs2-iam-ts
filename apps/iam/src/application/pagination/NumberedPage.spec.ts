@@ -15,9 +15,9 @@ import { buildNumberedPage, normalizeNumberedPageRequest } from './NumberedPage'
 
 describe('numbered pages (ADR-029)', () => {
     it('defaults to page 1 of 25 and accepts the 10-100 bounds', () => {
-        expect(normalizeNumberedPageRequest({})).toEqual({ page: 1, page_size: 25 });
-        expect(normalizeNumberedPageRequest({ page: 3, page_size: 10 })).toEqual({ page: 3, page_size: 10 });
-        expect(normalizeNumberedPageRequest({ page_size: 100 })).toEqual({ page: 1, page_size: 100 });
+        expect(normalizeNumberedPageRequest({})).toEqual({ page: 1, pageSize: 25 });
+        expect(normalizeNumberedPageRequest({ page: 3, pageSize: 10 })).toEqual({ page: 3, pageSize: 10 });
+        expect(normalizeNumberedPageRequest({ pageSize: 100 })).toEqual({ page: 1, pageSize: 100 });
     });
 
     it('rejects, never clamps, anything outside the contract', () => {
@@ -25,10 +25,10 @@ describe('numbered pages (ADR-029)', () => {
             { page: 0 },
             { page: -1 },
             { page: 1.5 },
-            { page_size: 9 },
-            { page_size: 101 },
-            { page_size: 25.5 },
-            { page: Number.MAX_SAFE_INTEGER, page_size: 100 },
+            { pageSize: 9 },
+            { pageSize: 101 },
+            { pageSize: 25.5 },
+            { page: Number.MAX_SAFE_INTEGER, pageSize: 100 },
             { page: Number.NaN },
         ]) {
             expect(() => normalizeNumberedPageRequest(request)).toThrow(TypeError);
@@ -36,16 +36,16 @@ describe('numbered pages (ADR-029)', () => {
     });
 
     it('builds the exact envelope, including an empty page', () => {
-        expect(buildNumberedPage(['a'], 41, { page: 2, page_size: 25 })).toEqual({
+        expect(buildNumberedPage(['a'], 41, { page: 2, pageSize: 25 })).toEqual({
             items: ['a'],
-            pagination: { page: 2, page_size: 25, total_items: 41, total_pages: 2 },
+            pagination: { page: 2, pageSize: 25, totalItems: 41, totalPages: 2 },
         });
-        expect(buildNumberedPage([], 0, { page: 1, page_size: 25 }).pagination).toEqual({
+        expect(buildNumberedPage([], 0, { page: 1, pageSize: 25 }).pagination).toEqual({
             page: 1,
-            page_size: 25,
-            total_items: 0,
-            total_pages: 0,
+            pageSize: 25,
+            totalItems: 0,
+            totalPages: 0,
         });
-        expect(() => buildNumberedPage([], -1, { page: 1, page_size: 25 })).toThrow(RangeError);
+        expect(() => buildNumberedPage([], -1, { page: 1, pageSize: 25 })).toThrow(RangeError);
     });
 });

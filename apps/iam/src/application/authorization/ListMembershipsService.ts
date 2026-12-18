@@ -49,17 +49,17 @@ export class ListMembershipsService {
             const { items, totalItems } = transaction.memberships.listCustomerMemberships({
                 customerId: parseCustomerId(command.customerId),
                 ...search,
-                offset: (request.page - 1) * request.page_size,
-                limit: request.page_size,
+                offset: (request.page - 1) * request.pageSize,
+                limit: request.pageSize,
             });
 
             return buildNumberedPage(
                 items.map(membership =>
                     Object.freeze({
-                        user_id: membership.userId,
+                        userId: membership.userId,
                         label: membership.label ?? null,
                         status: membership.status ?? 'active',
-                        created_at_ms: membership.createdAtMs,
+                        createdAtMs: membership.createdAtMs,
                     })
                 ),
                 totalItems,
@@ -88,16 +88,16 @@ export class ListMembershipsService {
             const { items, totalItems } = transaction.memberships.listTenantMemberships({
                 tenantKey,
                 ...search,
-                offset: (request.page - 1) * request.page_size,
-                limit: request.page_size,
+                offset: (request.page - 1) * request.pageSize,
+                limit: request.pageSize,
             });
 
             return buildNumberedPage(
                 items.map(membership =>
                     Object.freeze({
-                        user_id: membership.userId,
+                        userId: membership.userId,
                         label: membership.label ?? null,
-                        created_at_ms: membership.createdAtMs,
+                        createdAtMs: membership.createdAtMs,
                     })
                 ),
                 totalItems,

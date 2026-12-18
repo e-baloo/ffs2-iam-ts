@@ -215,7 +215,7 @@ export class AdminMembershipsController {
 /** ADR-029 paging plus the optional plain-text label search `q`; anything else, or an invalid `q`, is `undefined`. */
 const readMembershipQuery = (
     query: unknown
-): Readonly<{ page?: number; page_size?: number; q?: string }> | undefined => {
+): Readonly<{ page?: number; pageSize?: number; q?: string }> | undefined => {
     const { q, ...paging } = readQuery(query) ?? {};
     const page = readNumberedPageQuery(paging);
 

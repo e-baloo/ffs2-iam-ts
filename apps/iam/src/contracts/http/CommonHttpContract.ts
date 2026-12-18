@@ -34,7 +34,7 @@ export const NumberedPageQuerySchema = z.strictObject({
         .regex(/^[1-9][0-9]{0,8}$/)
         .optional()
         .describe('1-based page number, 1 to 1000000; default 1. Out-of-range values are rejected with 400, never clamped.'),
-    page_size: z
+    pageSize: z
         .string()
         .regex(/^[1-9][0-9]{0,8}$/)
         .optional()
@@ -46,9 +46,9 @@ export const numberedPageSchema = <TItem extends z.ZodType>(item: TItem) =>
         items: z.array(item),
         pagination: z.strictObject({
             page: z.number().int().min(1),
-            page_size: z.number().int().min(10).max(100),
-            total_items: z.number().int().min(0),
-            total_pages: z.number().int().min(0),
+            pageSize: z.number().int().min(10).max(100),
+            totalItems: z.number().int().min(0),
+            totalPages: z.number().int().min(0),
         }),
     });
 

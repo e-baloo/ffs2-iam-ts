@@ -85,11 +85,11 @@ export class ReadMachinePrincipalsService {
             return buildNumberedPage(
                 items.map(binding =>
                     Object.freeze({
-                        binding_id: binding.bindingId,
+                        bindingId: binding.bindingId,
                         issuer: binding.issuer,
-                        client_identifier: binding.clientIdentifier,
-                        created_at_ms: binding.createdAtMs,
-                        retired_at_ms: binding.retiredAtMs ?? null,
+                        clientIdentifier: binding.clientIdentifier,
+                        createdAtMs: binding.createdAtMs,
+                        retiredAtMs: binding.retiredAtMs ?? null,
                     })
                 ),
                 totalItems,
@@ -100,13 +100,13 @@ export class ReadMachinePrincipalsService {
 }
 
 const offsetOf = (request: Required<NumberedPageRequest>) =>
-    Object.freeze({ offset: (request.page - 1) * request.page_size, limit: request.page_size });
+    Object.freeze({ offset: (request.page - 1) * request.pageSize, limit: request.pageSize });
 
 const toPrincipalItem = (summary: MachinePrincipalSummary): MachinePrincipalItem =>
     Object.freeze({
-        service_principal_id: summary.servicePrincipalId,
-        customer_id: summary.customerId,
-        is_active: summary.isActive,
-        created_at_ms: summary.createdAtMs,
-        active_binding_count: summary.activeBindingCount,
+        servicePrincipalId: summary.servicePrincipalId,
+        customerId: summary.customerId,
+        isActive: summary.isActive,
+        createdAtMs: summary.createdAtMs,
+        activeBindingCount: summary.activeBindingCount,
     });

@@ -44,12 +44,12 @@ export class ReadCustomerRoleService {
                 name: role.name,
                 scope:
                     role.scope.kind === 'tenant'
-                        ? Object.freeze({ kind: 'tenant' as const, tenant_id: role.scope.tenantKey.tenantId })
+                        ? Object.freeze({ kind: 'tenant' as const, tenantId: role.scope.tenantKey.tenantId })
                         : Object.freeze({ kind: 'customer' as const }),
-                allow_count: role.allowCount,
-                deny_count: role.denyCount,
-                created_at_ms: role.createdAtMs,
-                updated_at_ms: role.updatedAtMs,
+                allowCount: role.allowCount,
+                denyCount: role.denyCount,
+                createdAtMs: role.createdAtMs,
+                updatedAtMs: role.updatedAtMs,
             });
         });
     }
@@ -64,12 +64,12 @@ export class ReadCustomerRoleService {
 
             const { items, totalItems } = transaction.roles.listRolePermissions({
                 roleId: command.roleId,
-                offset: (request.page - 1) * request.page_size,
-                limit: request.page_size,
+                offset: (request.page - 1) * request.pageSize,
+                limit: request.pageSize,
             });
 
             return buildNumberedPage(
-                items.map(rule => Object.freeze({ permission_id: rule.permissionId, effect: rule.effect })),
+                items.map(rule => Object.freeze({ permissionId: rule.permissionId, effect: rule.effect })),
                 totalItems,
                 request
             );

@@ -27,7 +27,7 @@ const ALPHA_TOKEN = tokenFor('1000000001');
 const BETA_TOKEN: AccessTokenState = { accessToken: tokenFor('1000000002'), expiresAtMs: 99 };
 const PAGE: SelectionPage = {
     items: [{ id: '1000000001', label: 'Alpha' }],
-    pagination: { page: 1, page_size: 25, total_items: 1, total_pages: 1 },
+    pagination: { page: 1, pageSize: 25, totalItems: 1, totalPages: 1 },
 };
 
 describe('RealSessionController', () => {

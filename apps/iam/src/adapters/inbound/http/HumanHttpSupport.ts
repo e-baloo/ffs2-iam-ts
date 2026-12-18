@@ -196,24 +196,24 @@ export const sendUnauthenticated = (reply: HttpReply): HttpReply => {
 const PAGE_NUMBER_PATTERN = /^[1-9][0-9]{0,8}$/;
 
 /**
- * ADR-029 query parameters of a collection route: only `page` and `page_size`, each a plain decimal integer,
- * `page_size` within 10–100. Anything else is `undefined` (reject, never clamp); absent parameters stay absent.
+ * ADR-029 query parameters of a collection route: only `page` and `pageSize`, each a plain decimal integer,
+ * `pageSize` within 10–100. Anything else is `undefined` (reject, never clamp); absent parameters stay absent.
  */
-export const readNumberedPageQuery = (query: unknown): Readonly<{ page?: number; page_size?: number }> | undefined => {
+export const readNumberedPageQuery = (query: unknown): Readonly<{ page?: number; pageSize?: number }> | undefined => {
     const parameters = readQuery(query) ?? {};
 
-    if (Object.keys(parameters).some(key => key !== 'page' && key !== 'page_size')) {
+    if (Object.keys(parameters).some(key => key !== 'page' && key !== 'pageSize')) {
         return undefined;
     }
 
     const page = readPageInteger(parameters.page, 1, 1_000_000);
-    const pageSize = readPageInteger(parameters.page_size, 10, 100);
+    const pageSize = readPageInteger(parameters.pageSize, 10, 100);
 
     return page === null || pageSize === null
         ? undefined
         : Object.freeze({
               ...(page === undefined ? {} : { page }),
-              ...(pageSize === undefined ? {} : { page_size: pageSize }),
+              ...(pageSize === undefined ? {} : { pageSize }),
           });
 };
 

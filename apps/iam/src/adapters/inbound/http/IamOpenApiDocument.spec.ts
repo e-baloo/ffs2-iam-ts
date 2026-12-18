@@ -17,7 +17,7 @@ import { fileURLToPath } from "node:url";
 import { MODULE_METADATA } from "@nestjs/common/constants";
 import { describe, expect, it } from "vitest";
 import { AppModule } from "../../../app.module";
-import { buildOpenApiDocument } from "./OpenApiDocumentBuilder";
+import { buildIamOpenApiDocument } from "./IamOpenApiDocument";
 
 const DOCUMENT_PATH = resolve(
   dirname(fileURLToPath(import.meta.url)),
@@ -25,25 +25,7 @@ const DOCUMENT_PATH = resolve(
 );
 const HTTP_METHODS = ["get", "post", "put", "patch", "delete"] as const;
 
-const generate = (): string => {
-  const controllers = Reflect.getMetadata(
-    MODULE_METADATA.CONTROLLERS,
-    AppModule,
-  ) as Parameters<typeof buildOpenApiDocument>[0];
-
-  return `${JSON.stringify(
-    buildOpenApiDocument(controllers, {
-      title: "IAM HTTP API",
-      version: "0.0.0-draft",
-      description:
-        "Generated from the Nest controllers and the Zod contracts attached with @ApiContract; do not edit by hand. " +
-        "Operations marked x-iam-contract: metadata-only list the route and its authentication but no body or answer, " +
-        "because no runtime schema backs one yet. Not served by IAM: the public /openapi.json route and Swagger UI are not frozen.",
-    }),
-    null,
-    2,
-  )}\n`;
-};
+const generate = (): string => `${JSON.stringify(buildIamOpenApiDocument(), null, 2)}\n`;
 
 type Operation = {
   operationId: string;
@@ -113,6 +95,86 @@ describe("generated IAM OpenAPI document (docs/openapi/iam.openapi.json)", () =>
         (item) => item.path.startsWith("/") && !item.path.includes(":"),
       ),
     ).toBe(true);
+  });
+
+  it("names every path parameter, query parameter and JSON property in camelCase (ADR-085)", () => {
+    // Names an external protocol fixes (for example OAuth's grant_type) would be listed here with their RFC.
+    const PROTOCOL_FIXED_NAMES: readonly string[] = [];
+    const CAMEL_CASE = /^[a-z][a-zA-Z0-9]*$/;
+    const names = new Set<string>();
+    const collect = (value: unknown): void => {
+      if (Array.isArray(value)) {
+        value.forEach(collect);
+      } else if (typeof value === "object" && value !== null) {
+        const record = value as Record<string, unknown>;
+
+        if (
+          typeof record.properties === "object" &&
+          record.properties !== null
+        ) {
+          Object.keys(record.properties).forEach((name) => names.add(name));
+        }
+
+        if (
+          typeof record.name === "string" &&
+          (record.in === "query" || record.in === "path")
+        ) {
+          names.add(record.name);
+        }
+
+        Object.values(record).forEach(collect);
+      }
+    };
+    const document = JSON.parse(generate()) as Document;
+
+    collect(document);
+    Object.keys(document.paths).forEach((path) =>
+      [...path.matchAll(/\{([^}]+)\}/g)].forEach((match) =>
+        names.add(match[1] ?? ""),
+      ),
+    );
+
+    expect(names.size).toBeGreaterThan(30);
+    expect(
+      [...names].filter(
+        (name) =>
+          !CAMEL_CASE.test(name) && !PROTOCOL_FIXED_NAMES.includes(name),
+      ),
+    ).toEqual([]);
+  });
+
+  it("documents patterns Swagger UI can sample, never the end-of-string lookahead", () => {
+    const text = generate();
+
+    expect(text).toContain('"pattern": "^[0-9a-f]{64}$"');
+    expect(text).not.toContain("(?![\\\\s\\\\S])");
+  });
+
+  it("gives every documented pattern a short example that its own pattern accepts", () => {
+    const patterned: { pattern: string; example?: unknown }[] = [];
+    const collect = (value: unknown): void => {
+      if (Array.isArray(value)) {
+        value.forEach(collect);
+      } else if (typeof value === "object" && value !== null) {
+        const record = value as { pattern?: unknown; example?: unknown };
+
+        if (typeof record.pattern === "string") {
+          patterned.push({ pattern: record.pattern, example: record.example });
+        }
+
+        Object.values(record).forEach(collect);
+      }
+    };
+
+    collect(JSON.parse(generate()));
+
+    expect(patterned.length).toBeGreaterThan(50);
+
+    for (const { pattern, example } of patterned) {
+      expect(typeof example, pattern).toBe("string");
+      expect((example as string).length, pattern).toBeLessThanOrEqual(64);
+      expect(new RegExp(pattern).test(example as string), pattern).toBe(true);
+    }
   });
 
   it("describes every operation from a runtime schema and states how each one authenticates", () => {

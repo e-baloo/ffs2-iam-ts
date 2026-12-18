@@ -35,7 +35,7 @@ import {
  * Platform-operator reads of catalogs, customer approvals and customer roles (ADR-074). An active operator is all a
  * read needs, so the guard does not require strictly fresh proof; anyone else authenticated gets the generic `404`.
  * Targets come from the path (the operator token has no customer). Every collection is a numbered page (ADR-029:
- * only `page` and `page_size`, anything else is `400`), reads write no audit event, and a missing, malformed or
+ * only `page` and `pageSize`, anything else is `400`), reads write no audit event, and a missing, malformed or
  * foreign target is one and the same `404`. An unknown customer has empty lists rather than a `404`.
  */
 @Controller('operator')

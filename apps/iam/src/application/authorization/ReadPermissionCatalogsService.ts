@@ -151,16 +151,16 @@ const isNamespace = (value: unknown): value is string =>
 
 const offsetOf = (request: Required<NumberedPageRequest>) =>
     Object.freeze({
-        offset: (request.page - 1) * request.page_size,
-        limit: request.page_size,
+        offset: (request.page - 1) * request.pageSize,
+        limit: request.pageSize,
     });
 
-const toPermissionItem = (permissionId: string): PermissionIdListItem => Object.freeze({ permission_id: permissionId });
+const toPermissionItem = (permissionId: string): PermissionIdListItem => Object.freeze({ permissionId: permissionId });
 
 const toRevision = (revision: Readonly<{ catalogVersion: number; manifestSha256: string }>): PermissionCatalogListItem['revision'] =>
     Object.freeze({
-        catalog_version: revision.catalogVersion,
-        manifest_sha256: revision.manifestSha256,
+        catalogVersion: revision.catalogVersion,
+        manifestSha256: revision.manifestSha256,
     });
 
 const toCatalogItem = (summary: {
@@ -172,12 +172,12 @@ const toCatalogItem = (summary: {
     importedByOperatorUserId?: string;
 }): PermissionCatalogListItem =>
     Object.freeze({
-        catalog_namespace: summary.catalogNamespace,
-        resource_identifier: summary.resourceIdentifier,
+        catalogNamespace: summary.catalogNamespace,
+        resourceIdentifier: summary.resourceIdentifier,
         revision: toRevision(summary.revision),
-        permission_count: summary.permissionCount,
-        imported_at_ms: summary.importedAtMs,
-        imported_by_operator_user_id: summary.importedByOperatorUserId ?? null,
+        permissionCount: summary.permissionCount,
+        importedAtMs: summary.importedAtMs,
+        importedByOperatorUserId: summary.importedByOperatorUserId ?? null,
     });
 
 const toApprovalItem = (
@@ -194,10 +194,10 @@ const toApprovalItem = (
     }
 ): CustomerCatalogApprovalItem =>
     Object.freeze({
-        catalog_namespace: summary.catalogNamespace,
-        customer_id: customerId,
-        current_revision: toRevision(summary.currentRevision),
-        approved_permission_count: summary.approvedPermissionCount,
-        approved_at_ms: summary.approvedAtMs,
-        approved_by_operator_user_id: summary.approvedByOperatorUserId ?? null,
+        catalogNamespace: summary.catalogNamespace,
+        customerId: customerId,
+        currentRevision: toRevision(summary.currentRevision),
+        approvedPermissionCount: summary.approvedPermissionCount,
+        approvedAtMs: summary.approvedAtMs,
+        approvedByOperatorUserId: summary.approvedByOperatorUserId ?? null,
     });

@@ -68,8 +68,8 @@ export class SqliteMembershipRepository implements MembershipRepositoryPort {
         const filter = `customer_id = @customerId AND (@search IS NULL OR instr(${FOLD_FUNCTION}(display_label), @search) > 0)`;
         const parameters = { customerId: query.customerId, search: searchTerm(query.search) };
         const total = this.connection
-            .prepare(`SELECT count(*) AS total_items FROM customer_memberships WHERE ${filter}`)
-            .get(parameters) as { readonly total_items: number };
+            .prepare(`SELECT count(*) AS totalItems FROM customer_memberships WHERE ${filter}`)
+            .get(parameters) as { readonly totalItems: number };
         const rows = this.connection
             .prepare(
                 `SELECT user_id, status, display_label, created_at_ms FROM customer_memberships
@@ -93,7 +93,7 @@ export class SqliteMembershipRepository implements MembershipRepositoryPort {
                     })
                 )
             ),
-            totalItems: total.total_items,
+            totalItems: total.totalItems,
         });
     }
 
@@ -108,8 +108,8 @@ export class SqliteMembershipRepository implements MembershipRepositoryPort {
                     AND (@search IS NULL OR instr(${FOLD_FUNCTION}(c.display_label), @search) > 0)`;
         const parameters = { customerId, tenantId, search: searchTerm(query.search) };
         const total = this.connection
-            .prepare(`SELECT count(*) AS total_items FROM ${from}`)
-            .get(parameters) as { readonly total_items: number };
+            .prepare(`SELECT count(*) AS totalItems FROM ${from}`)
+            .get(parameters) as { readonly totalItems: number };
         const rows = this.connection
             .prepare(
                 `SELECT t.user_id, c.display_label, t.created_at_ms FROM ${from}
@@ -131,7 +131,7 @@ export class SqliteMembershipRepository implements MembershipRepositoryPort {
                     })
                 )
             ),
-            totalItems: total.total_items,
+            totalItems: total.totalItems,
         });
     }
 

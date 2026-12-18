@@ -303,7 +303,54 @@ const describeAuthentication = (input: {
 const toJsonSchema = (schema: ZodType, io: 'input' | 'output'): Json => {
     const { $schema: _ignored, ...rest } = z.toJSONSchema(schema, { target: 'draft-2020-12', io, unrepresentable: 'throw' });
 
-    return rest as Json;
+    return withReadablePatterns(rest as Json);
+};
+
+/**
+ * The code marks "end of the string" with the lookahead `(?![\\s\\S])`. Without the `m` flag, which no contract uses, `$`
+ * means the same in ECMAScript, so the document says `$`. The validating regular expressions themselves are not touched.
+ */
+const END_OF_STRING_LOOKAHEAD = '(?![\\s\\S])';
+
+/**
+ * Swagger UI fills every example value from the schema, and from a bare pattern it draws random text: an unbounded
+ * repetition such as `(?:-[a-z0-9]+)*` gave strings of tens of thousands of characters. Each pattern the contracts use
+ * therefore carries one short, synthetic example (never a real identifier). `IamOpenApiDocument.spec.ts` fails on a
+ * pattern without an example, or on an example its own pattern rejects.
+ */
+const PATTERN_EXAMPLES: Readonly<Record<string, string>> = Object.freeze({
+    '^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9]{10})$': '1000000001',
+    '^[0-9a-f]{64}$': '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+    '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$': '0190f3a2-5b6c-7d8e-9f01-23456789abcd',
+    '^[1-9][0-9]{0,8}$': '1',
+    '^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$': 'role-1',
+    '^[A-Za-z0-9_-]{43}$': 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ',
+    '^[a-z0-9]+(?:-[a-z0-9]+)*$': 'paris',
+    '^[a-z0-9]+(?:-[a-z0-9]+)*(?:[:.][a-z0-9]+(?:-[a-z0-9]+)*)*$': 'crm:contact.read',
+    '^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$': 'crm',
+});
+
+const withReadablePatterns = (value: Json): Json => {
+    if (Array.isArray(value)) {
+        return value.map(withReadablePatterns);
+    }
+
+    if (typeof value === 'object' && value !== null) {
+        const entries = Object.entries(value).map(([key, entry]): [string, Json] => [
+            key,
+            key === 'pattern' && typeof entry === 'string' && entry.endsWith(END_OF_STRING_LOOKAHEAD)
+                ? `${entry.slice(0, -END_OF_STRING_LOOKAHEAD.length)}$`
+                : withReadablePatterns(entry as Json),
+        ]);
+        const pattern = entries.find(([key]) => key === 'pattern')?.[1];
+        const example = typeof pattern === 'string' ? PATTERN_EXAMPLES[pattern] : undefined;
+
+        return Object.fromEntries(
+            example === undefined || 'example' in value || 'examples' in value ? entries : [...entries, ['example', example]]
+        ) as Json;
+    }
+
+    return value;
 };
 
 const readPath = (value: unknown): string => (typeof value === 'string' ? value : '');

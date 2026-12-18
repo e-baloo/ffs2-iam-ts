@@ -37,7 +37,7 @@ describe('ListCustomerSelectionOptionsService', () => {
                 status: 'listed',
                 page: {
                     items: [{ id: '1000000001', label: 'Customer Alpha' }],
-                    pagination: { page: 1, page_size: 25, total_items: 1, total_pages: 1 },
+                    pagination: { page: 1, pageSize: 25, totalItems: 1, totalPages: 1 },
                 },
             });
             expect(readAuditEvents(fixture.connection)).toEqual([]);
@@ -96,7 +96,7 @@ describe('ListCustomerSelectionOptionsService', () => {
                 status: 'listed',
                 page: {
                     items: [],
-                    pagination: { page: 1, page_size: 25, total_items: 0, total_pages: 0 },
+                    pagination: { page: 1, pageSize: 25, totalItems: 0, totalPages: 0 },
                 },
             });
             expect(readAuditEvents(fixture.connection)).toEqual([]);
@@ -147,7 +147,7 @@ describe('ListCustomerSelectionOptionsService', () => {
 
     it('validates bounded numbered paging before querying the context', () => {
         withSelectionFixture(fixture => {
-            expect(() => fixture.service.execute({ ...fixture.command(), page_size: 9 })).toThrow(
+            expect(() => fixture.service.execute({ ...fixture.command(), pageSize: 9 })).toThrow(
                 'Customer-selection page request is invalid.'
             );
             expect(() => fixture.service.execute({ ...fixture.command(), page: Number.MAX_SAFE_INTEGER })).toThrow(

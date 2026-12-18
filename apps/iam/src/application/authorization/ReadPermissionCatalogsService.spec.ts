@@ -35,28 +35,28 @@ describe('ReadPermissionCatalogsService', () => {
             expect(service.listCatalogs()).toEqual({
                 items: [
                     {
-                        catalog_namespace: 'crm',
-                        resource_identifier: 'https://api.example.test/crm',
-                        revision: { catalog_version: 3, manifest_sha256: HASH_CRM },
-                        permission_count: 3,
-                        imported_at_ms: 10,
-                        imported_by_operator_user_id: 'operator-1',
+                        catalogNamespace: 'crm',
+                        resourceIdentifier: 'https://api.example.test/crm',
+                        revision: { catalogVersion: 3, manifestSha256: HASH_CRM },
+                        permissionCount: 3,
+                        importedAtMs: 10,
+                        importedByOperatorUserId: 'operator-1',
                     },
                     {
-                        catalog_namespace: 'erp',
-                        resource_identifier: 'https://api.example.test/erp',
-                        revision: { catalog_version: 1, manifest_sha256: HASH_ERP },
-                        permission_count: 0,
-                        imported_at_ms: 20,
-                        imported_by_operator_user_id: null,
+                        catalogNamespace: 'erp',
+                        resourceIdentifier: 'https://api.example.test/erp',
+                        revision: { catalogVersion: 1, manifestSha256: HASH_ERP },
+                        permissionCount: 0,
+                        importedAtMs: 20,
+                        importedByOperatorUserId: null,
                     },
                 ],
-                pagination: { page: 1, page_size: 25, total_items: 2, total_pages: 1 },
+                pagination: { page: 1, pageSize: 25, totalItems: 2, totalPages: 1 },
             });
             expect(numberedPageSchema(PermissionCatalogItemSchema).safeParse(service.listCatalogs()).success).toBe(true);
             expect(service.getCatalog('erp')).toMatchObject({
-                catalog_namespace: 'erp',
-                permission_count: 0,
+                catalogNamespace: 'erp',
+                permissionCount: 0,
             });
         });
     });
@@ -67,25 +67,25 @@ describe('ReadPermissionCatalogsService', () => {
 
             const first = service.listCatalogPermissions('crm', {
                 page: 1,
-                page_size: 10,
+                pageSize: 10,
             });
             const last = service.listCatalogPermissions('crm', {
                 page: 3,
-                page_size: 10,
+                pageSize: 10,
             });
 
             expect(first?.pagination).toEqual({
                 page: 1,
-                page_size: 10,
-                total_items: 30,
-                total_pages: 3,
+                pageSize: 10,
+                totalItems: 30,
+                totalPages: 3,
             });
-            expect(first?.items.map(item => item.permission_id)).toEqual(
-                [...first!.items.map(item => item.permission_id)].sort()
+            expect(first?.items.map(item => item.permissionId)).toEqual(
+                [...first!.items.map(item => item.permissionId)].sort()
             );
-            expect(first?.items[0]).toEqual({ permission_id: 'crm:contact.admin' });
+            expect(first?.items[0]).toEqual({ permissionId: 'crm:contact.admin' });
             expect(last?.items).toHaveLength(10);
-            expect(service.listCatalogPermissions('crm', { page: 4, page_size: 10 })?.items).toEqual([]);
+            expect(service.listCatalogPermissions('crm', { page: 4, pageSize: 10 })?.items).toEqual([]);
 
             for (const namespace of ['unknown', 'bc-iam', 'Bad Name', '', undefined as never]) {
                 expect(service.getCatalog(namespace)).toBeUndefined();
@@ -99,29 +99,29 @@ describe('ReadPermissionCatalogsService', () => {
             expect(service.listCustomerApprovals(ALPHA)).toEqual({
                 items: [
                     {
-                        catalog_namespace: 'crm',
-                        customer_id: ALPHA,
-                        current_revision: { catalog_version: 3, manifest_sha256: HASH_CRM },
-                        approved_permission_count: 2,
-                        approved_at_ms: 30,
-                        approved_by_operator_user_id: 'operator-2',
+                        catalogNamespace: 'crm',
+                        customerId: ALPHA,
+                        currentRevision: { catalogVersion: 3, manifestSha256: HASH_CRM },
+                        approvedPermissionCount: 2,
+                        approvedAtMs: 30,
+                        approvedByOperatorUserId: 'operator-2',
                     },
                     {
-                        catalog_namespace: 'erp',
-                        customer_id: ALPHA,
-                        current_revision: { catalog_version: 1, manifest_sha256: HASH_ERP },
-                        approved_permission_count: 0,
-                        approved_at_ms: 31,
-                        approved_by_operator_user_id: 'operator-2',
+                        catalogNamespace: 'erp',
+                        customerId: ALPHA,
+                        currentRevision: { catalogVersion: 1, manifestSha256: HASH_ERP },
+                        approvedPermissionCount: 0,
+                        approvedAtMs: 31,
+                        approvedByOperatorUserId: 'operator-2',
                     },
                 ],
-                pagination: { page: 1, page_size: 25, total_items: 2, total_pages: 1 },
+                pagination: { page: 1, pageSize: 25, totalItems: 2, totalPages: 1 },
             });
             expect(
                 numberedPageSchema(CustomerCatalogApprovalItemSchema).safeParse(service.listCustomerApprovals(ALPHA)).success
             ).toBe(true);
-            expect(service.listCustomerApprovals(BETA)?.items.map(item => item.catalog_namespace)).toEqual(['crm']);
-            expect(service.listCustomerApprovals('1000000099')?.pagination.total_items).toBe(0); // unknown customer: empty
+            expect(service.listCustomerApprovals(BETA)?.items.map(item => item.catalogNamespace)).toEqual(['crm']);
+            expect(service.listCustomerApprovals('1000000099')?.pagination.totalItems).toBe(0); // unknown customer: empty
             expect(service.listCustomerApprovals('not-a-customer')).toBeUndefined();
         });
     });
@@ -129,14 +129,14 @@ describe('ReadPermissionCatalogsService', () => {
     it('reads one approval and its scope PermissionIds, and answers undefined for anything not approved', () => {
         withFixture(({ service }) => {
             expect(service.getCustomerApproval(ALPHA, 'crm')).toMatchObject({
-                approved_permission_count: 2,
+                approvedPermissionCount: 2,
             });
             expect(service.listCustomerApprovalPermissions(ALPHA, 'crm')?.items).toEqual([
-                { permission_id: 'crm:contact.read' },
-                { permission_id: 'crm:contact.write' },
+                { permissionId: 'crm:contact.read' },
+                { permissionId: 'crm:contact.write' },
             ]);
             expect(service.listCustomerApprovalPermissions(ALPHA, 'erp')?.items).toEqual([]); // approved with zero scopes
-            expect(service.listCustomerApprovalPermissions(BETA, 'crm')?.items).toEqual([{ permission_id: 'crm:contact.read' }]);
+            expect(service.listCustomerApprovalPermissions(BETA, 'crm')?.items).toEqual([{ permissionId: 'crm:contact.read' }]);
 
             for (const [customerId, namespace] of [
                 [BETA, 'erp'], // catalog exists, not approved for this customer
@@ -152,7 +152,7 @@ describe('ReadPermissionCatalogsService', () => {
 
     it('rejects an invalid page request instead of clamping it', () => {
         withFixture(({ service }) => {
-            for (const request of [{ page: 0 }, { page: 1.5 }, { page_size: 9 }, { page_size: 101 }]) {
+            for (const request of [{ page: 0 }, { page: 1.5 }, { pageSize: 9 }, { pageSize: 101 }]) {
                 expect(() => service.listCatalogs(request)).toThrow(TypeError);
                 expect(() => service.listCatalogPermissions('crm', request)).toThrow(TypeError);
                 expect(() => service.listCustomerApprovals(ALPHA, request)).toThrow(TypeError);

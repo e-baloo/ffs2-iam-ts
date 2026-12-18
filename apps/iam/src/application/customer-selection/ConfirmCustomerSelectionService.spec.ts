@@ -181,7 +181,7 @@ describe('ConfirmCustomerSelectionService', () => {
                         { id: CUSTOMER_ALPHA, label: 'Customer Alpha' },
                         { id: CUSTOMER_BETA, label: 'Customer Beta' },
                     ],
-                    pagination: { page: 1, page_size: 25, total_items: 2, total_pages: 1 },
+                    pagination: { page: 1, pageSize: 25, totalItems: 2, totalPages: 1 },
                 },
             });
 

@@ -217,7 +217,7 @@ Catalog imports validate business-BC namespaces and allowed scopes without overw
 
 Define an application source port such as `OrganizationDirectoryPort`, with typed Customer/Tenant lookups, numbered-page lists, and the snapshot data required by the projection. The domain sees canonical references, labels, and statuses, not fixture JSON or HTTP clients.
 
-V1 injects `FakeOrganizationAdapter` with the approved Alpha/Beta dataset described in [storage and projections](04-storage-consistency.md#v1-integrated-fake-organization-source). It makes no network call and creates no separate process or live Organization BC. Source lists honor `page`/`page_size`; application results apply IAM eligibility and scope filtering before pagination.
+V1 injects `FakeOrganizationAdapter` with the approved Alpha/Beta dataset described in [storage and projections](04-storage-consistency.md#v1-integrated-fake-organization-source). It makes no network call and creates no separate process or live Organization BC. Source lists honor `page`/`pageSize`; application results apply IAM eligibility and scope filtering before pagination.
 
 Keep this adapter separate from `DefaultConfigAdapter`: one supplies fixture Customer/Tenant references, the other returns caller-supplied configuration defaults. Neither creates an artificial customer, membership, connection approval, or grant. Do not add Customer/Tenant management CRUD to IAM. A future real source adapter replaces the fake behind the same application port.
 
@@ -225,7 +225,7 @@ Initialize Alpha/Beta's verified phishing-resistant passkey requirement through 
 
 ### HTTP documentation and pagination
 
-Generate OpenAPI from the same Zod v4 schemas used to validate HTTP inputs and responses, and serve the OpenAPI document and Swagger UI publicly in V1. Proposed routes such as `/openapi.json` and `/swagger-ui` remain to be frozen. Qualify the selected generator's handling of Zod v4 refinements, branded identifiers, errors, and NestJS routes before relying on it. Native gRPC remains documented by Protobuf; no HTTP gateway is added merely for Swagger.
+Generate OpenAPI from the same Zod v4 schemas used to validate HTTP inputs and responses, and serve the OpenAPI document and Swagger UI publicly in V1. The routes are `/api-docs` (UI) and `/api-docs/openapi.json` (document), switchable with `IAM_OPENAPI_ENABLED` (ADR-084); `@nestjs/swagger` only serves the document generated from the Zod contracts, with no `@Api*` decorators. Qualify the selected generator's handling of Zod v4 refinements, branded identifiers, errors, and NestJS routes before relying on it. Native gRPC remains documented by Protobuf; no HTTP gateway is added merely for Swagger.
 
 Every resource-collection list, including fake source-port methods, self queries, memberships, roles, directories, and selection, follows [the approved list contract](05-contracts.md#numbered-page-list-contract). Filter by authorized scope before counting/slicing; use stable ordering with canonical-ID tie-breakers and checked offsets. Items and totals must be coherent in one current-state response, with no cross-page snapshot. A single-customer decision counts the entire eligible set, not one page.
 

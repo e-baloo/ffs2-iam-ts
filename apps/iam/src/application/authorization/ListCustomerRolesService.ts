@@ -37,8 +37,8 @@ export class ListCustomerRolesService {
         return this.unitOfWork.runInTransaction(transaction => {
             const { items, totalItems } = transaction.roles.listCustomerRoles({
                 customerId: command.customerId,
-                offset: (request.page - 1) * request.page_size,
-                limit: request.page_size,
+                offset: (request.page - 1) * request.pageSize,
+                limit: request.pageSize,
             });
 
             return buildNumberedPage(
@@ -46,8 +46,8 @@ export class ListCustomerRolesService {
                     Object.freeze({
                         id: role.roleId,
                         name: role.name,
-                        allow_count: role.allowCount,
-                        deny_count: role.denyCount,
+                        allowCount: role.allowCount,
+                        denyCount: role.denyCount,
                     })
                 ),
                 totalItems,

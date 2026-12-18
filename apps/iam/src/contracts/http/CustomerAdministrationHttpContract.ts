@@ -58,7 +58,7 @@ export const MembershipLabelBodySchema = z.strictObject({
 export const MembershipStatusBodySchema = UserStatusBodySchema;
 
 export const CustomerMembershipItemSchema = z.strictObject({
-  user_id: UserIdSchema,
+  userId: UserIdSchema,
   label: z
     .string()
     .nullable()
@@ -66,13 +66,13 @@ export const CustomerMembershipItemSchema = z.strictObject({
       "This customer’s own display label for the member, or null when none was set.",
     ),
   status: z.enum(["active", "suspended"]),
-  created_at_ms: z.number().int().min(0),
+  createdAtMs: z.number().int().min(0),
 });
 
 export const TenantMembershipItemSchema = z.strictObject({
-  user_id: UserIdSchema,
+  userId: UserIdSchema,
   label: z.string().nullable(),
-  created_at_ms: z.number().int().min(0),
+  createdAtMs: z.number().int().min(0),
 });
 
 export type CustomerMembershipListItem = z.input<

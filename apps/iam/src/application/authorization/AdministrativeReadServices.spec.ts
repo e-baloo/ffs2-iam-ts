@@ -35,16 +35,16 @@ describe('ListMembershipsService', () => {
 
             expect(service.listCustomerMemberships({ customerId: ALPHA })).toEqual({
                 items: [
-                    { user_id: 'user-a', label: 'Alice Martin', status: 'active', created_at_ms: 10 },
-                    { user_id: 'user-b', label: null, status: 'suspended', created_at_ms: 11 },
+                    { userId: 'user-a', label: 'Alice Martin', status: 'active', createdAtMs: 10 },
+                    { userId: 'user-b', label: null, status: 'suspended', createdAtMs: 11 },
                 ],
-                pagination: { page: 1, page_size: 25, total_items: 2, total_pages: 1 },
+                pagination: { page: 1, pageSize: 25, totalItems: 2, totalPages: 1 },
             });
-            expect(service.listCustomerMemberships({ customerId: BETA }).items.map(item => item.user_id)).toEqual(['user-b']);
+            expect(service.listCustomerMemberships({ customerId: BETA }).items.map(item => item.userId)).toEqual(['user-b']);
             expect(JSON.stringify(service.listCustomerMemberships({ customerId: ALPHA }))).not.toMatch(/issuer|subject|external/i);
             // Each customer sees only its own label for a shared User.
             expect(service.listCustomerMemberships({ customerId: BETA }).items).toEqual([
-                { user_id: 'user-b', label: 'Bob chez Beta', status: 'active', created_at_ms: 11 },
+                { userId: 'user-b', label: 'Bob chez Beta', status: 'active', createdAtMs: 11 },
             ]);
             expect(JSON.stringify(service.listCustomerMemberships({ customerId: ALPHA }))).not.toContain('Bob chez Beta');
         });
@@ -54,10 +54,10 @@ describe('ListMembershipsService', () => {
         withDatabase(runtime => {
             const service = new ListMembershipsService(runtime);
 
-            expect(service.listCustomerMemberships({ customerId: ALPHA, page: 2, page_size: 10 }).items).toEqual([]);
-            expect(service.listCustomerMemberships({ customerId: ALPHA, page: 2, page_size: 10 }).pagination.total_pages).toBe(1);
+            expect(service.listCustomerMemberships({ customerId: ALPHA, page: 2, pageSize: 10 }).items).toEqual([]);
+            expect(service.listCustomerMemberships({ customerId: ALPHA, page: 2, pageSize: 10 }).pagination.totalPages).toBe(1);
 
-            for (const request of [{ page: 0 }, { page_size: 9 }, { page_size: 101 }]) {
+            for (const request of [{ page: 0 }, { pageSize: 9 }, { pageSize: 101 }]) {
                 expect(() => service.listCustomerMemberships({ customerId: ALPHA, ...request })).toThrow(TypeError);
             }
         });
@@ -67,7 +67,7 @@ describe('ListMembershipsService', () => {
         withDatabase(runtime => {
             const service = new ListMembershipsService(runtime);
             const found = (q: string, customerId = ALPHA) =>
-                service.listCustomerMemberships({ customerId, q }).items.map(item => item.user_id);
+                service.listCustomerMemberships({ customerId, q }).items.map(item => item.userId);
 
             expect(found('alice')).toEqual(['user-a']);
             expect(found('MARTIN')).toEqual(['user-a']);
@@ -76,12 +76,12 @@ describe('ListMembershipsService', () => {
             expect(found('zz')).toEqual([]);
             expect(service.listCustomerMemberships({ customerId: ALPHA, q: 'alice' }).pagination).toEqual({
                 page: 1,
-                page_size: 25,
-                total_items: 1,
-                total_pages: 1,
+                pageSize: 25,
+                totalItems: 1,
+                totalPages: 1,
             });
             // The filter narrows the total too, not only the page.
-            expect(service.listCustomerMemberships({ customerId: ALPHA, q: 'zz', page: 1, page_size: 10 }).pagination.total_items).toBe(0);
+            expect(service.listCustomerMemberships({ customerId: ALPHA, q: 'zz', page: 1, pageSize: 10 }).pagination.totalItems).toBe(0);
         });
     });
 
@@ -95,7 +95,7 @@ describe('ListMembershipsService', () => {
 
             // user-b is labelled only by Beta; Alpha cannot find them by that label, Beta can.
             expect(service.listCustomerMemberships({ customerId: ALPHA, q: 'beta' }).items).toEqual([]);
-            expect(service.listCustomerMemberships({ customerId: BETA, q: 'chez beta' }).items.map(item => item.user_id)).toEqual(['user-b']);
+            expect(service.listCustomerMemberships({ customerId: BETA, q: 'chez beta' }).items.map(item => item.userId)).toEqual(['user-b']);
             // A member with no label never matches any term.
             expect(service.listCustomerMemberships({ customerId: ALPHA, q: 'user' }).items).toEqual([]);
         });
@@ -105,8 +105,8 @@ describe('ListMembershipsService', () => {
         withDatabase(runtime => {
             const service = new ListMembershipsService(runtime);
 
-            expect(service.listTenantMemberships({ customerId: ALPHA, tenantId: 'paris', q: 'ALICE' })?.items.map(item => item.user_id)).toEqual(['user-a']);
-            expect(service.listTenantMemberships({ customerId: ALPHA, tenantId: 'paris', q: 'bob' })?.pagination.total_items).toBe(0);
+            expect(service.listTenantMemberships({ customerId: ALPHA, tenantId: 'paris', q: 'ALICE' })?.items.map(item => item.userId)).toEqual(['user-a']);
+            expect(service.listTenantMemberships({ customerId: ALPHA, tenantId: 'paris', q: 'bob' })?.pagination.totalItems).toBe(0);
             // An unknown tenant stays undefined regardless of the term.
             expect(service.listTenantMemberships({ customerId: ALPHA, tenantId: 'nowhere', q: 'alice' })).toBeUndefined();
 
@@ -122,13 +122,13 @@ describe('ListMembershipsService', () => {
             const service = new ListMembershipsService(runtime);
 
             expect(service.listTenantMemberships({ customerId: ALPHA, tenantId: 'paris' })).toEqual({
-                items: [{ user_id: 'user-a', label: 'Alice Martin', created_at_ms: 12 }],
-                pagination: { page: 1, page_size: 25, total_items: 1, total_pages: 1 },
+                items: [{ userId: 'user-a', label: 'Alice Martin', createdAtMs: 12 }],
+                pagination: { page: 1, pageSize: 25, totalItems: 1, totalPages: 1 },
             });
             // Same tenant slug exists in both customers; each sees only its own members.
             expect(service.listTenantMemberships({ customerId: BETA, tenantId: 'paris' })?.items).toEqual([]);
             // A tenant with no members is an empty page, not a missing tenant.
-            expect(service.listTenantMemberships({ customerId: ALPHA, tenantId: 'lyon' })?.pagination.total_items).toBe(0);
+            expect(service.listTenantMemberships({ customerId: ALPHA, tenantId: 'lyon' })?.pagination.totalItems).toBe(0);
             expect(service.listTenantMemberships({ customerId: ALPHA, tenantId: 'nowhere' })).toBeUndefined();
             expect(service.listTenantMemberships({ customerId: BETA, tenantId: 'lyon' })).toBeUndefined();
             expect(service.listTenantMemberships({ customerId: ALPHA, tenantId: 'Not A Tenant!' })).toBeUndefined();
@@ -143,16 +143,16 @@ describe('ListRoleAssignmentsService', () => {
 
             expect(service.execute({ customerId: ALPHA, roleId: 'r-alpha' })).toEqual({
                 items: [
-                    { principal_kind: 'machine-principal', principal_id: PRINCIPAL, label: null, created_at_ms: 21 },
-                    { principal_kind: 'user', principal_id: 'user-a', label: 'Alice Martin', created_at_ms: 20 },
+                    { principalKind: 'machine-principal', principalId: PRINCIPAL, label: null, createdAtMs: 21 },
+                    { principalKind: 'user', principalId: 'user-a', label: 'Alice Martin', createdAtMs: 20 },
                     // user-b has a Beta label but none in Alpha, the role's owner: it is not borrowed.
-                    { principal_kind: 'user', principal_id: 'user-b', label: null, created_at_ms: 22 },
+                    { principalKind: 'user', principalId: 'user-b', label: null, createdAtMs: 22 },
                 ],
-                pagination: { page: 1, page_size: 25, total_items: 3, total_pages: 1 },
+                pagination: { page: 1, pageSize: 25, totalItems: 3, totalPages: 1 },
             });
             // A tenant-scoped role of the same customer is in scope too.
             expect(service.execute({ customerId: ALPHA, roleId: 'r-paris' })?.items).toEqual([
-                { principal_kind: 'user', principal_id: 'user-a', label: 'Alice Martin', created_at_ms: 23 },
+                { principalKind: 'user', principalId: 'user-a', label: 'Alice Martin', createdAtMs: 23 },
             ]);
         });
     });
@@ -165,18 +165,18 @@ describe('ListRoleAssignmentsService', () => {
             expect(service.execute({ customerId: ALPHA, roleId: 'r-platform' })).toBeUndefined();
             expect(service.execute({ customerId: ALPHA, roleId: 'does-not-exist' })).toBeUndefined();
             expect(service.execute({ customerId: BETA, roleId: 'r-alpha' })).toBeUndefined();
-            expect(service.execute({ customerId: BETA, roleId: 'r-beta' })?.pagination.total_items).toBe(0);
+            expect(service.execute({ customerId: BETA, roleId: 'r-beta' })?.pagination.totalItems).toBe(0);
         });
     });
 
     it('pages assignments across both principal kinds and rejects invalid page requests', () => {
         withDatabase(runtime => {
             const service = new ListRoleAssignmentsService(runtime);
-            const page = service.execute({ customerId: ALPHA, roleId: 'r-alpha', page: 2, page_size: 10 });
+            const page = service.execute({ customerId: ALPHA, roleId: 'r-alpha', page: 2, pageSize: 10 });
 
             expect(page?.items).toEqual([]);
-            expect(page?.pagination.total_items).toBe(3);
-            expect(() => service.execute({ customerId: ALPHA, roleId: 'r-alpha', page_size: 9 })).toThrow(TypeError);
+            expect(page?.pagination.totalItems).toBe(3);
+            expect(() => service.execute({ customerId: ALPHA, roleId: 'r-alpha', pageSize: 9 })).toThrow(TypeError);
         });
     });
 });
@@ -190,15 +190,15 @@ describe('ReadCustomerRoleService', () => {
                 id: 'r-rules',
                 name: 'rules-role',
                 scope: { kind: 'customer' },
-                allow_count: 3,
-                deny_count: 1,
-                created_at_ms: 5,
-                updated_at_ms: 5,
+                allowCount: 3,
+                denyCount: 1,
+                createdAtMs: 5,
+                updatedAtMs: 5,
             });
             expect(service.getRole({ customerId: ALPHA, roleId: 'r-paris' })).toMatchObject({
-                scope: { kind: 'tenant', tenant_id: 'paris' },
-                allow_count: 0,
-                deny_count: 0,
+                scope: { kind: 'tenant', tenantId: 'paris' },
+                allowCount: 0,
+                denyCount: 0,
             });
         });
     });
@@ -226,20 +226,20 @@ describe('ReadCustomerRoleService', () => {
 
             expect(service.listRolePermissions({ customerId: ALPHA, roleId: 'r-rules' })).toEqual({
                 items: [
-                    { permission_id: 'bc-iam:role.read', effect: 'allow' },
-                    { permission_id: 'bc-orders:order.delete', effect: 'deny' },
-                    { permission_id: 'bc-orders:order.read', effect: 'allow' },
-                    { permission_id: 'bc-orders:order.write', effect: 'allow' },
+                    { permissionId: 'bc-iam:role.read', effect: 'allow' },
+                    { permissionId: 'bc-orders:order.delete', effect: 'deny' },
+                    { permissionId: 'bc-orders:order.read', effect: 'allow' },
+                    { permissionId: 'bc-orders:order.write', effect: 'allow' },
                 ],
-                pagination: { page: 1, page_size: 25, total_items: 4, total_pages: 1 },
+                pagination: { page: 1, pageSize: 25, totalItems: 4, totalPages: 1 },
             });
-            expect(service.listRolePermissions({ customerId: ALPHA, roleId: 'r-rules', page: 2, page_size: 10 })).toEqual({
+            expect(service.listRolePermissions({ customerId: ALPHA, roleId: 'r-rules', page: 2, pageSize: 10 })).toEqual({
                 items: [],
-                pagination: { page: 2, page_size: 10, total_items: 4, total_pages: 1 },
+                pagination: { page: 2, pageSize: 10, totalItems: 4, totalPages: 1 },
             });
-            expect(service.listRolePermissions({ customerId: ALPHA, roleId: 'r-alpha' })?.pagination.total_items).toBe(0);
+            expect(service.listRolePermissions({ customerId: ALPHA, roleId: 'r-alpha' })?.pagination.totalItems).toBe(0);
 
-            for (const request of [{ page: 0 }, { page_size: 9 }, { page_size: 101 }]) {
+            for (const request of [{ page: 0 }, { pageSize: 9 }, { pageSize: 101 }]) {
                 expect(() => service.listRolePermissions({ customerId: ALPHA, roleId: 'r-rules', ...request })).toThrow(TypeError);
             }
         });

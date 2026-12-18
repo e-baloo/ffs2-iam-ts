@@ -63,7 +63,7 @@ export class OperatorMachinePrincipalController {
         private readonly reader: ReadMachinePrincipalsService
     ) {}
 
-    /** Creates a customer-bound principal with its first binding; body exactly `{issuer, client_identifier}`. `201`. */
+    /** Creates a customer-bound principal with its first binding; body exactly `{issuer, clientIdentifier}`. `201`. */
     @Post('customers/:customerId/machine-principals')
     @ApiContract(machinePrincipalContracts.create)
     @RequirePlatformOperator({ requireRecentProof: true })
@@ -85,14 +85,14 @@ export class OperatorMachinePrincipalController {
                 return result.status === 'completed'
                     ? {
                           status: 'created',
-                          body: { service_principal_id: result.value.servicePrincipalId, binding_id: result.value.bindingId },
+                          body: { servicePrincipalId: result.value.servicePrincipalId, bindingId: result.value.bindingId },
                       }
                     : result;
             }
         );
     }
 
-    /** Adds the second (overlap) binding of a principal; same body as the creation. `201 {binding_id}`. */
+    /** Adds the second (overlap) binding of a principal; same body as the creation. `201 {bindingId}`. */
     @Post('machine-principals/:servicePrincipalId/bindings')
     @ApiContract(machinePrincipalContracts.addBinding)
     @RequirePlatformOperator({ requireRecentProof: true })
@@ -112,7 +112,7 @@ export class OperatorMachinePrincipalController {
                 const result = service.execute({ servicePrincipalId, ...identity, authenticatedOperator, origin: 'http' });
 
                 return result.status === 'completed'
-                    ? { status: 'created', body: { binding_id: result.value.bindingId } }
+                    ? { status: 'created', body: { bindingId: result.value.bindingId } }
                     : result;
             }
         );
@@ -292,9 +292,9 @@ const sendDenied = (reply: HttpReply, result: DeniedResult): HttpReply => {
         : sendJson(reply, 409, { error: result.reasonCode });
 };
 
-/** Exactly `{issuer, client_identifier}` as strings (the contract schema); blank or NUL values are the use case's call. */
+/** Exactly `{issuer, clientIdentifier}` as strings (the contract schema); blank or NUL values are the use case's call. */
 const readClientIdentity = (body: unknown): ClientIdentity | undefined => {
     const parsed = ClientIdentityBodySchema.safeParse(body);
 
-    return parsed.success ? { issuer: parsed.data.issuer, clientIdentifier: parsed.data.client_identifier } : undefined;
+    return parsed.success ? { issuer: parsed.data.issuer, clientIdentifier: parsed.data.clientIdentifier } : undefined;
 };

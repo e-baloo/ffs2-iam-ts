@@ -349,8 +349,8 @@ export class SqliteRoleRepository implements RoleRepositoryPort {
         }
 
         const total = this.connection
-            .prepare('SELECT count(*) AS total_items FROM role_permissions WHERE role_id = ?')
-            .get(query.roleId) as { readonly total_items: number };
+            .prepare('SELECT count(*) AS totalItems FROM role_permissions WHERE role_id = ?')
+            .get(query.roleId) as { readonly totalItems: number };
         const rows = this.connection
             .prepare('SELECT permission_id, effect FROM role_permissions WHERE role_id = ? ORDER BY permission_id LIMIT ? OFFSET ?')
             .all(query.roleId, query.limit, query.offset) as ReadonlyArray<{
@@ -360,7 +360,7 @@ export class SqliteRoleRepository implements RoleRepositoryPort {
 
         return Object.freeze({
             items: Object.freeze(rows.map(row => Object.freeze({ permissionId: row.permission_id, effect: row.effect }))),
-            totalItems: total.total_items,
+            totalItems: total.totalItems,
         });
     }
 
@@ -387,8 +387,8 @@ export class SqliteRoleRepository implements RoleRepositoryPort {
                              SELECT 'machine-principal', service_principal_id, NULL, created_at_ms
                                FROM service_principal_role_assignments WHERE role_id = ?`;
         const total = this.connection
-            .prepare(`SELECT count(*) AS total_items FROM (${assignments})`)
-            .get(query.customerId, query.roleId, query.roleId) as { readonly total_items: number };
+            .prepare(`SELECT count(*) AS totalItems FROM (${assignments})`)
+            .get(query.customerId, query.roleId, query.roleId) as { readonly totalItems: number };
         const rows = this.connection
             .prepare(`${assignments} ORDER BY principal_kind, principal_id LIMIT ? OFFSET ?`)
             .all(query.customerId, query.roleId, query.roleId, query.limit, query.offset) as ReadonlyArray<{
@@ -409,7 +409,7 @@ export class SqliteRoleRepository implements RoleRepositoryPort {
                     })
                 )
             ),
-            totalItems: total.total_items,
+            totalItems: total.totalItems,
         });
     }
 
@@ -427,8 +427,8 @@ export class SqliteRoleRepository implements RoleRepositoryPort {
         const scopeKey = authorizationScopeKey({ kind: 'customer', customerId: parseCustomerId(query.customerId) });
         // The scope filter runs before both the count and the page, so a total never reveals other customers' roles.
         const total = this.connection
-            .prepare('SELECT count(*) AS total_items FROM roles WHERE scope_key = ?')
-            .get(scopeKey) as { readonly total_items: number };
+            .prepare('SELECT count(*) AS totalItems FROM roles WHERE scope_key = ?')
+            .get(scopeKey) as { readonly totalItems: number };
         const rows = this.connection
             .prepare(
                 `SELECT r.role_id, r.name,
@@ -459,7 +459,7 @@ export class SqliteRoleRepository implements RoleRepositoryPort {
                     })
                 )
             ),
-            totalItems: total.total_items,
+            totalItems: total.totalItems,
         });
     }
 

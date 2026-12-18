@@ -24,7 +24,7 @@ describe('FakeOrganizationAdapter', () => {
                 { id: '1000000001', label: 'Customer Alpha', status: 'active' },
                 { id: '1000000002', label: 'Customer Beta', status: 'active' },
             ],
-            pagination: { page: 1, page_size: 25, total_items: 2, total_pages: 1 },
+            pagination: { page: 1, pageSize: 25, totalItems: 2, totalPages: 1 },
         });
         expect(Object.isFrozen(page)).toBe(true);
         expect(Object.isFrozen(page.items)).toBe(true);
@@ -39,33 +39,33 @@ describe('FakeOrganizationAdapter', () => {
                 { customer_id: '1000000001', slug: 'lyon', label: 'Lyon', status: 'active' },
                 { customer_id: '1000000001', slug: 'paris', label: 'Paris', status: 'active' },
             ],
-            pagination: { page: 1, page_size: 25, total_items: 2, total_pages: 1 },
+            pagination: { page: 1, pageSize: 25, totalItems: 2, totalPages: 1 },
         });
         await expect(adapter.listTenants(parseCustomerId('1000000002'))).resolves.toMatchObject({
             items: [
                 { customer_id: '1000000002', slug: 'marseille', label: 'Marseille' },
                 { customer_id: '1000000002', slug: 'paris', label: 'Paris' },
             ],
-            pagination: { total_items: 2, total_pages: 1 },
+            pagination: { totalItems: 2, totalPages: 1 },
         });
     });
 
     it('uses the approved page defaults, echoes valid out-of-range requests, and reports empty totals', async () => {
         const adapter = new FakeOrganizationAdapter();
 
-        await expect(adapter.listCustomers({ page: 2, page_size: 10 })).resolves.toEqual({
+        await expect(adapter.listCustomers({ page: 2, pageSize: 10 })).resolves.toEqual({
             items: [],
-            pagination: { page: 2, page_size: 10, total_items: 2, total_pages: 1 },
+            pagination: { page: 2, pageSize: 10, totalItems: 2, totalPages: 1 },
         });
-        await expect(adapter.listCustomers({ page: 1, page_size: 100 })).resolves.toMatchObject({
-            pagination: { page: 1, page_size: 100, total_items: 2, total_pages: 1 },
+        await expect(adapter.listCustomers({ page: 1, pageSize: 100 })).resolves.toMatchObject({
+            pagination: { page: 1, pageSize: 100, totalItems: 2, totalPages: 1 },
         });
 
         const emptyAdapter = new FakeOrganizationAdapter({ customers: [], tenants: [] });
 
-        await expect(emptyAdapter.listCustomers({ page: 3, page_size: 10 })).resolves.toEqual({
+        await expect(emptyAdapter.listCustomers({ page: 3, pageSize: 10 })).resolves.toEqual({
             items: [],
-            pagination: { page: 3, page_size: 10, total_items: 0, total_pages: 0 },
+            pagination: { page: 3, pageSize: 10, totalItems: 0, totalPages: 0 },
         });
     });
 
@@ -78,26 +78,26 @@ describe('FakeOrganizationAdapter', () => {
         const dataset: FakeOrganizationDataset = { customers: [...customers].reverse(), tenants: [] };
         const injected = new FakeOrganizationAdapter(dataset);
 
-        await expect(injected.listCustomers({ page: 1, page_size: 10 })).resolves.toMatchObject({
+        await expect(injected.listCustomers({ page: 1, pageSize: 10 })).resolves.toMatchObject({
             items: customers.slice(0, 10),
-            pagination: { page: 1, page_size: 10, total_items: 11, total_pages: 2 },
+            pagination: { page: 1, pageSize: 10, totalItems: 11, totalPages: 2 },
         });
-        await expect(injected.listCustomers({ page: 2, page_size: 10 })).resolves.toMatchObject({
+        await expect(injected.listCustomers({ page: 2, pageSize: 10 })).resolves.toMatchObject({
             items: customers.slice(10),
-            pagination: { page: 2, page_size: 10, total_items: 11, total_pages: 2 },
+            pagination: { page: 2, pageSize: 10, totalItems: 11, totalPages: 2 },
         });
         await expect(new FakeOrganizationAdapter().listCustomers()).resolves.toMatchObject({
-            pagination: { total_items: 2 },
+            pagination: { totalItems: 2 },
         });
     });
 
     it.each([
         [{ page: 0 }, 'Page must be a positive safe integer.'],
         [{ page: 1.5 }, 'Page must be a positive safe integer.'],
-        [{ page: Number.MAX_SAFE_INTEGER, page_size: 100 }, 'Page range exceeds the safe integer range.'],
-        [{ page: 90_071_992_547_410, page_size: 100 }, 'Page range exceeds the safe integer range.'],
-        [{ page_size: 1 }, 'Page size must be an integer from 10 to 100.'],
-        [{ page_size: 101 }, 'Page size must be an integer from 10 to 100.'],
+        [{ page: Number.MAX_SAFE_INTEGER, pageSize: 100 }, 'Page range exceeds the safe integer range.'],
+        [{ page: 90_071_992_547_410, pageSize: 100 }, 'Page range exceeds the safe integer range.'],
+        [{ pageSize: 1 }, 'Page size must be an integer from 10 to 100.'],
+        [{ pageSize: 101 }, 'Page size must be an integer from 10 to 100.'],
     ])('rejects invalid numbered-page request %o', async (request, message) => {
         await expect(new FakeOrganizationAdapter().listCustomers(request)).rejects.toThrow(message);
     });

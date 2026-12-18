@@ -32,8 +32,8 @@ import type { HttpOperationContract } from './HttpOperationContract';
 export const UserStatusBodySchema = z.strictObject({ status: z.enum(['active', 'suspended']) });
 
 export const CatalogRevisionSchema = z.strictObject({
-    catalog_version: z.number().int().min(1),
-    manifest_sha256: z.string().regex(/^[0-9a-f]{64}$/),
+    catalogVersion: z.number().int().min(1),
+    manifestSha256: z.string().regex(/^[0-9a-f]{64}$/),
 });
 
 /**
@@ -51,46 +51,46 @@ export const PermissionCatalogManifestBodySchema = z.strictObject({
 });
 
 export const ImportPermissionCatalogResponseSchema = z.strictObject({
-    catalog_namespace: SlugSchema,
+    catalogNamespace: SlugSchema,
     revision: CatalogRevisionSchema,
     change: z.enum(['created', 'advanced', 'unchanged']),
-    added_permission_ids: z.array(PermissionIdSchema),
-    removed_permission_ids: z.array(PermissionIdSchema),
+    addedPermissionIds: z.array(PermissionIdSchema),
+    removedPermissionIds: z.array(PermissionIdSchema),
 });
 
 /** Exactly the revision the operator reviewed and the complete set of PermissionIds approved (empty allowed). */
 export const CatalogApprovalBodySchema = z.strictObject({
-    expected_revision: CatalogRevisionSchema,
-    permission_ids: z.array(z.string()),
+    expectedRevision: CatalogRevisionSchema,
+    permissionIds: z.array(z.string()),
 });
 
 export const ApprovePermissionCatalogResponseSchema = z.strictObject({
-    catalog_namespace: SlugSchema,
-    customer_id: CustomerIdSchema,
+    catalogNamespace: SlugSchema,
+    customerId: CustomerIdSchema,
     revision: CatalogRevisionSchema,
-    permission_ids: z.array(PermissionIdSchema),
+    permissionIds: z.array(PermissionIdSchema),
     change: z.enum(['created', 'replaced', 'unchanged']),
 });
 
 export const RevokePermissionCatalogApprovalResponseSchema = z.strictObject({
-    catalog_namespace: SlugSchema,
-    customer_id: CustomerIdSchema,
+    catalogNamespace: SlugSchema,
+    customerId: CustomerIdSchema,
     revision: CatalogRevisionSchema,
-    revoked_permission_ids: z.array(PermissionIdSchema),
+    revokedPermissionIds: z.array(PermissionIdSchema),
 });
 
 export const ProvisionCustomerAdministratorResponseSchema = z.strictObject({
-    role_id: UuidV7Schema,
-    user_id: UserIdSchema,
-    role_created: z.boolean(),
+    roleId: UuidV7Schema,
+    userId: UserIdSchema,
+    roleCreated: z.boolean(),
 });
 
 export const PlatformOperatorItemSchema = z.strictObject({
-    user_id: UserIdSchema,
-    binding_status: z.enum(['active', 'revoked']),
-    user_status: z.enum(['active', 'suspended', 'deleted']),
-    created_at_ms: z.number().int().min(0),
-    revoked_at_ms: z.number().int().min(0).nullable(),
+    userId: UserIdSchema,
+    bindingStatus: z.enum(['active', 'revoked']),
+    userStatus: z.enum(['active', 'suspended', 'deleted']),
+    createdAtMs: z.number().int().min(0),
+    revokedAtMs: z.number().int().min(0).nullable(),
 });
 
 export type PlatformOperatorListItem = z.input<typeof PlatformOperatorItemSchema>;

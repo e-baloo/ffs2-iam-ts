@@ -320,11 +320,11 @@ export const SelectionScreen = ({
                         ))}
                     </ul>
                 )}
-                {page !== undefined && page.pagination.total_pages > 1 && (
+                {page !== undefined && page.pagination.totalPages > 1 && (
                     <nav className="selection-pager" aria-label="Pagination des customers">
                         <button className="secondary-button" type="button" disabled={state.busy || page.pagination.page <= 1} onClick={() => void controller.loadSelection(page.pagination.page - 1)}>Précédent</button>
-                        <span>Page {page.pagination.page} / {page.pagination.total_pages}</span>
-                        <button className="secondary-button" type="button" disabled={state.busy || page.pagination.page >= page.pagination.total_pages} onClick={() => void controller.loadSelection(page.pagination.page + 1)}>Suivant</button>
+                        <span>Page {page.pagination.page} / {page.pagination.totalPages}</span>
+                        <button className="secondary-button" type="button" disabled={state.busy || page.pagination.page >= page.pagination.totalPages} onClick={() => void controller.loadSelection(page.pagination.page + 1)}>Suivant</button>
                     </nav>
                 )}
                 <button className="secondary-button login-button" type="button" disabled={state.busy} onClick={() => void controller.cancel()}>Annuler la connexion</button>
