@@ -213,3 +213,10 @@ td strong { color: #46536a; font-size: 10px; font-weight: 600; }
 .selection-list .primary-button { padding: 8px 14px; font-size: 12px; }
 .selection-pager { margin-top: 14px; display: flex; align-items: center; justify-content: space-between; color: #7f8a9e; font-size: 12px; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Real-session administration views */
+.inline-form { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.inline-form input { min-width: 12rem; }
+.panel-toolbar { padding: 0 20px 12px; }
+.row-actions { display: flex; gap: 12px; flex-wrap: wrap; }
+.subheading { margin: 16px 20px 4px; font-size: 0.95rem; }

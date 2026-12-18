@@ -10,10 +10,13 @@
  * See LICENSE.md for the full license terms.
  */
 
-import { useEffect, useState, type ReactElement } from 'react';
+import { Fragment, useEffect, useState, type ReactElement } from 'react';
 import type { RealSessionController, RealSessionMessage, RealSessionState } from './iam/RealSessionController';
 import { useRealSession } from './iam/useRealSession';
 import type { SelectionPage } from './iam/IamApi';
+import { PanelHeading, StatCard, StatusPill } from './components';
+import type { AdminClient } from './iam/AdminApi';
+import { AuditUnavailable, MembersView, RealOverview, RolesView } from './iam/AdminViews';
 import {
     SAMPLE_ACCESS,
     SAMPLE_ADMIN,
@@ -36,9 +39,17 @@ const NAVIGATION: ReadonlyArray<{ readonly id: AdminView; readonly label: string
     { id: 'audit', label: 'Journal d’audit', icon: '≋' },
 ];
 
+const REAL_NAVIGATION: ReadonlyArray<{ readonly id: AdminView; readonly label: string; readonly icon: string }> = [
+    { id: 'overview', label: 'Vue d’ensemble', icon: '⌂' },
+    { id: 'members', label: 'Membres', icon: '♙' },
+    { id: 'roles', label: 'Rôles & permissions', icon: '◇' },
+    { id: 'audit', label: 'Journal d’audit', icon: '≋' },
+];
+
 const VIEW_TITLES: Record<AdminView, { readonly title: string; readonly description: string }> = {
     overview: { title: 'Vue d’ensemble', description: 'Un aperçu des identités et des accès IAM.' },
     users: { title: 'Utilisateurs', description: 'Identités provisionnées dans l’échantillon IAM.' },
+    members: { title: 'Membres', description: 'Les membres du customer de votre session, lus depuis IAM.' },
     access: { title: 'Accès clients', description: 'Appartenances et rôles par customer.' },
     roles: { title: 'Rôles & permissions', description: 'Rôles d’administration et périmètres associés.' },
     audit: { title: 'Journal d’audit', description: 'Exemples d’événements IAM — données fictives.' },
@@ -57,9 +68,11 @@ const MESSAGES: Record<RealSessionMessage, string> = {
 type AdminSampleAppProps = {
     /** Present only when the page can reach IAM on its own origin; absent, the app is the simulated demo alone. */
     readonly session?: RealSessionController;
+    /** IAM administrator reads and writes for the signed-in customer; without it a real session still shows the synthetic views. */
+    readonly admin?: AdminClient;
 };
 
-export const AdminSampleApp = ({ session }: AdminSampleAppProps = {}): ReactElement => {
+export const AdminSampleApp = ({ session, admin }: AdminSampleAppProps = {}): ReactElement => {
     const [isDemoSession, setIsDemoSession] = useState(false);
     const [activeView, setActiveView] = useState<AdminView>('overview');
     const real = useRealSession(session);
@@ -90,6 +103,7 @@ export const AdminSampleApp = ({ session }: AdminSampleAppProps = {}): ReactElem
                     busy: real.busy,
                     ...(real.message === undefined ? {} : { message: real.message }),
                     onSwitchCustomer: customerId => void session.switchCustomer(customerId),
+                    ...(admin === undefined ? {} : { admin }),
                 }}
             />
         );
@@ -170,6 +184,8 @@ type RealSessionInfo = {
     readonly busy: boolean;
     readonly message?: RealSessionMessage;
     readonly onSwitchCustomer: (customerId: string) => void;
+    /** Present when the views read IAM; absent, the synthetic views stay. */
+    readonly admin?: AdminClient;
 };
 
 type AdminConsoleProps = {
@@ -182,6 +198,8 @@ type AdminConsoleProps = {
 
 export const AdminConsole = ({ activeView, onNavigate, onSignOut, realSession }: AdminConsoleProps): ReactElement => {
     const page = VIEW_TITLES[activeView];
+    const admin = realSession?.admin;
+    const navigation = admin === undefined ? NAVIGATION : REAL_NAVIGATION;
 
     return (
         <div className="console-layout">
@@ -190,7 +208,7 @@ export const AdminConsole = ({ activeView, onNavigate, onSignOut, realSession }:
                 <div className="sidebar-divider" />
                 <p className="nav-caption">ADMINISTRATION</p>
                 <nav aria-label="Navigation principale">
-                    {NAVIGATION.map((item) => (
+                    {navigation.map((item) => (
                         <button
                             className={`nav-item${activeView === item.id ? ' nav-item-active' : ''}`}
                             key={item.id}
@@ -204,7 +222,7 @@ export const AdminConsole = ({ activeView, onNavigate, onSignOut, realSession }:
                     ))}
                 </nav>
                 <div className="sidebar-bottom">
-                    <div className="environment-pill"><span /> Mode échantillon</div>
+                    <div className="environment-pill"><span /> {admin === undefined ? 'Mode échantillon' : 'Session IAM'}</div>
                     <span className="sidebar-version">Prototype local · v0.1</span>
                 </div>
             </aside>
@@ -213,10 +231,19 @@ export const AdminConsole = ({ activeView, onNavigate, onSignOut, realSession }:
                 <header className="topbar">
                     <div className="breadcrumb"><span>IAM</span><span className="breadcrumb-separator">/</span>{page.title}</div>
                     <div className="topbar-actions">
-                        <span className="sample-badge"><span /> Données fictives</span>
+                        <span className="sample-badge"><span /> {admin === undefined ? 'Données fictives' : 'Données IAM'}</span>
                         <button className="profile-button" type="button" onClick={onSignOut} aria-label={realSession === undefined ? 'Quitter l’échantillon' : 'Se déconnecter d’IAM'}>
-                            <span className="avatar">MD</span>
-                            <span className="profile-name">{SAMPLE_ADMIN.name}<small>{SAMPLE_ADMIN.role}</small></span>
+                            {admin === undefined ? (
+                                <>
+                                    <span className="avatar">MD</span>
+                                    <span className="profile-name">{SAMPLE_ADMIN.name}<small>{SAMPLE_ADMIN.role}</small></span>
+                                </>
+                            ) : (
+                                <>
+                                    <span className="avatar">IA</span>
+                                    <span className="profile-name">Session IAM<small>Customer {realSession?.customerId ?? 'inconnu'}</small></span>
+                                </>
+                            )}
                             <span className="profile-chevron" aria-hidden="true">⌄</span>
                         </button>
                     </div>
@@ -226,6 +253,8 @@ export const AdminConsole = ({ activeView, onNavigate, onSignOut, realSession }:
                     <span className="sample-banner-icon" aria-hidden="true">!</span>
                     {realSession === undefined ? (
                         <p><strong>Session d’échantillon simulée.</strong> Aucun appel n’est envoyé à Logto ou à IAM; toutes les données affichées sont fictives.</p>
+                    ) : admin !== undefined ? (
+                        <p><strong>Session IAM réelle.</strong> Les membres et les rôles sont lus depuis IAM avec votre jeton, pour le customer de la session. Le journal d’audit n’a pas encore de route de lecture.</p>
                     ) : (
                         <p><strong>Session IAM réelle.</strong> Seule l’authentification est réelle : IAM n’expose pas encore de routes de lecture d’administration, donc les données affichées restent fictives.</p>
                     )}
@@ -239,14 +268,28 @@ export const AdminConsole = ({ activeView, onNavigate, onSignOut, realSession }:
                             <h1>{page.title}</h1>
                             <p className="page-description">{page.description}</p>
                         </div>
-                        <div className="heading-meta"><span className="status-dot" /> Environnement de démonstration</div>
+                        {admin === undefined && <div className="heading-meta"><span className="status-dot" /> Environnement de démonstration</div>}
                     </div>
-                    {activeView === 'overview' && <OverviewView onNavigate={onNavigate} />}
-                    {activeView === 'users' && <UsersView />}
-                    {activeView === 'access' && <AccessView />}
-                    {activeView === 'roles' && <RolesView />}
-                    {activeView === 'audit' && <AuditView />}
-                    <footer className="content-footer">FFS2 IAM Sample <span>·</span> Interface de démonstration uniquement</footer>
+                    {admin === undefined ? (
+                        <>
+                            {activeView === 'overview' && <OverviewView onNavigate={onNavigate} />}
+                            {activeView === 'users' && <UsersView />}
+                            {activeView === 'access' && <AccessView />}
+                            {activeView === 'roles' && <SampleRolesView />}
+                            {activeView === 'audit' && <AuditView />}
+                        </>
+                    ) : (
+                        // A new customer means a new token and new data: remount so nothing of the old customer stays on screen.
+                        <Fragment key={realSession?.customerId ?? 'unknown'}>
+                            {activeView === 'overview' && (
+                                <RealOverview client={admin} customerId={realSession?.customerId} onNavigate={onNavigate} />
+                            )}
+                            {activeView === 'members' && <MembersView client={admin} />}
+                            {activeView === 'roles' && <RolesView client={admin} />}
+                            {activeView === 'audit' && <AuditUnavailable />}
+                        </Fragment>
+                    )}
+                    <footer className="content-footer">FFS2 IAM Sample <span>·</span> {admin === undefined ? 'Interface de démonstration uniquement' : 'Console de démonstration branchée sur IAM'}</footer>
                 </main>
             </div>
         </div>
@@ -387,7 +430,7 @@ const AccessView = (): ReactElement => (
     </section>
 );
 
-const RolesView = (): ReactElement => (
+const SampleRolesView = (): ReactElement => (
     <section className="panel table-panel">
         <PanelHeading title="Rôles enregistrés" subtitle="Périmètres et comptes fictifs" />
         <div className="table-scroll"><RolesTable roles={SAMPLE_ROLES} /></div>
@@ -401,22 +444,6 @@ const AuditView = (): ReactElement => (
         <div className="table-scroll"><AuditTable entries={SAMPLE_AUDIT} /></div>
         <div className="table-note">Aucun événement réel n’est enregistré ni consulté.</div>
     </section>
-);
-
-const StatCard = ({ label, value, detail, icon, tone }: { readonly label: string; readonly value: string; readonly detail: string; readonly icon: string; readonly tone: string }): ReactElement => (
-    <article className="stat-card">
-        <div className={`stat-icon stat-icon-${tone}`} aria-hidden="true">{icon}</div>
-        <span className="stat-label">{label}</span>
-        <strong className="stat-value">{value}</strong>
-        <span className="stat-detail">{detail}</span>
-    </article>
-);
-
-const PanelHeading = ({ title, subtitle, action, onAction }: { readonly title: string; readonly subtitle: string; readonly action?: string; readonly onAction?: () => void }): ReactElement => (
-    <div className="panel-heading">
-        <div><h2>{title}</h2><p>{subtitle}</p></div>
-        {action !== undefined && onAction !== undefined && <button className="text-button" type="button" onClick={onAction}>{action}<span aria-hidden="true"> →</span></button>}
-    </div>
 );
 
 const UsersTable = ({ users }: { readonly users: readonly SampleUser[] }): ReactElement => (
@@ -445,10 +472,6 @@ const AuditTable = ({ entries, compact = false }: { readonly entries: readonly S
         <thead><tr><th>Événement</th><th>Acteur</th><th>Cible</th>{!compact && <th>Heure</th>}<th>Résultat</th></tr></thead>
         <tbody>{entries.map((entry, index) => <tr key={`${entry.action}-${entry.time}-${index}`}><td><strong>{entry.action}</strong></td><td>{entry.actor}</td><td>{entry.target}</td>{!compact && <td className="time-cell">{entry.time}</td>}<td><span className={`result-pill${entry.result === 'Refusé' ? ' result-denied' : ''}`}><span />{entry.result}</span></td></tr>)}</tbody>
     </table>
-);
-
-const StatusPill = ({ status }: { readonly status: string }): ReactElement => (
-    <span className={`table-status ${status === 'Actif' ? 'status-active' : status === 'Suspendu' ? 'status-suspended' : 'status-pending'}`}><span />{status}</span>
 );
 
 const Brand = (): ReactElement => (

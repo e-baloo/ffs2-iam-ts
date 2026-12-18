@@ -10,7 +10,7 @@
  * See LICENSE.md for the full license terms.
  */
 
-export type AdminView = 'overview' | 'users' | 'access' | 'roles' | 'audit';
+export type AdminView = 'overview' | 'members' | 'users' | 'access' | 'roles' | 'audit';
 
 export type SampleUser = {
     readonly id: string;

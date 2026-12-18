@@ -227,6 +227,24 @@ export class RealSessionController {
         this.endSession(undefined);
     }
 
+    /**
+     * Runs a Bearer call for the views. A rejected token is replaced once; when no session is left, every tab
+     * returns to the sign-in (`session-expired`) and the call answers `undefined`.
+     */
+    readonly request = async <T extends Readonly<{ status: string }>>(
+        call: (accessToken: string) => Promise<T>
+    ): Promise<T | undefined> => {
+        const result = await this.authenticated(call);
+
+        // Still refused after the one replacement (or no token at all): the session is gone for every tab.
+        if ((result === undefined || result.status === 'unauthenticated') && this.state.phase === 'signed-in') {
+            this.deps.coordinator.clear();
+            this.endSession('session-expired');
+        }
+
+        return result;
+    };
+
     /** A call that needs a Bearer token; one rejected token is replaced once (across tabs) and retried once. */
     private async authenticated<T extends Readonly<{ status: string }>>(
         call: (accessToken: string) => Promise<T>

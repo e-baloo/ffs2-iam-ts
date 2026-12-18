@@ -173,6 +173,32 @@ describe('RealSessionController', () => {
         expect(hopeless.storage.data.has(REAL_SESSION_FLAG)).toBe(false);
     });
 
+    it('runs view requests with the session token and ends every tab when the token stays refused', async () => {
+        const live = setup({ flag: true, token: ALPHA_TOKEN, replacement: BETA_TOKEN.accessToken });
+        await live.controller.start();
+        const call = vi.fn(async (token: string) => ({ status: token === ALPHA_TOKEN ? 'unauthenticated' : 'ok' }));
+
+        await expect(live.controller.request(call)).resolves.toEqual({ status: 'ok' });
+        expect(call).toHaveBeenNthCalledWith(1, ALPHA_TOKEN);
+        expect(call).toHaveBeenNthCalledWith(2, BETA_TOKEN.accessToken);
+        expect(live.controller.getState()).toMatchObject({ phase: 'signed-in' });
+
+        const refused = setup({ flag: true, token: ALPHA_TOKEN, replacement: BETA_TOKEN.accessToken });
+        await refused.controller.start();
+
+        await expect(refused.controller.request(async () => ({ status: 'unauthenticated' }))).resolves.toEqual({ status: 'unauthenticated' });
+        expect(refused.coordinator.clear).toHaveBeenCalledOnce();
+        expect(refused.controller.getState()).toEqual({ phase: 'idle', message: 'session-expired' });
+        expect(refused.storage.data.has(REAL_SESSION_FLAG)).toBe(false);
+
+        const none = setup({ flag: true, token: ALPHA_TOKEN });
+        await none.controller.start();
+        none.coordinator.getAccessToken.mockResolvedValueOnce(undefined);
+
+        await expect(none.controller.request(async () => ({ status: 'ok' }))).resolves.toBeUndefined();
+        expect(none.controller.getState()).toEqual({ phase: 'idle', message: 'session-expired' });
+    });
+
     it('signs out for every tab, using a stale token when no fresh one exists and skipping IAM with none', async () => {
         const fresh = setup({ flag: true, token: ALPHA_TOKEN });
         await fresh.controller.start();

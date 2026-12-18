@@ -14,6 +14,7 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { createBrowserSessionCoordinator } from '@ffs2/iam-browser-client';
 import { AdminSampleApp } from './App';
+import { createAdminApi, createAdminClient } from './iam/AdminApi';
 import { createIamApi } from './iam/IamApi';
 import { RealSessionController } from './iam/RealSessionController';
 import './styles.css';
@@ -47,9 +48,13 @@ const createRealSession = (): RealSessionController | undefined => {
 };
 
 const session = createRealSession();
+const admin =
+    session === undefined
+        ? undefined
+        : createAdminClient(createAdminApi(globalThis.fetch.bind(globalThis)), session.request);
 
 createRoot(rootElement).render(
     <React.StrictMode>
-        <AdminSampleApp {...(session === undefined ? {} : { session })} />
+        <AdminSampleApp {...(session === undefined ? {} : { session })} {...(admin === undefined ? {} : { admin })} />
     </React.StrictMode>
 );
