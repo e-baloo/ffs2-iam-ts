@@ -17,7 +17,7 @@ Pure customer/tenant membership and lifecycle invariants, a default-deny scoped-
 
 Ordinary Keycloak login (Authorization Code + PKCE, state, nonce, `prompt=login` with `max_age=0`) through `HumanLoginController`, with `__Host-` cookies and exact-Origin checks on mutations. A verified passkey proof must carry the private AMR marker and be younger than 300 000 ms (conservative, with clock-uncertainty and one-second timestamp resolution), and is rechecked at every effect point. The callback resolves only an exact, pre-provisioned `(issuer, sub)` identity; customer selection (list, confirm, cancel; automatic confirmation when one customer is eligible) creates the session, an RS256 access token (`iss/aud/sub/sid/cid/epoch/iat/nbf/exp`) and an opaque refresh family stored as SHA-256 digests. Refresh (cookie, signed before consumption, replay revokes the family), logout (Bearer, session and family together) and global customer switch (epoch advance, every earlier session revoked) are routes with their audit/outbox events. Per-customer OIDC-connection approvals and the closed `webauthn_uv_v1` assurance policy gate eligibility (migration 009). A provider outage is answered `503` with `Retry-After: 30` at the callback (ADR-089); the Keycloak SSO session is deliberately not ended at logout (ADR-088).
 
-Signing keys: a restricted absolute-path PEM signer and a local keyring of 1–16 public RS256 keys; a trusted manifest reloaded atomically on `SIGHUP` (a failed reload keeps the last-known-good pair, with generic stderr messages and no audit). The keyring is published read-only at `GET /.well-known/jwks.json` (ADR-090, `Cache-Control: public, max-age=300`, no discovery document or key push).
+Signing keys: a restricted absolute-path PEM signer and a local keyring of 1–16 public RS256 keys; a trusted manifest reloaded atomically on `SIGHUP`, which does not stop the process (ADR-092; a failed reload keeps the last-known-good pair, with generic stderr messages and no audit). The keyring is published read-only at `GET /.well-known/jwks.json` (ADR-090, `Cache-Control: public, max-age=300`, no discovery document or key push).
 
 ### Platform operators
 
@@ -59,13 +59,14 @@ All on the isolated Keycloak `26.8.2` at port 18081 (realm `iam-passkey-test`, s
 - Normal login end to end in Chrome with a virtual WebAuthn authenticator: selection, members and roles reads, switch, reload refresh, logout, refresh rotation and replay; token expiry; stopping Keycloak (established sessions keep working, new logins fail safely) (2026-12-18).
 - Operator login and the `/operator` routes, including the two-person catalog rule and fresh-proof expiry (2026-12-18).
 - Machine token exchange, `POST /oauth2/token`, its edge cases (secret rotation, binding overlap, paused and faulty provider) and the published JWKS (2026-12-18).
+- Key rotation by `SIGHUP` with the old and new `kid` overlapping, then the old key retired (customer, operator and machine tokens, published JWKS, refused reload), and the `503` + `Retry-After: 30` answer of the human and operator callbacks against a stopped Keycloak (2026-12-18, ADR-092; the first run found that `SIGHUP` also shut the process down).
 - Account-disablement synchronization: suspension within seconds with sessions revoked, no reactivation, no action during a provider outage (2026-12-18).
 
 ## Not delivered or not qualified
 
 - **Business routes.** IAM has no business resource routes; the customer-facing surface is IAM administration only. Consuming BCs verify IAM tokens locally from the published JWKS; no consuming-API qualification exists.
 - **Browser TLS trust** (Chrome and the passkey origin) is deferred (decision 2026-12-15). The production Keycloak profile (image, domain/TLS/RP ID, realm, keys, account and passkey policy) is undefined.
-- **Not re-run live:** the `SIGHUP` key reload end to end, the `503` callback answer against a stopped Keycloak after ADR-089, multi-tab refresh in real tabs, high load over HTTP/TLS with real signing.
+- **Not re-run live:** multi-tab refresh in real tabs, high load over HTTP/TLS with real signing.
 - **Organization:** no real source, transport, snapshot/watermark/resync, inbox or quarantine bound; Entra ID/Google adapters are future and do not qualify Keycloak.
 - **Transport:** no NATS/JetStream adapter, no gRPC/Protobuf and no mTLS or BC-identity mapping (the `x-ffs2-coordination-id` helpers are not wired to a transport). No audit publication mapping exists for any event.
 - **Authorization gaps:** resource ownership, per-permission scope levels, decision audit and receipts, and cache use (a bounded in-process cache primitive exists, no TTL or key contract is qualified).
@@ -75,12 +76,12 @@ All on the isolated Keycloak `26.8.2` at port 18081 (realm `iam-passkey-test`, s
 
 ## Verification
 
-`pnpm check` (pnpm `12.15.0`) on 2026-12-18: IAM type-check and 1 265 tests in 168 files, the React sample and browser-client suites, and the production builds, all passing. Live runs never touched a durable IAM database; the optional load suite is `pnpm qualify:load` (ADR-082).
+`pnpm check` (pnpm `12.15.0`) on 2026-12-18: IAM type-check and 1 267 tests in 169 files, the React sample and browser-client suites, and the production builds, all passing. Live runs never touched a durable IAM database; the optional load suite is `pnpm qualify:load` (ADR-082).
 
 ## Next implementation gates
 
 1. Keep business routes closed until a consuming BC needs them; do not claim gRPC/mTLS support from the correlation-only helpers.
 2. Decide the Organization source, transport and resync contract before extending the projection; freeze label Unicode and snapshot/recreation semantics first.
-3. Qualify what remains live: key rotation by `SIGHUP`, the callback `503`, real tabs, and the production Keycloak profile with browser TLS trust.
+3. Qualify what remains live: real tabs, HTTP/TLS load, and the production Keycloak profile with browser TLS trust.
 4. Complete the contract-gated audit/outbox events and the NATS adapter only after the event format and every BC producer are approved.
 5. Continue vertical slices in the [roadmap](07-roadmap.md) order with acceptance tests; do not expose unauthenticated registration or provisioning shortcuts.

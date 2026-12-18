@@ -17,12 +17,13 @@ import { AppModule } from './app.module';
 import { publishApiDocumentation } from './adapters/inbound/http/ApiDocumentation';
 import { buildIamOpenApiDocument } from './adapters/inbound/http/IamOpenApiDocument';
 import { readOpenApiPublicationConfiguration } from './adapters/outbound/config/OpenApiPublicationConfiguration';
+import { selectShutdownSignals } from './adapters/outbound/config/ShutdownSignalConfiguration';
 
 const port = readPort(process.env.PORT);
 const openApi = readOpenApiPublicationConfiguration();
 const app = await NestFactory.create(AppModule, new FastifyAdapter(), { bufferLogs: true });
 
-app.enableShutdownHooks();
+app.enableShutdownHooks(selectShutdownSignals(process.env));
 publishApiDocumentation(app, openApi.enabled ? buildIamOpenApiDocument() : {}, openApi.enabled);
 await app.listen(port, '0.0.0.0');
 
