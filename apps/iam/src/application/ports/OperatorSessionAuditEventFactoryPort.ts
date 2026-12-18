@@ -15,6 +15,7 @@ import type { CustomerSessionAuditContext } from './CustomerSessionAuditEventFac
 
 export type OperatorSessionAuditContext = CustomerSessionAuditContext;
 export type OperatorSessionCreationDenialReason =
+    | 'identity-unavailable'
     | 'resolved-session-deadline-expired'
     | 'operator-session-creation-unavailable'
     | 'authentication-proof-stale'

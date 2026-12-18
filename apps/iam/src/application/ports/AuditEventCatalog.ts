@@ -122,6 +122,7 @@ export const AUDIT_EVENT_CATALOG = Object.freeze({
     'session.refresh.replay_detected': Object.freeze(['refresh-credential-reuse'] as const),
     'session.operator.created': Object.freeze(['completed'] as const),
     'session.operator.creation_denied': Object.freeze([
+        'identity-unavailable',
         'resolved-session-deadline-expired',
         'operator-session-creation-unavailable',
         'authentication-proof-stale',

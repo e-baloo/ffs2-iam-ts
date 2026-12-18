@@ -14,7 +14,6 @@ import type { AuthenticationEvidencePort, VerifiedAuthenticationEvidence } from 
 import { isAuthenticationProofFreshAt } from './AuthenticationProof';
 import type { ClockPort } from '../ports/ClockPort';
 import type { CustomerSelectionAuditContext } from '../ports/CustomerSelectionAuditEventFactoryPort';
-import type { CustomerLoginRefusalRecorderPort } from './RecordCustomerLoginRefusalService';
 import type { OidcAuthorizationCodeExchangePort } from '../ports/OidcAuthorizationCodeExchangePort';
 import type { OidcLoginTransactionPort } from '../ports/OidcLoginTransactionPort';
 import { OidcProviderUnavailableError } from '../ports/OidcProviderUnavailableError';
@@ -22,6 +21,14 @@ import type {
     ExistingUserForLoginResolution,
     ResolveExistingUserForLoginService,
 } from '../identities/ResolveExistingUserForLoginService';
+
+/** Best-effort evidence of a login refused after verified provider evidence; one implementation per surface. */
+export type LoginRefusalRecorderPort = {
+    record(
+        reasonCode: 'identity-unavailable' | 'authentication-proof-stale',
+        context: CustomerSelectionAuditContext
+    ): void;
+};
 
 export type CompleteKeycloakHumanLoginCallbackCommand = {
     readonly state: string;
@@ -72,7 +79,7 @@ export class CompleteKeycloakHumanLoginCallbackService {
         private readonly resolveExistingUser: Pick<ResolveExistingUserForLoginService, 'execute'>,
         private readonly clock: ClockPort,
         /** Records refusals that happen after the provider evidence is verified; never before (ADR-093). */
-        private readonly refusals?: CustomerLoginRefusalRecorderPort
+        private readonly refusals?: LoginRefusalRecorderPort
     ) {}
 
     async execute(command: CompleteKeycloakHumanLoginCallbackCommand): Promise<CompletedKeycloakHumanLogin> {

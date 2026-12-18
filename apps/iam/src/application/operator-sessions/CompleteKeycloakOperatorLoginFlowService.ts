@@ -47,7 +47,7 @@ export class CompleteKeycloakOperatorLoginFlowService {
     ) {}
 
     async execute(command: CompleteKeycloakOperatorLoginFlowCommand): Promise<CompleteKeycloakOperatorLoginFlowResult> {
-        const completedLogin = await this.callback.execute(command.callback);
+        const completedLogin = await this.callback.execute({ ...command.callback, auditContext: command.auditContext });
 
         return this.sessions.execute({
             userId: completedLogin.userId,

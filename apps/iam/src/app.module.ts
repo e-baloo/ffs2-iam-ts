@@ -166,6 +166,7 @@ import { BootstrapFirstPlatformOperatorService } from './application/bootstrap/B
 import { CompleteKeycloakAuthorizationCallbackService } from './application/authentication/CompleteKeycloakAuthorizationCallbackService';
 import { KeycloakBootstrapFlow } from './application/authentication/KeycloakBootstrapFlow';
 import type { KeycloakBootstrapFlowPort } from './application/authentication/KeycloakBootstrapFlowPort';
+import { RecordOperatorLoginRefusalService } from './application/operator-sessions/RecordOperatorLoginRefusalService';
 import { RecordCustomerLoginRefusalService } from './application/authentication/RecordCustomerLoginRefusalService';
 import { CompleteKeycloakHumanLoginCallbackService } from './application/authentication/CompleteKeycloakHumanLoginCallbackService';
 import { CompleteKeycloakHumanLoginFlowService } from './application/authentication/CompleteKeycloakHumanLoginFlowService';
@@ -377,12 +378,14 @@ const KEYCLOAK_OPERATOR_LOGIN_FLOW_PROVIDER = {
         COMMON_DI_TOKENS.CLOCK,
         IAM_DI_TOKENS.OPERATOR_SESSION_CREATOR,
         IAM_DI_TOKENS.HUMAN_HTTP_CONFIGURATION,
+        IAM_DI_TOKENS.OPERATOR_SESSION_AUDIT_EVENTS,
     ],
     useFactory: (
         unitOfWork: IamUnitOfWorkPort,
         clock: ClockPort,
         sessions: CreateOperatorSessionService | null,
-        httpConfiguration: HumanHttpConfiguration | null
+        httpConfiguration: HumanHttpConfiguration | null,
+        operatorSessionAuditEvents: OperatorSessionAuditEventFactoryPort
     ): KeycloakOperatorLoginFlowPort | null => {
         const configuration = readKeycloakOperatorLoginConfiguration();
 
@@ -436,7 +439,8 @@ const KEYCLOAK_OPERATOR_LOGIN_FLOW_PROVIDER = {
                 allowInsecureLocalhost: configuration.allowInsecureLocalhost,
             }),
             new ResolveExistingUserForLoginService(unitOfWork),
-            clock
+            clock,
+            new RecordOperatorLoginRefusalService(unitOfWork, clock, operatorSessionAuditEvents)
         );
         const flow = new CompleteKeycloakOperatorLoginFlowService(callback, sessions);
 
