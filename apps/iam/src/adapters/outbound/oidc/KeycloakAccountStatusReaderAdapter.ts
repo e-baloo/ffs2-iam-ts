@@ -34,7 +34,8 @@ const UserRepresentationSchema = z.object({ id: z.string().min(1).max(128), enab
 
 /**
  * Reads one human account's `enabled` flag through the Keycloak Admin REST API with a dedicated read-only
- * client (`client_credentials`, realm-management `view-users` only). Every failure that is not an authoritative
+ * client (`client_credentials`, realm-management `view-users` only; on Keycloak 26.8 the client must also carry the
+ * `kc-admin-api` default client scope, which adds the Admin API audience, or every read is a 401). Every failure that is not an authoritative
  * answer about that exact subject is `unavailable` (or `not-found` for a 404), never `disabled`. The admin
  * token is an in-memory, single-flight cache; it is never logged, persisted, or returned.
  */
