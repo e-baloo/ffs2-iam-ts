@@ -61,7 +61,7 @@ export const machineTokenContracts = {
   issue: {
     summary: "Exchange machine client credentials for a short-lived IAM access token.",
     description:
-      "OAuth 2.0 `client_credentials` (RFC 6749 §4.4) with one exact `resource` (RFC 8707). The client authenticates with HTTP Basic; credentials in the body are refused. The token is signed by IAM, lasts five minutes, is bound to the one `resource` and carries the requested PermissionIds as a ceiling only: IAM RBAC stays the final decision. No refresh token is issued. Every answer is `Cache-Control: no-store`. Failures carry only an `error` code. A request whose media type is not a form is refused by the HTTP layer before this route runs. Rate limiting by client or address is enforced by the reverse proxy, not by IAM.",
+      "OAuth 2.0 `client_credentials` (RFC 6749 §4.4) with one exact `resource` (RFC 8707). The client authenticates with HTTP Basic; credentials in the body are refused. The token is signed by IAM, lasts five minutes, is bound to the one `resource` and carries the requested PermissionIds as a ceiling only: IAM RBAC stays the final decision. No refresh token is issued. Every answer is `Cache-Control: no-store`. Failures carry only an `error` code. Any other request media type is `invalid_request` as well. Rate limiting by client or address is enforced by the reverse proxy, not by IAM.",
     authentication: ["machineClientBasic"],
     body: MachineTokenRequestSchema,
     bodyMediaType: "application/x-www-form-urlencoded",

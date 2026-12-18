@@ -38,7 +38,7 @@ type FastifyLike = {
 };
 
 type PreParsingHook = (
-    request: { headers: Record<string, string | string[] | undefined>; url: string },
+    request: { method: string; headers: Record<string, string | string[] | undefined>; url: string },
     reply: HttpReply,
     payload: NodeJS.ReadableStream,
     done: (error: Error | null, payload?: NodeJS.ReadableStream) => void
@@ -66,8 +66,15 @@ export class MachineTokenController implements OnModuleInit {
         const instance = this.httpAdapterHost.httpAdapter?.getInstance() as FastifyLike | undefined;
 
         instance?.addHook?.('preParsing', (request, reply, payload, done) => {
-            if (request.url.split('?')[0] !== TOKEN_PATH) {
+            if (request.method !== 'POST' || request.url.split('?')[0] !== TOKEN_PATH) {
                 done(null, payload);
+                return;
+            }
+
+            // Before the framework's own media-type check, so an unsupported type gets the OAuth body, not its 415.
+            if (!isFormMediaType(request.headers['content-type'])) {
+                sendError(reply, 400, 'invalid_request');
+                this.denials.record('invalid-request');
                 return;
             }
 
@@ -156,6 +163,9 @@ export class MachineTokenController implements OnModuleInit {
     }
 }
 
+const isFormMediaType = (contentType: string | string[] | undefined): boolean =>
+    typeof contentType === 'string' && contentType.split(';')[0]?.trim().toLowerCase() === FORM_MEDIA_TYPE;
+
 type TokenForm = { readonly grant_type?: string; readonly resource?: string; readonly scope?: string };
 
 /**
@@ -164,8 +174,7 @@ type TokenForm = { readonly grant_type?: string; readonly resource?: string; rea
  */
 const readForm = (body: unknown, contentType: string | undefined): TokenForm | undefined => {
     if (
-        contentType === undefined ||
-        contentType.split(';')[0]?.trim().toLowerCase() !== FORM_MEDIA_TYPE ||
+        !isFormMediaType(contentType) ||
         body === null ||
         typeof body !== 'object' ||
         Array.isArray(body)

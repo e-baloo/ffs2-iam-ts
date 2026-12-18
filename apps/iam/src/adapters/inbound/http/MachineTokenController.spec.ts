@@ -147,8 +147,23 @@ describe('MachineTokenController', () => {
 
             expect(json.statusCode).toBe(400);
             expect(json.json()).toEqual({ error: 'invalid_request' });
+
+            // Any other media type gets the OAuth answer too, not the framework's 415.
+            for (const type of ['application/xml', 'multipart/form-data', 'application/octet-stream', 'text/plain']) {
+                const other = await app.inject({
+                    method: 'POST',
+                    url: '/oauth2/token',
+                    headers: { 'content-type': type, authorization: BASIC },
+                    payload: 'x',
+                });
+
+                expect(other.statusCode, type).toBe(400);
+                expect(other.json(), type).toEqual({ error: 'invalid_request' });
+                expect(other.headers['cache-control'], type).toBe('no-store');
+            }
+
             expect(execute).not.toHaveBeenCalled();
-            expect(denials.record).toHaveBeenCalledTimes(bodies.length + 1);
+            expect(denials.record).toHaveBeenCalledTimes(bodies.length + 5);
             expect(denials.record).toHaveBeenCalledWith('invalid-request');
         } finally {
             await app.close();
