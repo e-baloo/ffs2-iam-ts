@@ -1865,11 +1865,13 @@ const readSqliteDatabasePath = (): string => {
             inject: [
                 IAM_DI_TOKENS.CUSTOMER_ACCESS_TOKEN_AUTHENTICATOR,
                 IAM_DI_TOKENS.CUSTOMER_OPERATION_AUTHORIZER,
+                IAM_DI_TOKENS.MACHINE_OPERATION_AUTHORIZER,
                 COMMON_DI_TOKENS.UUID_V7,
             ],
             useFactory: (
                 authenticator: AuthenticateCustomerAccessTokenService | null,
                 authorizer: AuthorizeCustomerOperationService | null,
+                machineAuthorizer: AuthorizeMachineOperationService | null,
                 uuidV7: UuidV7Port
             ): IamAuthorizationGrpcServer | null => {
                 const configuration = readGrpcServerConfiguration();
@@ -1882,10 +1884,15 @@ const readSqliteDatabasePath = (): string => {
                     throw new Error('The IAM gRPC transport requires the customer session configuration.');
                 }
 
+                // A BC that may ask machine decisions needs a verifier for IAM machine tokens: never half-composed.
+                if (machineAuthorizer === null && configuration.callers.some(caller => caller.allowedMethods.has('CheckMachinePermission'))) {
+                    throw new Error('The IAM gRPC transport requires the machine token configuration.');
+                }
+
                 return new IamAuthorizationGrpcServer(
                     configuration,
                     new PinnedFingerprintBcCallerIdentityResolver(configuration.callers),
-                    new IamAuthorizationHandlers(authenticator, authorizer),
+                    new IamAuthorizationHandlers(authenticator, authorizer, machineAuthorizer),
                     new GrpcCoordinationIdMetadataAdapter(uuidV7)
                 );
             },

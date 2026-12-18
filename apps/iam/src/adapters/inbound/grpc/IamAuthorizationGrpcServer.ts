@@ -34,7 +34,7 @@ const MAX_RECEIVE_MESSAGE_BYTES = 64 * 1024;
 const SHUTDOWN_GRACE_MS = 5_000;
 const TECHNICAL_FAILURE_MESSAGE = 'IAM authorization is temporarily unavailable.';
 
-type MethodName = 'IntrospectSession' | 'CheckPermission' | 'CheckPermissions';
+type MethodName = 'IntrospectSession' | 'CheckPermission' | 'CheckPermissions' | 'CheckMachinePermission';
 type Handle<Request, Response> = (request: Request, caller: AuthenticatedBcCaller) => Promise<Response>;
 
 /**
@@ -110,6 +110,9 @@ export class IamAuthorizationGrpcServer implements OnModuleInit, OnModuleDestroy
             IntrospectSession: this.unary('IntrospectSession', request => this.handlers.introspectSession(request)),
             CheckPermission: this.unary('CheckPermission', (request, caller) => this.handlers.checkPermission(request, caller)),
             CheckPermissions: this.unary('CheckPermissions', (request, caller) => this.handlers.checkPermissions(request, caller)),
+            CheckMachinePermission: this.unary('CheckMachinePermission', (request, caller) =>
+                this.handlers.checkMachinePermission(request, caller)
+            ),
         };
     }
 

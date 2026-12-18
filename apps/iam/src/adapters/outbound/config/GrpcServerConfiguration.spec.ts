@@ -102,6 +102,15 @@ describe('readGrpcServerConfiguration', () => {
         expect(configuration?.trustedClientCertificates.toString().match(/BEGIN CERTIFICATE/g)).toHaveLength(2);
     });
 
+    it('derives the machine audience of a BC from its entry and requires it for machine decisions only', () => {
+        const [caller] =
+            read(manifest({}, { methods: ['CheckMachinePermission'], machineResource: 'urn:ffs2:bc:orders' }))?.callers ?? [];
+
+        expect(caller?.machineResource).toBe('urn:ffs2:bc:orders');
+        expect([...(caller?.allowedMethods ?? [])]).toEqual(['CheckMachinePermission']);
+        expect(read(manifest())?.callers[0]).not.toHaveProperty('machineResource');
+    });
+
     it('fails closed on every malformed or ambiguous manifest with one generic message', () => {
         const cases: Record<string, unknown> = {
             'unknown key': manifest({ extra: true }),
@@ -130,6 +139,17 @@ describe('readGrpcServerConfiguration', () => {
                 callers: [
                     { bcId: 'orders', certificateFiles: [files.orders], methods: ['CheckPermission'], permissionNamespaces: ['orders'] },
                     { bcId: 'orders', certificateFiles: [files.billing], methods: ['CheckPermission'], permissionNamespaces: ['orders'] },
+                ],
+            }),
+            'machine method without an audience': manifest({}, { methods: ['CheckMachinePermission'] }),
+            'audience without the machine method': manifest({}, { machineResource: 'urn:ffs2:bc:orders' }),
+            'audience with a wildcard': manifest({}, { methods: ['CheckMachinePermission'], machineResource: 'urn:ffs2:bc:*' }),
+            'audience with whitespace': manifest({}, { methods: ['CheckMachinePermission'], machineResource: ' urn:ffs2:bc:orders' }),
+            'empty audience': manifest({}, { methods: ['CheckMachinePermission'], machineResource: '' }),
+            'audience shared by two callers': manifest({
+                callers: [
+                    { bcId: 'orders', certificateFiles: [files.orders], methods: ['CheckMachinePermission'], permissionNamespaces: ['orders'], machineResource: 'urn:ffs2:bc:shared' },
+                    { bcId: 'billing', certificateFiles: [files.billing], methods: ['CheckMachinePermission'], permissionNamespaces: ['billing'], machineResource: 'urn:ffs2:bc:shared' },
                 ],
             }),
             'server key of another certificate': manifest({ serverPrivateKeyFile: files.otherKey }),

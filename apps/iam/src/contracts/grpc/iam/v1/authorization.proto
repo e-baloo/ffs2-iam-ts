@@ -24,6 +24,11 @@ service IamAuthorization {
 
   // Decides a bounded OR group of exact PermissionIds on one target; the first alternative that passes allows.
   rpc CheckPermissions(CheckPermissionsRequest) returns (CheckPermissionsResponse);
+
+  // Decides one exact PermissionId for an IAM machine access token on one target inside the machine principal's
+  // customer. The token must name exactly the calling BC's resource audience, which IAM derives from the BC's
+  // pinned certificate and never from the request; it only narrows what the principal's current roles allow.
+  rpc CheckMachinePermission(CheckMachinePermissionRequest) returns (CheckMachinePermissionResponse);
 }
 
 // The scope of a decision. It is always resolved inside the customer of the session; a request cannot name another.
@@ -111,4 +116,46 @@ message CheckPermissionsResponse {
   Principal principal = 3;
   // The first listed alternative that passed; set only when `outcome` is OUTCOME_ALLOWED.
   string matched_permission_id = 4;
+}
+
+// Identifiers only; never a credential. The principal is the machine service principal behind the token.
+message MachinePrincipal {
+  string service_principal_id = 1;
+  string binding_id = 2;
+  string customer_id = 3;
+}
+
+enum MachineDenialReason {
+  MACHINE_DENIAL_REASON_UNSPECIFIED = 0;
+  MACHINE_DENIAL_REASON_INVALID_REQUEST = 1;
+  MACHINE_DENIAL_REASON_PERMISSION_UNKNOWN = 2;
+  // The PermissionId belongs to a catalog that does not own the calling BC's resource audience.
+  MACHINE_DENIAL_REASON_PERMISSION_NOT_FOR_AUDIENCE = 3;
+  MACHINE_DENIAL_REASON_PERMISSION_NOT_APPROVED = 4;
+  MACHINE_DENIAL_REASON_TENANT_UNAVAILABLE = 5;
+  // The token's scope ceiling does not include the PermissionId.
+  MACHINE_DENIAL_REASON_TOKEN_SCOPE_NOT_GRANTED = 6;
+  MACHINE_DENIAL_REASON_UNKNOWN_PERMISSION = 7;
+  MACHINE_DENIAL_REASON_AMBIGUOUS_PERMISSION = 8;
+  MACHINE_DENIAL_REASON_PERMISSION_SCOPE_NOT_ALLOWED = 9;
+  MACHINE_DENIAL_REASON_NO_ROLE_ASSIGNMENT = 10;
+  MACHINE_DENIAL_REASON_INVALID_ROLE_ASSIGNMENT = 11;
+  MACHINE_DENIAL_REASON_PERMISSION_NOT_IN_ROLE = 12;
+  MACHINE_DENIAL_REASON_EXPLICIT_DENY = 13;
+}
+
+message CheckMachinePermissionRequest {
+  string machine_access_token = 1;
+  string permission_id = 2;
+  Target target = 3;
+}
+
+message CheckMachinePermissionResponse {
+  // OUTCOME_UNAUTHENTICATED covers a token that is missing, invalid, expired, issued for another audience, or
+  // whose principal, binding or customer is no longer active.
+  Outcome outcome = 1;
+  // Set only when `outcome` is OUTCOME_DENIED.
+  MachineDenialReason reason = 2;
+  // Set only when `outcome` is OUTCOME_ALLOWED.
+  MachinePrincipal principal = 3;
 }

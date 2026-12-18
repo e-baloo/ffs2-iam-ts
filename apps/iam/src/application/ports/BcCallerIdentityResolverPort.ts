@@ -23,6 +23,11 @@ export type AuthenticatedBcCaller = Readonly<{
     allowedMethods: ReadonlySet<string>;
     /** First segment of the PermissionIds the BC may ask about: a BC only asks about its own catalog. */
     allowedPermissionNamespaces: ReadonlySet<string>;
+    /**
+     * The exact resource audience of IAM machine tokens this BC consumes. It is the only audience IAM accepts on
+     * this BC's `CheckMachinePermission` calls; the request never supplies it. Absent: no machine decisions.
+     */
+    machineResource?: string;
 }>;
 
 /**

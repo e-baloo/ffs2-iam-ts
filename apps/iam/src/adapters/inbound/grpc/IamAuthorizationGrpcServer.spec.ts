@@ -47,6 +47,7 @@ describe('IamAuthorizationGrpcServer', () => {
     let introspect: ReturnType<typeof vi.fn>;
     let execute: ReturnType<typeof vi.fn>;
     let executeAny: ReturnType<typeof vi.fn>;
+    let executeMachine: ReturnType<typeof vi.fn>;
     let log: string[];
 
     const start = async (maxConcurrentCalls = 8): Promise<number> => {
@@ -61,8 +62,9 @@ describe('IamAuthorizationGrpcServer', () => {
                 {
                     bcId: 'orders',
                     fingerprintsSha256: [fingerprint(orders), fingerprint(ordersNext)],
-                    allowedMethods: new Set(['IntrospectSession', 'CheckPermission', 'CheckPermissions']),
+                    allowedMethods: new Set(['IntrospectSession', 'CheckPermission', 'CheckPermissions', 'CheckMachinePermission']),
                     allowedPermissionNamespaces: new Set(['orders']),
+                    machineResource: 'urn:ffs2:bc:orders',
                 },
                 {
                     bcId: 'billing',
@@ -76,7 +78,11 @@ describe('IamAuthorizationGrpcServer', () => {
         running = new IamAuthorizationGrpcServer(
             configuration,
             new PinnedFingerprintBcCallerIdentityResolver(configuration.callers),
-            new IamAuthorizationHandlers({ execute: introspect } as never, { execute, executeAny } as never),
+            new IamAuthorizationHandlers(
+                { execute: introspect } as never,
+                { execute, executeAny } as never,
+                { execute: executeMachine } as never
+            ),
             new GrpcCoordinationIdMetadataAdapter({ generate: () => generatedId }),
             line => log.push(line)
         );
@@ -124,6 +130,10 @@ describe('IamAuthorizationGrpcServer', () => {
         introspect = vi.fn(async () => ({ status: 'authenticated', principal: { ...PRINCIPAL, userSecurityEpoch: 1 } }));
         execute = vi.fn(async () => ({ status: 'allowed', principal: PRINCIPAL }));
         executeAny = vi.fn(async () => allowed);
+        executeMachine = vi.fn(async () => ({
+            status: 'allowed',
+            principal: { servicePrincipalId: 'sp-1', bindingId: 'binding-1', customerId: 'customer-1', tokenId: 'jti-1' },
+        }));
     });
 
     afterEach(async () => {
@@ -256,6 +266,89 @@ describe('IamAuthorizationGrpcServer', () => {
         const matched = await rpc(call, 'CheckPermissions', { userAccessToken: 't', permissionIds: ['orders:read', 'orders:write'], target });
 
         expect(matched.response).toMatchObject({ outcome: 'OUTCOME_ALLOWED', matchedPermissionId: 'orders:read', principal: PRINCIPAL });
+    });
+
+    it('decides a machine token for the calling BC audience only and never exposes the token id', async () => {
+        const call = connect(await start(), orders);
+        const result = await rpc(call, 'CheckMachinePermission', { machineAccessToken: 'machine-token', permissionId: 'orders:read', target });
+
+        expect(result.response).toMatchObject({
+            outcome: 'OUTCOME_ALLOWED',
+            principal: { servicePrincipalId: 'sp-1', bindingId: 'binding-1', customerId: 'customer-1' },
+        });
+        expect(JSON.stringify(result.response)).not.toContain('jti-1');
+        expect(executeMachine).toHaveBeenCalledWith({
+            accessToken: 'machine-token',
+            expectedResource: 'urn:ffs2:bc:orders',
+            permissionId: 'orders:read',
+            target: { kind: 'customer' },
+        });
+
+        // Nothing in the request can name another audience: unknown fields are not part of the contract.
+        await rpc(call, 'CheckMachinePermission', {
+            machineAccessToken: 't',
+            permissionId: 'orders:read',
+            target: { tenant: { tenantId: 'tenant-1' } },
+            expectedResource: 'urn:ffs2:bc:billing',
+        });
+        expect(executeMachine).toHaveBeenLastCalledWith({
+            accessToken: 't',
+            expectedResource: 'urn:ffs2:bc:orders',
+            permissionId: 'orders:read',
+            target: { kind: 'tenant', tenantId: 'tenant-1' },
+        });
+        expect(execute).not.toHaveBeenCalled();
+    });
+
+    it('maps machine results into the body, and unavailability into UNAVAILABLE', async () => {
+        const call = connect(await start(), orders);
+        const body = { machineAccessToken: 't', permissionId: 'orders:read', target };
+
+        executeMachine.mockResolvedValueOnce({ status: 'denied', reason: 'token-scope-not-granted' });
+        executeMachine.mockResolvedValueOnce({ status: 'denied', reason: 'permission-not-for-audience' });
+        executeMachine.mockResolvedValueOnce({ status: 'unauthenticated' });
+        executeMachine.mockResolvedValueOnce({ status: 'temporarily-unavailable' });
+
+        expect((await rpc(call, 'CheckMachinePermission', body)).response).toMatchObject({
+            outcome: 'OUTCOME_DENIED',
+            reason: 'MACHINE_DENIAL_REASON_TOKEN_SCOPE_NOT_GRANTED',
+        });
+        expect((await rpc(call, 'CheckMachinePermission', body)).response).toMatchObject({
+            outcome: 'OUTCOME_DENIED',
+            reason: 'MACHINE_DENIAL_REASON_PERMISSION_NOT_FOR_AUDIENCE',
+        });
+        expect((await rpc(call, 'CheckMachinePermission', body)).response).toMatchObject({ outcome: 'OUTCOME_UNAUTHENTICATED' });
+
+        const unavailable = await rpc(call, 'CheckMachinePermission', body);
+
+        expect(unavailable.response).toBeUndefined();
+        expect(unavailable.error?.code).toBe(status.UNAVAILABLE);
+        expect(log).toEqual([JSON.stringify({ component: 'iam', type: 'grpc-technical-failure', method: 'CheckMachinePermission' })]);
+    });
+
+    it('gives machine decisions only to a BC allowed to ask, in its own namespaces and with a well-formed request', async () => {
+        const port = await start();
+        const billingCall = connect(port, billing);
+        const forbidden = await rpc(billingCall, 'CheckMachinePermission', { machineAccessToken: 't', permissionId: 'billing:read', target });
+        const ordersCall = connect(port, orders);
+        const otherCatalog = await rpc(ordersCall, 'CheckMachinePermission', { machineAccessToken: 't', permissionId: 'billing:read', target });
+        const iamCatalog = await rpc(ordersCall, 'CheckMachinePermission', { machineAccessToken: 't', permissionId: 'bc-iam:users.read', target });
+
+        expect(forbidden.error?.code).toBe(status.PERMISSION_DENIED);
+        expect(otherCatalog.error?.code).toBe(status.PERMISSION_DENIED);
+        expect(iamCatalog.error?.code).toBe(status.PERMISSION_DENIED);
+
+        const bodies: Array<Record<string, unknown>> = [
+            { machineAccessToken: 't', permissionId: 'orders:*', target },
+            { machineAccessToken: 't', permissionId: 'orders:read' },
+            { machineAccessToken: 'x'.repeat(8 * 1024 + 1), permissionId: 'orders:read', target },
+        ];
+
+        for (const body of bodies) {
+            expect((await rpc(ordersCall, 'CheckMachinePermission', body)).error?.code).toBe(status.INVALID_ARGUMENT);
+        }
+
+        expect(executeMachine).not.toHaveBeenCalled();
     });
 
     it('rejects calls over the admission limit at once instead of queueing or deciding them', async () => {

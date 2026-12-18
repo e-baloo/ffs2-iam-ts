@@ -35,6 +35,7 @@ export class PinnedFingerprintBcCallerIdentityResolver implements BcCallerIdenti
                 bcId: caller.bcId,
                 allowedMethods: caller.allowedMethods,
                 allowedPermissionNamespaces: caller.allowedPermissionNamespaces,
+                ...(caller.machineResource === undefined ? {} : { machineResource: caller.machineResource }),
             });
 
             for (const fingerprint of caller.fingerprintsSha256) {

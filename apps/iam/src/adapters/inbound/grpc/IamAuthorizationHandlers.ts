@@ -21,6 +21,11 @@ import type {
     CustomerOperationTarget,
 } from '../../../application/authorization/AuthorizeCustomerOperationService';
 import { MAX_PERMISSION_ALTERNATIVES } from '../../../application/authorization/AuthorizeCustomerOperationService';
+import type {
+    AuthorizeMachineOperationCommand,
+    AuthorizeMachineOperationResult,
+    MachineOperationDenialReason,
+} from '../../../application/machines/AuthorizeMachineOperationService';
 import type { AuthenticatedBcCaller } from '../../../application/ports/BcCallerIdentityResolverPort';
 import { isValidPermissionId } from '../../../domain/authorization/PermissionSelector';
 
@@ -54,6 +59,16 @@ export type CheckPermissionsRequest = Readonly<{
     target?: TargetMessage;
     requireRecentProof: boolean;
 }>;
+export type CheckMachinePermissionRequest = Readonly<{
+    machineAccessToken: string;
+    permissionId: string;
+    target?: TargetMessage;
+}>;
+export type CheckMachinePermissionResponse = Readonly<{
+    outcome: 'OUTCOME_ALLOWED' | 'OUTCOME_DENIED' | 'OUTCOME_UNAUTHENTICATED';
+    reason?: string;
+    principal?: Readonly<{ servicePrincipalId: string; bindingId: string; customerId: string }>;
+}>;
 export type CheckResponse = Readonly<{
     outcome: 'OUTCOME_ALLOWED' | 'OUTCOME_DENIED' | 'OUTCOME_UNAUTHENTICATED';
     reason?: string;
@@ -77,6 +92,26 @@ const DENIAL_REASONS: Readonly<Record<CustomerOperationDenialReason, string>> = 
     'explicit-deny': 'DENIAL_REASON_EXPLICIT_DENY',
 });
 
+/** Exhaustive, like the customer table: a new machine reason must be added to the contract. */
+const MACHINE_DENIAL_REASONS: Readonly<Record<MachineOperationDenialReason, string>> = Object.freeze({
+    'invalid-request': 'MACHINE_DENIAL_REASON_INVALID_REQUEST',
+    'permission-unknown': 'MACHINE_DENIAL_REASON_PERMISSION_UNKNOWN',
+    'permission-not-for-audience': 'MACHINE_DENIAL_REASON_PERMISSION_NOT_FOR_AUDIENCE',
+    'permission-not-approved': 'MACHINE_DENIAL_REASON_PERMISSION_NOT_APPROVED',
+    'tenant-unavailable': 'MACHINE_DENIAL_REASON_TENANT_UNAVAILABLE',
+    'token-scope-not-granted': 'MACHINE_DENIAL_REASON_TOKEN_SCOPE_NOT_GRANTED',
+    'unknown-permission': 'MACHINE_DENIAL_REASON_UNKNOWN_PERMISSION',
+    'ambiguous-permission': 'MACHINE_DENIAL_REASON_AMBIGUOUS_PERMISSION',
+    'permission-scope-not-allowed': 'MACHINE_DENIAL_REASON_PERMISSION_SCOPE_NOT_ALLOWED',
+    'no-role-assignment': 'MACHINE_DENIAL_REASON_NO_ROLE_ASSIGNMENT',
+    'invalid-role-assignment': 'MACHINE_DENIAL_REASON_INVALID_ROLE_ASSIGNMENT',
+    'permission-not-in-role': 'MACHINE_DENIAL_REASON_PERMISSION_NOT_IN_ROLE',
+    'explicit-deny': 'MACHINE_DENIAL_REASON_EXPLICIT_DENY',
+});
+
+type MachineAuthorizer = Readonly<{
+    execute(command: AuthorizeMachineOperationCommand): Promise<AuthorizeMachineOperationResult>;
+}>;
 type Introspector = Readonly<{
     execute(command: { accessToken: string }): Promise<AuthenticateCustomerAccessTokenResult>;
 }>;
@@ -94,7 +129,9 @@ type Authorizer = Readonly<{
 export class IamAuthorizationHandlers {
     constructor(
         private readonly introspector: Introspector,
-        private readonly authorizer: Authorizer
+        private readonly authorizer: Authorizer,
+        /** `null` when machine tokens cannot be verified; `CheckMachinePermission` is then not implemented. */
+        private readonly machineAuthorizer: MachineAuthorizer | null = null
     ) {}
 
     async introspectSession(request: IntrospectSessionRequest): Promise<IntrospectSessionResponse> {
@@ -138,6 +175,49 @@ export class IamAuthorizationHandlers {
         });
 
         return toResponse(result);
+    }
+
+    /**
+     * The audience a machine token must name is the calling BC's own `machineResource`, from its pinned identity;
+     * nothing in the request can change it.
+     */
+    async checkMachinePermission(
+        request: CheckMachinePermissionRequest,
+        caller: AuthenticatedBcCaller
+    ): Promise<CheckMachinePermissionResponse> {
+        const machineAuthorizer = this.machineAuthorizer;
+        const expectedResource = caller.machineResource;
+
+        if (machineAuthorizer === null || expectedResource === undefined) {
+            throw new GrpcStatusError(status.UNIMPLEMENTED, 'Machine decisions are not available for this caller.');
+        }
+
+        const permissionId = readPermissionId(request?.permissionId, caller);
+        const result = await machineAuthorizer.execute({
+            accessToken: readToken(request.machineAccessToken),
+            expectedResource,
+            permissionId,
+            target: readTarget(request.target),
+        });
+
+        switch (result.status) {
+            case 'allowed':
+                return {
+                    outcome: 'OUTCOME_ALLOWED',
+                    principal: {
+                        servicePrincipalId: result.principal.servicePrincipalId,
+                        bindingId: result.principal.bindingId,
+                        customerId: result.principal.customerId,
+                    },
+                };
+            case 'denied':
+                return { outcome: 'OUTCOME_DENIED', reason: MACHINE_DENIAL_REASONS[result.reason] };
+            case 'unauthenticated':
+                return { outcome: 'OUTCOME_UNAUTHENTICATED' };
+            default:
+                // The token verifier or storage was unavailable: a technical failure, never a decision.
+                throw new Error('Machine authorization is temporarily unavailable.');
+        }
     }
 }
 

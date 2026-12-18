@@ -14,6 +14,7 @@ import { createPrivateKey, X509Certificate } from 'node:crypto';
 import { closeSync, fstatSync, openSync, readFileSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { z } from 'zod';
+import { isValidMachineResourceIdentifier } from '../../../domain/authorization/MachineTokenAudience';
 import { RESERVED_IAM_PERMISSION_CATALOG_NAMESPACE } from '../../../domain/authorization/PermissionCatalogManifest';
 import type { PinnedBcCaller } from '../../inbound/grpc/PinnedFingerprintBcCallerIdentityResolver';
 
@@ -22,7 +23,7 @@ const INVALID_CONFIGURATION_MESSAGE = 'The IAM gRPC configuration is invalid.';
 const MAX_FILE_BYTES = 64 * 1024;
 
 /** The gRPC methods a caller can be allowed to call; anything else in a manifest is a typo and fails startup. */
-export const IAM_GRPC_METHODS = Object.freeze(['IntrospectSession', 'CheckPermission', 'CheckPermissions'] as const);
+export const IAM_GRPC_METHODS = Object.freeze(['IntrospectSession', 'CheckPermission', 'CheckPermissions', 'CheckMachinePermission'] as const);
 export const DEFAULT_GRPC_MAX_CONCURRENT_CALLS = 64;
 
 const slug = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(64);
@@ -47,6 +48,9 @@ const configurationSchema = z
                         certificateFiles: z.array(absolutePath).min(1).max(2),
                         methods: z.array(z.enum(IAM_GRPC_METHODS)).min(1).max(IAM_GRPC_METHODS.length),
                         permissionNamespaces: z.array(slug).min(1).max(64),
+                        // The exact audience of the machine tokens this BC consumes; required by, and only allowed
+                        // with, `CheckMachinePermission`.
+                        machineResource: z.string().refine(isValidMachineResourceIdentifier).optional(),
                     })
                     .strict()
             )
@@ -99,6 +103,7 @@ const build = (path: string): GrpcServerConfiguration => {
     const bcIds = new Set<string>();
     const fingerprints = new Set<string>();
     const subjects = new Set<string>();
+    const machineResources = new Set<string>();
     const trusted: string[] = [];
     const callers = parsed.callers.map((caller): PinnedBcCaller => {
         if (bcIds.has(caller.bcId)) {
@@ -117,6 +122,19 @@ const build = (path: string): GrpcServerConfiguration => {
 
         if (methods.size !== caller.methods.length) {
             throw new Error('methods');
+        }
+
+        // A machine decision always needs the BC's own audience, and an audience is never shared by two BCs, so
+        // one BC can never validate a token issued for another.
+        if (
+            methods.has('CheckMachinePermission') !== (caller.machineResource !== undefined) ||
+            (caller.machineResource !== undefined && machineResources.has(caller.machineResource))
+        ) {
+            throw new Error('machine resource');
+        }
+
+        if (caller.machineResource !== undefined) {
+            machineResources.add(caller.machineResource);
         }
 
         const callerFingerprints = caller.certificateFiles.map(file => {
@@ -149,6 +167,7 @@ const build = (path: string): GrpcServerConfiguration => {
             fingerprintsSha256: Object.freeze(callerFingerprints),
             allowedMethods: new Set(methods),
             allowedPermissionNamespaces: new Set(namespaces),
+            ...(caller.machineResource === undefined ? {} : { machineResource: caller.machineResource }),
         });
     });
 

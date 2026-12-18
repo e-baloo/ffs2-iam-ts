@@ -622,8 +622,9 @@ describe('AppModule ordinary human-login composition', () => {
                         {
                             bcId: 'crm',
                             certificateFiles: [grpcFile('grpc-crm.pem', grpcCrm.certificatePem)],
-                            methods: ['IntrospectSession', 'CheckPermission'],
-                            permissionNamespaces: ['crm'],
+                            methods: ['IntrospectSession', 'CheckPermission', 'CheckMachinePermission'],
+                            permissionNamespaces: ['crm', 'orders'],
+                            machineResource: 'https://api.example.test/orders',
                         },
                     ],
                 })
@@ -824,23 +825,27 @@ describe('AppModule ordinary human-login composition', () => {
             ]);
 
             // ADR-099: the composed gRPC transport decides with the same services over real mutual TLS.
-            const grpcClient = new (loadIamAuthorizationClient())(
-                `127.0.0.1:${testingModule.get(IamAuthorizationGrpcServer).port}`,
-                ChannelCredentials.createSsl(
-                    Buffer.from(grpcServer.certificatePem),
-                    Buffer.from(grpcCrm.privateKeyPem),
-                    Buffer.from(grpcCrm.certificatePem)
-                ),
-                { 'grpc.ssl_target_name_override': 'localhost' }
-            );
-            const grpcCall = (method: string, body: Record<string, unknown>) =>
+            const grpcBoundPort = testingModule.get(IamAuthorizationGrpcServer).port;
+            const openGrpcClient = () =>
+                new (loadIamAuthorizationClient())(
+                    `127.0.0.1:${grpcBoundPort}`,
+                    ChannelCredentials.createSsl(
+                        Buffer.from(grpcServer.certificatePem),
+                        Buffer.from(grpcCrm.privateKeyPem),
+                        Buffer.from(grpcCrm.certificatePem)
+                    ),
+                    { 'grpc.ssl_target_name_override': 'localhost' }
+                );
+            const callGrpc = (client: ReturnType<typeof openGrpcClient>, method: string, body: Record<string, unknown>) =>
                 new Promise<{ error: ServiceError | null; response: Record<string, unknown> | undefined }>(resolve => {
-                    (grpcClient as unknown as Record<string, (...args: unknown[]) => void>)[method]!(
+                    (client as unknown as Record<string, (...args: unknown[]) => void>)[method]!(
                         body,
                         { deadline: Date.now() + 5_000 },
                         (error: ServiceError | null, response?: Record<string, unknown>) => resolve({ error, response })
                     );
                 });
+            const grpcClient = openGrpcClient();
+            const grpcCall = (method: string, body: Record<string, unknown>) => callGrpc(grpcClient, method, body);
 
             try {
                 expect((await grpcCall('IntrospectSession', { userAccessToken: loginResult.value.accessToken })).response).toMatchObject({
@@ -977,6 +982,31 @@ describe('AppModule ordinary human-login composition', () => {
                     target: { kind: 'customer' },
                 })
             ).resolves.toEqual({ status: 'unauthenticated' });
+
+            // ADR-100: the same genuine token reaches the same fail-closed answer over mutual TLS, with the audience
+            // taken from the pinned BC entry; a token for another audience never gets further than that.
+            const machineGrpcClient = openGrpcClient();
+
+            try {
+                for (const permissionId of ['orders:order.read', 'orders:order.write']) {
+                    expect(
+                        (await callGrpc(machineGrpcClient, 'CheckMachinePermission', { machineAccessToken: machineToken, permissionId, target: { customer: {} } }))
+                            .response
+                    ).toMatchObject({ outcome: 'OUTCOME_UNAUTHENTICATED' });
+                }
+
+                expect(
+                    (await callGrpc(machineGrpcClient, 'CheckMachinePermission', { machineAccessToken: 'not-a-token', permissionId: 'orders:order.read', target: { customer: {} } }))
+                        .response
+                ).toMatchObject({ outcome: 'OUTCOME_UNAUTHENTICATED' });
+                // A well-formed id outside the BC's namespaces is refused before the token is looked at.
+                expect(
+                    (await callGrpc(machineGrpcClient, 'CheckMachinePermission', { machineAccessToken: machineToken, permissionId: 'billing:invoice.read', target: { customer: {} } }))
+                        .error?.code
+                ).toBe(grpcStatus.PERMISSION_DENIED);
+            } finally {
+                machineGrpcClient.close();
+            }
 
             const nextKeyPair = generateKeyPairSync('rsa', { modulusLength: 2_048 });
             const nextKeyFile = join(directory, 'human-login-signing-key-v2.pem');
