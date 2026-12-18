@@ -80,10 +80,17 @@ export class AuthorizePlatformOperatorService {
 
             return principal === undefined
                 ? UNAUTHENTICATED
-                : this.decide(transaction, principal, nowSeconds, command, () =>
-                      transaction.operatorSessions.recordAuthorizedActivity(principal.sessionId, nowSeconds * 1_000).status ===
-                      'recorded'
-                  );
+                : this.decide(transaction, principal, nowSeconds, command, () => {
+                      const activity = transaction.operatorSessions.recordAuthorizedActivity(
+                          principal.sessionId,
+                          nowSeconds * 1_000
+                      );
+
+                      // Recording activity advances the session version; the use case compares it, so hand over the new one.
+                      return activity.status === 'recorded'
+                          ? Object.freeze({ ...principal, sessionVersion: activity.session.version })
+                          : undefined;
+                  });
         });
     }
 
@@ -92,7 +99,7 @@ export class AuthorizePlatformOperatorService {
         principal: AuthenticatedOperatorSessionPrincipal,
         nowSeconds: number,
         command: AuthorizePlatformOperatorCommand,
-        recordActivity: () => boolean
+        recordActivity: () => AuthenticatedOperatorSessionPrincipal | undefined
     ): AuthorizePlatformOperatorResult {
         if (typeof command.requireRecentProof !== 'boolean') {
             return deny('invalid-request');
@@ -112,7 +119,9 @@ export class AuthorizePlatformOperatorService {
             return deny('recent-proof-required');
         }
 
-        return recordActivity() ? Object.freeze({ status: 'allowed' as const, principal }) : UNAUTHENTICATED;
+        const recorded = recordActivity();
+
+        return recorded === undefined ? UNAUTHENTICATED : Object.freeze({ status: 'allowed' as const, principal: recorded });
     }
 
     private readNowSeconds(): ReturnType<ClockPort['now']> {

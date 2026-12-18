@@ -20,6 +20,7 @@ import { parseUnixTimestampSeconds } from '../../domain/durations';
 import { parseUuidV7 } from '../../types/UuidV7';
 import type { OperatorAccessTokenClaims } from '../ports/OperatorAccessTokenPort';
 import { AuthorizePlatformOperatorService } from './AuthorizePlatformOperatorService';
+import { hasActiveOperatorWithFreshProof, type AuthenticatedPlatformOperatorPrincipal } from './PlatformOperatorRecentProof';
 
 const NOW_SECONDS = 1_000;
 const FRESH_PROOF_MS = 900_000; // 100 s old at NOW
@@ -54,6 +55,22 @@ describe('AuthorizePlatformOperatorService', () => {
             });
             expect(result).not.toHaveProperty('principal.customerId');
             expect(f.operatorActivityMs(OPERATOR_SESSIONS.operator)).toBeGreaterThan(before);
+        });
+    });
+
+    it('hands over a principal that the use-case gate accepts after the guard recorded activity', async () => {
+        await withFixture(async f => {
+            const result = await f.service.execute({ accessToken: 'global-operator', requireRecentProof: true });
+
+            expect(result.status).toBe('allowed');
+
+            if (result.status !== 'allowed') {
+                return;
+            }
+
+            // The guard advances the session version before the use case re-derives operator authority in its own transaction.
+            expect(f.gate(result.principal)).toBe(true);
+            expect(f.gate({ ...result.principal, sessionVersion: result.principal.sessionVersion - 1 })).toBe(false);
         });
     });
 
@@ -170,6 +187,8 @@ const createFixture = (runtime: SqliteApplicationRuntime, writer: SqliteUnitOfWo
             (db.prepare('SELECT last_activity_at_ms FROM operator_sessions WHERE session_id = ?').get(sessionId) as { last_activity_at_ms: number })
                 .last_activity_at_ms,
         sql: (statement: string) => void db.exec(statement),
+        gate: (principal: AuthenticatedPlatformOperatorPrincipal) =>
+            runtime.runInTransaction(transaction => hasActiveOperatorWithFreshProof(transaction, principal, NOW_SECONDS * 1_000, 1_000)),
     };
 };
 
