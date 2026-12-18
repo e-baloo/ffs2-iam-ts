@@ -56,7 +56,6 @@ describe('AuthenticateCustomerAccessTokenService', () => {
             parseUnixTimestampSeconds(101)
         );
         expect(fixture.transaction.sessions.findCustomerSession).toHaveBeenCalledExactlyOnceWith(SESSION_ID);
-        expect(fixture.transaction.sessions.recordAuthorizedActivity).not.toHaveBeenCalled();
     });
 
     it('accepts a refreshed token bounded by the current durable idle deadline', async () => {
@@ -97,7 +96,6 @@ describe('AuthenticateCustomerAccessTokenService', () => {
         const fixture = createFixture(options);
 
         await expect(fixture.service.execute({ accessToken: TOKEN })).resolves.toEqual({ status: 'unauthenticated' });
-        expect(fixture.transaction.sessions.recordAuthorizedActivity).not.toHaveBeenCalled();
     });
 
     it('rechecks expiry inside the transaction if verification takes time', async () => {
@@ -166,7 +164,6 @@ const createFixture = (options: FixtureOptions = {}) => {
         },
         sessions: {
             findCustomerSession: vi.fn((_sessionId: string) => session),
-            recordAuthorizedActivity: vi.fn(),
         },
     } as unknown as IamTransactionPort;
     const runInTransaction = vi.fn();

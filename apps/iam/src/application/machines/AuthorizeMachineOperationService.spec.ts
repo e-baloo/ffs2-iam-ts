@@ -52,7 +52,7 @@ describe('AuthorizeMachineOperationService', () => {
                 f.decide({ permissionId: 'crm:contact.read', target: { kind: 'tenant', tenantId: 'paris' } })
             ).resolves.toMatchObject({ status: 'allowed' });
             expect(f.verifier).toHaveBeenCalledWith('signed-token', CRM, NOW);
-            expect(f.snapshot()).toEqual(before); // an allow records no activity and no audit
+            expect(f.snapshot()).toEqual(before); // neither an allow nor a refusal records activity or audit
         });
     });
 
@@ -153,30 +153,17 @@ describe('AuthorizeMachineOperationService', () => {
         });
     });
 
-    it('hands only policy refusals to the audit recorder, with the resolved principal, customer and permission', async () => {
+    it('writes nothing for a refusal either: the calling BC owns the audit of its own decisions', async () => {
         await withFixture(async f => {
+            const before = f.snapshot();
             const tenant = (tenantId: string) => ({ kind: 'tenant', tenantId }) as const;
 
-            await f.decide({ permissionId: 'crm:contact.read' }); // allowed
-            await f.decide({ permissionId: 'crm:contact.read', target: tenant('lyon') });
-            await f.decide({ permissionId: 'crm:contact.write', target: tenant('paris') });
+            await f.decide({ permissionId: 'crm:contact.read', target: tenant('lyon') }); // tenant-unavailable
+            await f.decide({ permissionId: 'crm:contact.write', target: tenant('paris') }); // permission-not-in-role
             await f.decide({ permissionId: 'crm:*' }); // invalid-request
             await f.decide({ permissionId: 'crm:contact.read', accessToken: '' }); // unauthenticated
 
-            expect(f.recordDenial.mock.calls.map(([denial]) => denial)).toEqual([
-                {
-                    principal: { kind: 'machine-principal', id: PRINCIPAL_ID },
-                    customerId: ALPHA,
-                    permissionId: 'crm:contact.read',
-                    reasonCode: 'tenant-unavailable',
-                },
-                {
-                    principal: { kind: 'machine-principal', id: PRINCIPAL_ID },
-                    customerId: ALPHA,
-                    permissionId: 'crm:contact.write',
-                    reasonCode: 'permission-not-in-role',
-                },
-            ]);
+            expect(f.snapshot()).toEqual(before);
         });
     });
 
@@ -216,17 +203,13 @@ type Fixture = ReturnType<typeof createFixture>;
 const createFixture = (runtime: SqliteApplicationRuntime, writer: SqliteUnitOfWorkAdapter<undefined>) => {
     let claims: MachineAccessTokenClaims = baseClaims();
     const verifier = vi.fn<MachineAccessTokenVerifierPort['verifyMachineAccessToken']>(async () => claims);
-    const recordDenial = vi.fn();
-    const service = new AuthorizeMachineOperationService({ verifyMachineAccessToken: verifier }, runtime, { now: () => NOW }, {
-        record: recordDenial,
-    });
+    const service = new AuthorizeMachineOperationService({ verifyMachineAccessToken: verifier }, runtime, { now: () => NOW });
     const db = writer.connectionForInfrastructure;
 
     return {
         runtime,
         writer,
         verifier,
-        recordDenial,
         service,
         token: (changes: Partial<MachineAccessTokenClaims>) => {
             claims = Object.freeze({ ...baseClaims(), ...changes });

@@ -23,7 +23,6 @@ import {
 } from '../../domain/organization';
 import type { ClockPort } from '../ports/ClockPort';
 import type { IamTransactionPort, IamUnitOfWorkPort } from '../ports/IamTransactionPort';
-import type { AuthorizationDecisionDenialRecorderPort } from '../authorization/RecordAuthorizationDecisionDenialService';
 import type { MachineAccessTokenClaims, MachineAccessTokenVerifierPort } from '../ports/MachineAccessTokenPort';
 import {
     resolveAuthenticatedMachinePrincipal,
@@ -70,8 +69,7 @@ export type AuthorizeMachineOperationResult =
  * the PermissionId to belong to the catalog that owns that audience, to be imported and still approved for the
  * principal's customer, applies the token's scope ceiling, and then evaluates the principal's current scoped
  * roles (explicit Deny wins). The token only narrows: current IAM RBAC is the final decision. The decision
- * transaction writes nothing, for allow or deny; when a recorder is wired, a policy refusal is then sampled into the
- * audit by a separate best-effort write (ADR-095).
+ * transaction writes nothing, for allow or deny: the calling BC owns the audit of its own decisions (ADR-104).
  *
  * Not covered here, by design: trusted resource ownership (owned by the business BC), per-permission scope levels
  * (catalog manifests carry none), IAM administrative permissions (never machine-grantable; reserved namespace denied), mTLS/BC identity mapping, the decision-receipt/cache protocol and any transport.
@@ -80,9 +78,7 @@ export class AuthorizeMachineOperationService {
     constructor(
         private readonly accessTokens: MachineAccessTokenVerifierPort,
         private readonly unitOfWork: IamUnitOfWorkPort,
-        private readonly clock: ClockPort,
-        /** Optional sampled audit of policy refusals (ADR-095); it never changes the decision. */
-        private readonly denials?: AuthorizationDecisionDenialRecorderPort
+        private readonly clock: ClockPort
     ) {}
 
     async execute(command: AuthorizeMachineOperationCommand): Promise<AuthorizeMachineOperationResult> {
@@ -110,11 +106,8 @@ export class AuthorizeMachineOperationService {
             return UNAUTHENTICATED;
         }
 
-        const refused: { servicePrincipalId?: string; customerId?: AuthenticatedMachinePrincipal['customerId'] } = {};
-        let result: AuthorizeMachineOperationResult;
-
         try {
-            result = this.unitOfWork.runInTransaction(transaction => {
+            return this.unitOfWork.runInTransaction(transaction => {
                 const principal = resolveAuthenticatedMachinePrincipal(transaction, claims);
 
                 if (principal === undefined) {
@@ -124,9 +117,6 @@ export class AuthorizeMachineOperationService {
                 const denial = this.decide(transaction, principal, command);
 
                 if (denial !== undefined) {
-                    refused.servicePrincipalId = principal.servicePrincipalId;
-                    refused.customerId = principal.customerId;
-
                     return denial;
                 }
 
@@ -143,23 +133,6 @@ export class AuthorizeMachineOperationService {
         } catch {
             return TEMPORARILY_UNAVAILABLE;
         }
-
-        // Only policy refusals are audited: a malformed request is not a policy decision.
-        if (
-            result.status === 'denied' &&
-            result.reason !== 'invalid-request' &&
-            refused.servicePrincipalId !== undefined &&
-            refused.customerId !== undefined
-        ) {
-            this.denials?.record({
-                principal: { kind: 'machine-principal', id: refused.servicePrincipalId },
-                customerId: refused.customerId,
-                permissionId: command.permissionId,
-                reasonCode: result.reason,
-            });
-        }
-
-        return result;
     }
 
     /** Returns a denial, or `undefined` when every check passes. */

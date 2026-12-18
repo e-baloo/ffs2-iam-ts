@@ -16,7 +16,11 @@ import { join } from 'node:path';
 import { describe, it } from 'vitest';
 import { describeStorage, loadDirectory } from './LoadFixtures';
 import { formatLoadReport } from './LoadMeasurement';
+import { HTTP_FULL_SCALE, httpAndGrpcThroughput } from './HttpLoadScenarios';
 import { ALL_SCENARIOS, FULL_SCALE } from './LoadScenarios';
+
+/** Runs the built bundles as real processes (`pnpm qualify:load` builds them first), so it is listed apart from the in-process scenarios. */
+const HTTP_SCENARIO = Object.freeze({ name: 'httpAndGrpcThroughput', run: () => httpAndGrpcThroughput(HTTP_FULL_SCALE) });
 
 const REPORT_PATH = process.env.IAM_LOAD_REPORT ?? join(loadDirectory(), 'ffs2-iam-load-report.md');
 
@@ -49,7 +53,7 @@ describe('IAM local load qualification (full scale)', () => {
     });
 
     // `IAM_LOAD_ONLY=<scenario name>` reruns one scenario.
-    for (const scenario of ALL_SCENARIOS.filter(candidate => process.env.IAM_LOAD_ONLY === undefined || candidate.name === process.env.IAM_LOAD_ONLY)) {
+    for (const scenario of [...ALL_SCENARIOS, HTTP_SCENARIO].filter(candidate => process.env.IAM_LOAD_ONLY === undefined || candidate.name === process.env.IAM_LOAD_ONLY)) {
         it(scenario.name, async () => {
             const report = await scenario.run(FULL_SCALE);
 

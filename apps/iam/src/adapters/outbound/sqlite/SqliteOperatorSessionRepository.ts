@@ -17,7 +17,6 @@ import type {
     OperatorRefreshCredentialRotationOutcome,
     OperatorRefreshFamilyCreation,
     OperatorRefreshFamilyCreationOutcome,
-    OperatorSessionActivityOutcome,
     OperatorSessionCreation,
     OperatorSessionRecord,
     OperatorSessionRepositoryPort,
@@ -125,74 +124,6 @@ export class SqliteOperatorSessionRepository implements OperatorSessionRepositor
             .get(sessionId) as OperatorSessionRow | undefined;
 
         return row === undefined ? undefined : mapSessionRow(row);
-    }
-
-    recordAuthorizedActivity(sessionId: string, nowMs: number): OperatorSessionActivityOutcome {
-        validateTimestamp(nowMs, 'Operator session activity timestamp');
-
-        const row = this.connection
-            .prepare(`
-                SELECT operator_sessions.*,
-                    users.status AS user_status,
-                    users.security_epoch AS current_user_security_epoch
-                FROM operator_sessions
-                INNER JOIN users ON users.user_id = operator_sessions.user_id
-                WHERE operator_sessions.session_id = ?
-            `)
-            .get(sessionId) as OperatorSessionWithUserRow | undefined;
-
-        if (row === undefined) {
-            return { status: 'not-found' };
-        }
-
-        if (row.revoked_at_ms !== null) {
-            return { status: 'revoked' };
-        }
-
-        if (row.user_status !== 'active') {
-            return { status: 'user-unavailable' };
-        }
-
-        if (row.current_user_security_epoch !== row.user_security_epoch) {
-            return { status: 'security-epoch-changed' };
-        }
-
-        if (nowMs >= row.absolute_expires_at_ms) {
-            return { status: 'absolute-expired' };
-        }
-
-        if (nowMs >= row.idle_expires_at_ms) {
-            return { status: 'idle-expired' };
-        }
-
-        const lastActivityAtMs = Math.max(row.last_activity_at_ms, nowMs);
-        const idleExpiresAtMs = Math.min(row.absolute_expires_at_ms, addDurationClamped(nowMs, row.idle_timeout_ms));
-        const result = this.connection
-            .prepare(`
-                UPDATE operator_sessions
-                SET last_activity_at_ms = ?,
-                    idle_expires_at_ms = ?,
-                    version = version + 1
-                WHERE session_id = ?
-                    AND version = ?
-                    AND revoked_at_ms IS NULL
-                    AND EXISTS (
-                        SELECT 1 FROM users
-                        WHERE users.user_id = operator_sessions.user_id
-                            AND users.status = 'active'
-                            AND users.security_epoch = operator_sessions.user_security_epoch
-                    )
-            `)
-            .run(lastActivityAtMs, idleExpiresAtMs, sessionId, row.version);
-
-        if (result.changes !== 1) {
-            return { status: 'changed-concurrently' };
-        }
-
-        return {
-            status: 'recorded',
-            session: { ...mapSessionRow(row), lastActivityAtMs, idleExpiresAtMs, version: row.version + 1 },
-        };
     }
 
     revokeOperatorSession(sessionId: string, revokedAtMs: number): OperatorSessionRevocationOutcome {
@@ -429,6 +360,10 @@ export class SqliteOperatorSessionRepository implements OperatorSessionRepositor
             return { status: 'replay-detected', userId: row.user_id };
         }
 
+        // A refresh is the session's proof of life (ADR-104): it moves the idle deadline, and the credential and the
+        // access token it issues are bounded by that new deadline. An authorization check writes nothing.
+        const idleExpiresAtMs = Math.min(row.absolute_expires_at_ms, addDurationClamped(input.nowMs, row.idle_timeout_ms));
+
         if (
             input.nowMs < row.created_at_ms ||
             input.nowMs < row.family_created_at_ms ||
@@ -447,7 +382,7 @@ export class SqliteOperatorSessionRepository implements OperatorSessionRepositor
             input.accessTokenIssuedAtMs > input.nowMs ||
             input.accessTokenExpiresAtMs - input.accessTokenIssuedAtMs > MAX_ACCESS_TOKEN_LIFETIME_MS ||
             input.accessTokenExpiresAtMs > row.absolute_expires_at_ms ||
-            input.accessTokenExpiresAtMs > row.idle_expires_at_ms
+            input.accessTokenExpiresAtMs > idleExpiresAtMs
         ) {
             return { status: 'credential-unavailable' };
         }
@@ -455,7 +390,7 @@ export class SqliteOperatorSessionRepository implements OperatorSessionRepositor
         const credentialExpiresAtMs = Math.min(
             row.family_absolute_expires_at_ms,
             row.absolute_expires_at_ms,
-            row.idle_expires_at_ms,
+            idleExpiresAtMs,
             addDurationClamped(input.nowMs, input.credentialLifetimeMs)
         );
 
@@ -487,6 +422,19 @@ export class SqliteOperatorSessionRepository implements OperatorSessionRepositor
             throw new Error('Operator refresh family changed during serialized rotation.');
         }
 
+        const lastActivityAtMs = Math.max(row.last_activity_at_ms, input.nowMs);
+        const updateSession = this.connection
+            .prepare(`
+                UPDATE operator_sessions
+                SET last_activity_at_ms = ?, idle_expires_at_ms = ?, version = version + 1
+                WHERE session_id = ? AND version = ? AND revoked_at_ms IS NULL
+            `)
+            .run(lastActivityAtMs, idleExpiresAtMs, row.session_id, row.version);
+
+        if (updateSession.changes !== 1) {
+            throw new Error('Session changed during serialized refresh rotation.');
+        }
+
         this.connection
             .prepare(`
                 INSERT INTO operator_refresh_credentials (
@@ -495,7 +443,11 @@ export class SqliteOperatorSessionRepository implements OperatorSessionRepositor
             `)
             .run(input.nextCredentialDigest, row.family_id, input.nowMs, credentialExpiresAtMs);
 
-        return { status: 'rotated', session: mapSessionRow(row), credentialExpiresAtMs };
+        return {
+            status: 'rotated',
+            session: { ...mapSessionRow(row), lastActivityAtMs, idleExpiresAtMs, version: row.version + 1 },
+            credentialExpiresAtMs,
+        };
     }
 }
 

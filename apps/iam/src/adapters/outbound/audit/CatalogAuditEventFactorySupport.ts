@@ -14,7 +14,6 @@ import type { AuditEvent } from '../../../application/ports/AuditOutboxPort';
 import {
     isApprovedAuditEvent,
     isAuditOrigin,
-    isValidAuthorizationDecisionAuditMetadata,
     isValidMachinePrincipalAuditMetadata,
     isValidOrganizationStatusAuditMetadata,
     isValidPermissionCatalogAuditMetadata,
@@ -41,7 +40,6 @@ export const createCatalogAuditEvent = (uuidV7: UuidV7Port, input: CatalogAuditE
         (input.coordinationId !== undefined && !UuidV7Schema.safeParse(input.coordinationId).success) ||
         !hasValidCustomerSwitchFields(input) ||
         !isValidMachinePrincipalAuditMetadata(input) ||
-        !isValidAuthorizationDecisionAuditMetadata(input) ||
         !isValidPermissionCatalogAuditMetadata(input) ||
         !isValidRoleManagementAuditMetadata(input) ||
         !isValidUserStatusAuditMetadata(input) ||

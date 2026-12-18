@@ -180,21 +180,6 @@ export const AUDIT_EVENT_CATALOG = Object.freeze({
         'invalid-target',
     ] as const),
     'machine.token.issued': Object.freeze(['completed'] as const),
-    'authorization.decision_denied': Object.freeze([
-        'permission-unknown',
-        'permission-not-approved',
-        'membership-unavailable',
-        'unknown-permission',
-        'ambiguous-permission',
-        'permission-scope-not-allowed',
-        'no-role-assignment',
-        'invalid-role-assignment',
-        'permission-not-in-role',
-        'explicit-deny',
-        'permission-not-for-audience',
-        'tenant-unavailable',
-        'token-scope-not-granted',
-    ] as const),
     'authorization.catalog.imported': Object.freeze(['completed'] as const),
     'authorization.catalog.import_denied': Object.freeze([
         'revision-stale',
@@ -507,48 +492,6 @@ export const isValidMachinePrincipalAuditMetadata = (
     }
 };
 
-const DECISION_DENIAL_MACHINE_ONLY_REASONS: ReadonlySet<string> = new Set([
-    'permission-not-for-audience',
-    'tenant-unavailable',
-    'token-scope-not-granted',
-]);
-
-/**
- * Policy refusals of an authenticated principal (ADR-095): the actor is the User or machine principal that was
- * refused, the scope is its customer only, the `permissionId` names the refused permission, and there is no subject,
- * target, token or session. Reasons that exist for one principal kind only cannot be recorded for the other.
- */
-export const isValidAuthorizationDecisionAuditMetadata = (
-    event: Pick<
-        AuditEvent,
-        'action' | 'actor' | 'reasonCode' | 'scope' | 'subject' | 'permissionId' | 'principalKind' | 'principalId'
-    >
-): boolean => {
-    if (event.action !== 'authorization.decision_denied') {
-        return true;
-    }
-
-    const isMachine = event.actor?.kind === 'machine-principal';
-    const actorIsValid =
-        event.actor !== undefined &&
-        event.actor.id.length > 0 &&
-        event.actor.id.length <= 128 &&
-        (event.actor.kind === 'user' ||
-            (isMachine && ServicePrincipalIdSchema.safeParse(event.actor.id).success));
-
-    return (
-        actorIsValid &&
-        event.subject === undefined &&
-        event.permissionId !== undefined &&
-        isValidPermissionId(event.permissionId) &&
-        event.principalKind === undefined &&
-        event.principalId === undefined &&
-        isCustomerScope(event.scope) &&
-        (isMachine || !DECISION_DENIAL_MACHINE_ONLY_REASONS.has(event.reasonCode)) &&
-        (!isMachine || event.reasonCode !== 'membership-unavailable')
-    );
-};
-
 /** Enforces the fixed revision, actor, subject and scope shape for catalog events. */
 export const isValidPermissionCatalogAuditMetadata = (
     event: Pick<AuditEvent, 'action' | 'actor' | 'catalogRevision' | 'scope' | 'subject'>
@@ -651,9 +594,8 @@ export const isValidRoleManagementAuditMetadata = (
         : undefined;
 
     if (subjectType === undefined) {
-        // The decision-denial family carries its permission id; its own validator checks the shape.
         return (
-            (event.permissionId === undefined || event.action === 'authorization.decision_denied') &&
+            event.permissionId === undefined &&
             event.principalKind === undefined &&
             event.principalId === undefined
         );

@@ -83,43 +83,70 @@ describe('SQLite operator session repository', () => {
         });
     });
 
-    it('records activity up to the deadlines and refuses expired, revoked, suspended and stale-epoch sessions', () => {
-        withRuntime((runtime, { sql, count }) => {
-            const record = (at: number) =>
-                runtime.runInTransaction(t => t.operatorSessions.recordAuthorizedActivity(session.sessionId, at));
+    it('moves the idle deadline only when a refresh rotates, up to the absolute deadline', () => {
+        withRuntime((runtime, { sql }) => {
+            const family = (sessionId: string, credential: string) =>
+                runtime.runInTransaction(t =>
+                    t.operatorSessions.createOperatorRefreshFamily({
+                        familyId: `family-${sessionId}`,
+                        sessionId,
+                        initialCredentialDigest: digest(credential),
+                        nowMs: 1_000,
+                        credentialLifetimeMs: 10_000,
+                    })
+                );
+            const rotate = (current: string, next: string, nowMs: number, expiresAtMs = nowMs + 1_000) =>
+                runtime.runInTransaction(t =>
+                    t.operatorSessions.rotateOperatorRefreshCredential({
+                        currentCredentialDigest: digest(current),
+                        nextCredentialDigest: digest(next),
+                        nowMs,
+                        credentialLifetimeMs: 10_000,
+                        accessTokenIssuedAtMs: nowMs,
+                        accessTokenExpiresAtMs: expiresAtMs,
+                    })
+                );
 
             runtime.runInTransaction(t => t.operatorSessions.createOperatorSession(session));
-            expect(record(1_500)).toMatchObject({
-                status: 'recorded',
+            family(session.sessionId, 'a');
+
+            // Reading the session or its refresh credential never advances the idle deadline.
+            runtime.runInTransaction(t => {
+                t.operatorSessions.findOperatorSession(session.sessionId);
+                t.operatorSessions.findOperatorRefreshCredentialSession({ credentialDigest: digest('a'), nowMs: 1_500 });
+            });
+            expect(runtime.runInTransaction(t => t.operatorSessions.findOperatorSession(session.sessionId))).toMatchObject({
+                lastActivityAtMs: 1_000,
+                idleExpiresAtMs: 2_000,
+                version: 0,
+            });
+
+            expect(rotate('a', 'b', 1_500)).toMatchObject({
+                status: 'rotated',
                 session: { lastActivityAtMs: 1_500, idleExpiresAtMs: 2_500, version: 1 },
+                credentialExpiresAtMs: 2_500,
             });
-            expect(record(2_000)).toMatchObject({ status: 'recorded', session: { idleExpiresAtMs: 3_000 } });
-            expect(record(3_000)).toEqual({ status: 'absolute-expired' });
-            expect(runtime.runInTransaction(t => t.operatorSessions.recordAuthorizedActivity('missing', 1_500))).toEqual({
-                status: 'not-found',
+            expect(rotate('b', 'c', 2_000, 3_000)).toMatchObject({
+                status: 'rotated',
+                session: { lastActivityAtMs: 2_000, idleExpiresAtMs: 3_000, version: 2 },
             });
+            expect(rotate('c', 'd', 3_000)).toEqual({ status: 'credential-unavailable' });
 
             runtime.runInTransaction(t => t.operatorSessions.createOperatorSession({ ...session, sessionId: 'idle', idleTimeoutMs: 100 }));
-            expect(runtime.runInTransaction(t => t.operatorSessions.recordAuthorizedActivity('idle', 1_200))).toEqual({
-                status: 'idle-expired',
-            });
+            family('idle', '1');
+            expect(rotate('1', 'e', 1_200)).toEqual({ status: 'credential-unavailable' });
 
             runtime.runInTransaction(t => t.operatorSessions.createOperatorSession({ ...session, sessionId: 'epoch' }));
+            family('epoch', '2');
             sql("UPDATE users SET security_epoch = 1 WHERE user_id = 'operator'");
-            expect(runtime.runInTransaction(t => t.operatorSessions.recordAuthorizedActivity('epoch', 1_200))).toEqual({
-                status: 'security-epoch-changed',
-            });
+            expect(rotate('2', 'f', 1_200)).toEqual({ status: 'credential-unavailable' });
 
             sql("UPDATE users SET security_epoch = 0, status = 'suspended' WHERE user_id = 'operator'");
-            expect(runtime.runInTransaction(t => t.operatorSessions.recordAuthorizedActivity('epoch', 1_200))).toEqual({
-                status: 'user-unavailable',
-            });
+            expect(rotate('2', 'f', 1_200)).toEqual({ status: 'credential-unavailable' });
 
             sql("UPDATE users SET status = 'active' WHERE user_id = 'operator'");
             runtime.runInTransaction(t => t.operatorSessions.revokeOperatorSession('epoch', 1_300));
-            expect(runtime.runInTransaction(t => t.operatorSessions.recordAuthorizedActivity('epoch', 1_400))).toEqual({
-                status: 'revoked',
-            });
+            expect(rotate('2', 'f', 1_400)).toEqual({ status: 'credential-unavailable' });
         });
     });
 

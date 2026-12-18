@@ -40,19 +40,6 @@ export type CustomerSessionRecord = CustomerSessionCreation & {
     readonly version: number;
 };
 
-export type SessionActivityOutcome =
-    | { readonly status: 'recorded'; readonly session: CustomerSessionRecord }
-    | {
-          readonly status:
-              | 'not-found'
-              | 'revoked'
-              | 'user-unavailable'
-              | 'security-epoch-changed'
-              | 'absolute-expired'
-              | 'idle-expired'
-              | 'changed-concurrently';
-      };
-
 export type SessionRevocationOutcome =
     | { readonly status: 'revoked' }
     | { readonly status: 'already-revoked' }
@@ -95,13 +82,6 @@ export type SessionRepositoryPort = {
     /** Creates only for an active User, active customer and active customer membership. */
     createCustomerSession(session: CustomerSessionCreation): boolean;
     findCustomerSession(sessionId: string): CustomerSessionRecord | undefined;
-    /**
-     * Revalidates current User/session state and commits one uncoalesced
-     * activity update. `nowMs` must be sampled after acquiring the transaction.
-     * This is not a full access decision: callers must also check current
-     * membership, projections, RBAC, proof and resource scope.
-     */
-    recordAuthorizedActivity(sessionId: string, nowMs: number): SessionActivityOutcome;
     /**
      * Revokes an existing active session once. Repeating the operation is an
      * idempotent no-op; an absent session remains distinguishable. Callers

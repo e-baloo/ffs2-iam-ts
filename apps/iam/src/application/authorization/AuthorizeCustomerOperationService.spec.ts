@@ -13,7 +13,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { SqliteApplicationRuntime } from '../../adapters/outbound/sqlite/SqliteApplicationRuntime';
 import { IAM_SQLITE_MIGRATIONS } from '../../adapters/outbound/sqlite/SqliteMigrations';
 import { SqliteMigrationRunner } from '../../adapters/outbound/sqlite/SqliteMigrationRunner';
@@ -62,17 +62,16 @@ const command = (overrides: Partial<AuthorizeCustomerOperationCommand> = {}): Au
 });
 
 describe('AuthorizeCustomerOperationService', () => {
-    it('allows a customer-scope grant and records session activity only on allow', async () => {
+    it('allows a customer-scope grant without writing anything: the session is left untouched', async () => {
         await withFixture(async fixture => {
             fixture.grant('r-1', CUSTOMER_SCOPE, ['crm:orders.read'], []);
-            const before = fixture.session().version;
+            const before = fixture.session();
 
             await expect(fixture.service.execute(command())).resolves.toEqual({
                 status: 'allowed',
                 principal: { userId: USER, sessionId: SESSION_ID, customerId: ALPHA },
             });
-            expect(fixture.session().version).toBe(before + 1);
-            expect(fixture.session().lastActivityAtMs).toBe(NOW_SECONDS * 1_000);
+            expect(fixture.session()).toEqual(before);
         });
     });
 
@@ -112,18 +111,17 @@ describe('AuthorizeCustomerOperationService', () => {
             ...overrides,
         });
 
-        it('allows on the first listed alternative that passes and records the activity once', async () => {
+        it('allows on the first listed alternative that passes and leaves the session untouched', async () => {
             await withFixture(async fixture => {
                 fixture.grant('r-1', CUSTOMER_SCOPE, ['crm:orders.read', 'crm:orders.write'], []);
-                const before = fixture.session().version;
+                const before = fixture.session();
 
                 await expect(fixture.service.executeAny(any(['crm:orders.admin', 'crm:orders.write', 'crm:orders.read']))).resolves.toEqual({
                     status: 'allowed',
                     matchedPermissionId: 'crm:orders.write',
                     principal: { userId: USER, sessionId: SESSION_ID, customerId: ALPHA },
                 });
-                expect(fixture.session().version).toBe(before + 1);
-                expect(fixture.recordDenial).not.toHaveBeenCalled();
+                expect(fixture.session()).toEqual(before);
             });
         });
 
@@ -143,7 +141,7 @@ describe('AuthorizeCustomerOperationService', () => {
             });
         });
 
-        it('denies when none passes with the first reason, audited once, and leaves the session untouched', async () => {
+        it('denies when none passes with the first reason and leaves the session untouched', async () => {
             await withFixture(async fixture => {
                 fixture.grant('r-1', CUSTOMER_SCOPE, ['crm:orders.write'], []);
                 const before = fixture.session();
@@ -153,13 +151,10 @@ describe('AuthorizeCustomerOperationService', () => {
                     reason: 'permission-unknown',
                 });
                 expect(fixture.session()).toEqual(before);
-                expect(fixture.recordDenial.mock.calls.map(([denial]) => denial)).toEqual([
-                    { principal: { kind: 'user', id: USER }, customerId: ALPHA, permissionId: 'ghost:things.read', reasonCode: 'permission-unknown' },
-                ]);
             });
         });
 
-        it('asks for fresh proof when an alternative would pass but for the proof, and does not audit that', async () => {
+        it('asks for fresh proof when an alternative would pass but for the proof', async () => {
             await withFixture(async fixture => {
                 fixture.grant('r-1', CUSTOMER_SCOPE, ['crm:orders.read'], []);
                 fixture.setProofAuthenticatedAt(STALE_PROOF_MS);
@@ -167,7 +162,6 @@ describe('AuthorizeCustomerOperationService', () => {
                 await expect(
                     fixture.service.executeAny(any(['crm:orders.write', 'crm:orders.read'], { requireRecentProof: true }))
                 ).resolves.toEqual({ status: 'denied', reason: 'recent-proof-required' });
-                expect(fixture.recordDenial).not.toHaveBeenCalled();
             });
         });
 
@@ -188,7 +182,6 @@ describe('AuthorizeCustomerOperationService', () => {
                 }
 
                 expect(fixture.session()).toEqual(before);
-                expect(fixture.recordDenial).not.toHaveBeenCalled();
             });
         });
     });
@@ -275,36 +268,31 @@ describe('AuthorizeCustomerOperationService', () => {
         });
     });
 
-    it('hands only policy refusals to the audit recorder, with the resolved user, customer and permission', async () => {
+    it('writes nothing for any outcome: no session activity and no audit event, for allow or deny', async () => {
         await withFixture(async fixture => {
+            const clock = () => {
+                const { version, lastActivityAtMs, idleExpiresAtMs, revokedAtMs } = fixture.session();
+
+                return { version, lastActivityAtMs, idleExpiresAtMs, revokedAtMs };
+            };
+            const before = clock();
+            const auditRows = () => [fixture.countRows('audit_events'), fixture.countRows('outbox_events')];
+
             await fixture.service.execute(command());
-            fixture.grant('r-1', CUSTOMER_SCOPE, ['crm:orders.write'], []);
+            fixture.grant('r-1', CUSTOMER_SCOPE, ['crm:orders.read', 'crm:orders.write'], []);
+            const grantedAudit = auditRows();
+
+            await expect(fixture.service.execute(command())).resolves.toMatchObject({ status: 'allowed' });
             await fixture.service.execute(command({ permissionId: 'ghost:things.read' }));
             await fixture.service.execute(command({ permissionId: 'crm:orders.admin' }));
-
-            expect(fixture.recordDenial.mock.calls.map(([denial]) => denial)).toEqual([
-                { principal: { kind: 'user', id: USER }, customerId: ALPHA, permissionId: 'crm:orders.read', reasonCode: 'no-role-assignment' },
-                { principal: { kind: 'user', id: USER }, customerId: ALPHA, permissionId: 'ghost:things.read', reasonCode: 'permission-unknown' },
-                { principal: { kind: 'user', id: USER }, customerId: ALPHA, permissionId: 'crm:orders.admin', reasonCode: 'permission-not-approved' },
-            ]);
-        });
-    });
-
-    it('does not audit allows, malformed requests, a missing recent proof or unauthenticated calls', async () => {
-        await withFixture(async fixture => {
-            fixture.grant('r-1', CUSTOMER_SCOPE, ['crm:orders.read'], []);
-
-            await fixture.service.execute(command());
             await fixture.service.execute(command({ permissionId: '*' }));
             await fixture.service.execute(command({ target: { kind: 'tenant', tenantId: 'Not A Slug' } }));
             fixture.setProofAuthenticatedAt(STALE_PROOF_MS);
-            await expect(fixture.service.execute(command({ requireRecentProof: true }))).resolves.toEqual({
-                status: 'denied',
-                reason: 'recent-proof-required',
-            });
+            await fixture.service.execute(command({ requireRecentProof: true }));
             await fixture.service.execute(command({ accessToken: 'invalid' }));
 
-            expect(fixture.recordDenial).not.toHaveBeenCalled();
+            expect(clock()).toEqual(before);
+            expect(auditRows()).toEqual(grantedAudit);
         });
     });
 
@@ -402,7 +390,6 @@ const withFixture = async (run: (fixture: Fixture) => Promise<void>): Promise<vo
 };
 
 const createFixture = async (filename: string) => {
-    const recordDenial = vi.fn();
     const bootstrap = new SqliteUnitOfWorkAdapter(filename, () => undefined);
     const db = bootstrap.connectionForInfrastructure;
 
@@ -429,6 +416,8 @@ const createFixture = async (filename: string) => {
     const runtime = new SqliteApplicationRuntime(filename);
     const raw = new SqliteUnitOfWorkAdapter(filename, () => undefined);
     const sql = (statement: string) => void raw.connectionForInfrastructure.exec(statement);
+    const countRows = (table: string) =>
+        (raw.connectionForInfrastructure.prepare(`SELECT count(*) AS count FROM ${table}`).get() as { count: number }).count;
 
     runtime.runInTransaction(transaction => {
         transaction.permissionCatalogs.applyCatalogImport({
@@ -469,14 +458,13 @@ const createFixture = async (filename: string) => {
         } as never,
         runtime,
         { now: () => parseUnixTimestampSeconds(NOW_SECONDS) },
-        1_000,
-        { record: recordDenial }
+        1_000
     );
 
     return {
         service,
-        recordDenial,
         sql,
+        countRows,
         session: () => {
             const session = runtime.runInTransaction(transaction => transaction.sessions.findCustomerSession(SESSION_ID));
 

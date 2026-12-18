@@ -32,8 +32,6 @@ import type { UuidV7Port } from '../UuidV7Port';
 import type { RefreshCredentialPort } from '../RefreshCredentialPort';
 import type { AuditFailureLoggerPort } from '../AuditFailureLoggerPort';
 import type { AuditSamplingLoggerPort } from '../AuditSamplingLoggerPort';
-import type { AuthorizationDecisionAuditEventFactoryPort } from '../AuthorizationDecisionAuditEventFactoryPort';
-import type { AuthorizationDecisionDenialRecorderPort } from '../../authorization/RecordAuthorizationDecisionDenialService';
 import type { MachineTokenIssuanceRecorderPort } from '../../machines/RecordMachineTokenIssuanceService';
 import type { UserIdentityAuditEventFactoryPort } from '../UserIdentityAuditEventFactoryPort';
 import type { MembershipAuditEventFactoryPort } from '../MembershipAuditEventFactoryPort';
@@ -125,14 +123,6 @@ export const IAM_DI_TOKENS = Object.freeze({
     AUDIT_WRITE_METRICS: createDiToken<AuditWriteMetricsPort>({ bc: 'iam', binding: 'audit-write-metrics' }),
     AUDIT_FAILURE_LOGGER: createDiToken<AuditFailureLoggerPort>({ bc: 'iam', binding: 'audit-failure-logger' }),
     AUDIT_SAMPLING_LOGGER: createDiToken<AuditSamplingLoggerPort>({ bc: 'iam', binding: 'audit-sampling-logger' }),
-    AUTHORIZATION_DECISION_AUDIT_EVENTS: createDiToken<AuthorizationDecisionAuditEventFactoryPort>({
-        bc: 'iam',
-        binding: 'authorization-decision-audit-events',
-    }),
-    AUTHORIZATION_DECISION_DENIAL_RECORDER: createDiToken<AuthorizationDecisionDenialRecorderPort>({
-        bc: 'iam',
-        binding: 'authorization-decision-denial-recorder',
-    }),
     MACHINE_TOKEN_ISSUANCE_RECORDER: createDiToken<MachineTokenIssuanceRecorderPort>({
         bc: 'iam',
         binding: 'machine-token-issuance-recorder',

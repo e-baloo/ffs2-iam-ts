@@ -51,9 +51,6 @@ describe('RotateCustomerSessionRefreshCredentialService', () => {
             const service = createService(runtime, credentials, () => nowSeconds, undefined, accessTokens);
 
             nowSeconds = 3;
-            expect(
-                runtime.runInTransaction(transaction => transaction.sessions.recordAuthorizedActivity(initial.sessionId, 3_000))
-            ).toMatchObject({ status: 'recorded' });
             const rotated = await service.execute(refreshCommand(initial.refreshCredential));
 
             expect(rotated.status).toBe('rotated');
@@ -408,6 +405,43 @@ describe('RotateCustomerSessionRefreshCredentialService', () => {
             } finally {
                 reader.close();
             }
+        });
+    });
+
+    it('moves the idle deadline on refresh and refuses a refresh after the session went idle', async () => {
+        await withSeededRuntime(async runtime => {
+            let nowSeconds = 2;
+            const credentials = new NodeRefreshCredentialAdapter();
+            const active = createSession(runtime, credentials, () => nowSeconds);
+            const idle = createSession(runtime, credentials, () => nowSeconds, SESSION_REFRESH_UNAFFECTED);
+            const issued: CustomerAccessTokenClaims[] = [];
+            const service = createService(runtime, credentials, () => nowSeconds, undefined, {
+                issueCustomerAccessToken: async claims => {
+                    issued.push(claims);
+                    return 'synthetic-rotated-iam-access-token';
+                },
+            });
+            const readSession = (sessionId: string) =>
+                runtime.runInTransaction(transaction => transaction.sessions.findCustomerSession(sessionId));
+
+            // Created at 2 s with a 7 s idle timeout: idle until 9 s. Nothing but a refresh moves that deadline.
+            expect(readSession(active.sessionId)).toMatchObject({ lastActivityAtMs: 2_000, idleExpiresAtMs: 9_000 });
+
+            nowSeconds = 5;
+            await expect(service.execute(refreshCommand(active.refreshCredential))).resolves.toMatchObject({
+                status: 'rotated',
+            });
+            // The new idle deadline (5 s + 7 s) is capped by the 10 s absolute deadline, and so is the token.
+            expect(readSession(active.sessionId)).toMatchObject({ lastActivityAtMs: 5_000, idleExpiresAtMs: 10_000 });
+            expect(issued.at(-1)?.expiresAtSeconds).toBe(parseUnixTimestampSeconds(10));
+
+            // The other session never refreshed: at 9 s it is idle and its credential cannot revive it.
+            nowSeconds = 9;
+            await expect(service.execute(refreshCommand(idle.refreshCredential))).resolves.toMatchObject({
+                status: 'denied',
+                reasonCode: 'refresh-credential-unavailable',
+            });
+            expect(readSession(idle.sessionId)).toMatchObject({ lastActivityAtMs: 2_000, idleExpiresAtMs: 9_000, revokedAtMs: null });
         });
     });
 });

@@ -279,7 +279,7 @@ only then return success / expose a new credential
 
 Test that all repositories use the same connection/transaction, and define rollback, cancellation, commit-acknowledgement uncertainty, and error semantics. Keep transactions short; no IdP, NATS, or other network call may run while holding SQLite write locks. For a rejected command whose business transaction is rolled back, persist the denial audit in a separate transaction.
 
-Required audit covers create/deny and the broader [security-mutation scope](06-audit-outbox.md#audit-boundary). Ordinary successful refresh and activity updates have no separate audit event, but their required durable state writes must commit.
+Required audit covers create/deny and the broader [security-mutation scope](06-audit-outbox.md#audit-boundary). Ordinary successful refresh has no separate audit event, but its required durable state writes (including the idle-deadline advance, ADR-104) must commit. An authorization decision writes nothing.
 
 ## Composition, configuration, and runtime lifecycle
 

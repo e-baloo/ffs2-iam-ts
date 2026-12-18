@@ -66,6 +66,36 @@ export const measure = async (
     return summarize(label, latencies, performance.now() - startedAt, notes);
 };
 
+/**
+ * Runs `total` operations with at most `concurrency` in flight and summarizes them. Each of the `concurrency` slots
+ * takes the next index when it finishes its previous operation, so a slot never overlaps itself and `slot` can name
+ * per-caller state (one session per slot, for example). Latency is per operation; the throughput is the wall clock.
+ */
+export const measureConcurrent = async (
+    label: string,
+    total: number,
+    concurrency: number,
+    operation: (slot: number, index: number) => Promise<unknown>,
+    notes?: string
+): Promise<LoadResult> => {
+    const latencies: number[] = [];
+    const startedAt = performance.now();
+    let next = 0;
+
+    await Promise.all(
+        Array.from({ length: concurrency }, async (_, slot) => {
+            for (let index = next++; index < total; index = next++) {
+                const operationStartedAt = performance.now();
+
+                await operation(slot, index);
+                latencies.push(performance.now() - operationStartedAt);
+            }
+        })
+    );
+
+    return summarize(label, latencies, performance.now() - startedAt, notes);
+};
+
 /** Times one call that processes `count` units itself (a bulk purge, a relay pass); latency is per call. */
 export const measureBulk = async (label: string, count: number, run: () => unknown, notes?: string): Promise<LoadResult> => {
     const startedAt = performance.now();

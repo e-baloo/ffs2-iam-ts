@@ -12,7 +12,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "test:watch": "vitest",
-    "qualify:load": "vitest run --config vitest.load.config.ts"
+    "qualify:load": "vite build && vitest run --config vitest.load.config.ts"
   },
   "dependencies": {
     "@fastify/static": "10.1.12",

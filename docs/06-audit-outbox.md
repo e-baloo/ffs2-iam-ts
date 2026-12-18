@@ -36,7 +36,7 @@ Provider disablement detection is bounded to IAM human identities through period
 
 Catalog import rejects the entire transaction if a removed permission remains role-referenced; no partial apply/disable/cascade or successful mutation receipt. Operator removes references first through normal authorized/audited flow. Per-customer catalog/scope approvals grant no User permissions automatically; manifest import cannot overwrite IAM administrative definitions or grant operator powers. Last-active-platform-operator API protection rejects removal/suspension/demotion with no approved exception, preserving normal denial audit; bootstrap does not reopen for recovery.
 
-Do **not** audit every allowed request, session-activity update or ordinary successful refresh by this decision. Ordinary refresh rotation is not a separate audited creation/mutation here, but its durable state still must commit; refresh replay denial/resulting revocation and session creation remain audited. Display-label-only projection changes also do not become security-mutation audit events.
+Do **not** audit any authorization decision, allow or deny, nor ordinary successful refresh, by this decision. IAM writes audit only for its own mutations (ADR-104): the calling BC owns the audit of the decisions it asks IAM for, and IAM's own administrative decisions are audited through the mutation they gate. Ordinary refresh rotation is not a separate audited creation/mutation here, but its durable state (including the idle-deadline advance) still must commit; refresh replay denial/resulting revocation and session creation remain audited. Display-label-only projection changes also do not become security-mutation audit events.
 
 The integrated Customer/Tenant fake supplies source references and labels, not IAM User/membership grants; source fixture initialization does not replace normal creation audit for IAM-owned state. Public OpenAPI/Swagger access is documentation retrieval, not an automatic IAM security denial or business creation. A denied API request made through Swagger is still audited under the normal policy. Keep canonical identifiers in audit context; a mutable display label must not become the actor/resource identity.
 
@@ -91,7 +91,7 @@ The user accepted continued valid accesses during audit-storage failure.
 
 This is an acknowledged exception to lossless audit, not an implementation of lossless audit during disk failure.
 
-Every allowed protected call normally persists activity durably in a short local transaction after validation of current unexpired session/epoch, with monotonic updates and unchanged absolute expiry. During write failure, reliably verifiable valid access may continue, but no RAM-only/non-durable idle extension is allowed: the previous durable deadline remains authoritative. Refresh, deny, introspection, unrelated probes and health do not count. Timing/linearization/version-fencing mechanics remain technical contracts, not an unverified concurrency guarantee.
+No protected call persists activity (ADR-104): the idle deadline moves only in the refresh rotation, bounded by the unchanged absolute deadline, inside the rotation's own version-fenced transaction. A failed rotation write leaves the previous durable deadline; there is no RAM-only/non-durable idle extension. Timing/linearization/version-fencing mechanics remain technical contracts, not an unverified concurrency guarantee.
 
 ## Outbox relay
 

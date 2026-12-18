@@ -205,7 +205,7 @@ Authorization evaluation retains default deny. Explicit `Deny` rules attach to r
 
 An introspection response is not permission to access any arbitrary tenant. Business BCs must call/check the relevant authorization scope and enforce it in their resource queries.
 
-`IntrospectSession` does not advance activity. Every allowed permission check tied to an actual protected application call records activity durably in a short local transaction, without coalescing; deny, failed all-or-nothing batch, unrelated probes, refresh and health do not count. IAM allow counts even if the business BC later rejects its operation. Validate current unexpired session/epoch before activity; updates are monotonic and preserve absolute expiry. During write failure, reliably verifiable valid access may continue under the accepted exception, but no RAM-only idle extension is allowed: the old durable deadline remains authoritative. Freeze authenticated caller/request binding, timing/linearization and transaction/version fencing; never trust a browser flag to manufacture activity.
+`IntrospectSession` and every permission check are read-only: neither advances activity nor writes an audit event, for allow or deny (ADR-104). Session inactivity is advanced by the refresh rotation only. IAM allow counts even if the business BC later rejects its operation; the calling BC owns the audit of its own decisions. Freeze authenticated caller/request binding and the decision-receipt protocol; never trust a browser flag to manufacture activity.
 
 ### Optional BC authorization cache and per-request IAM validation
 

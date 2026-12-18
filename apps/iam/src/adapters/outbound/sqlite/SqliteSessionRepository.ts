@@ -19,7 +19,6 @@ import type {
     CustomerRefreshFamilyCreationOutcome,
     CustomerRefreshCredentialRotation,
     CustomerRefreshCredentialRotationOutcome,
-    SessionActivityOutcome,
     SessionRevocationOutcome,
     SessionRepositoryPort,
 } from '../../../application/ports/SessionRepositoryPort';
@@ -177,90 +176,6 @@ export class SqliteSessionRepository implements SessionRepositoryPort {
             .get(sessionId) as SessionRow | undefined;
 
         return row === undefined ? undefined : mapSessionRow(row);
-    }
-
-    recordAuthorizedActivity(sessionId: string, nowMs: number): SessionActivityOutcome {
-        validateTimestamp(nowMs, 'Session activity timestamp');
-
-        const row = this.connection
-            .prepare(`
-                SELECT
-                    sessions.*,
-                    evidence.proof_version AS authn_proof_version,
-                    evidence.proof_method AS authn_proof_method,
-                    evidence.proof_user_verified AS authn_proof_uv,
-                    evidence.authenticated_at_ms AS authn_authenticated_at_ms,
-                    evidence.timestamp_precision_ms AS authn_timestamp_precision_ms,
-                    users.status AS user_status,
-                    users.security_epoch AS current_user_security_epoch
-                FROM sessions
-                LEFT JOIN session_authentication_evidence AS evidence
-                    ON evidence.session_id = sessions.session_id
-                INNER JOIN users ON users.user_id = sessions.user_id
-                WHERE sessions.session_id = ?
-            `)
-            .get(sessionId) as SessionWithUserRow | undefined;
-
-        if (row === undefined) {
-            return { status: 'not-found' };
-        }
-
-        if (row.revoked_at_ms !== null) {
-            return { status: 'revoked' };
-        }
-
-        if (row.user_status !== 'active') {
-            return { status: 'user-unavailable' };
-        }
-
-        if (row.current_user_security_epoch !== row.user_security_epoch) {
-            return { status: 'security-epoch-changed' };
-        }
-
-        if (nowMs >= row.absolute_expires_at_ms) {
-            return { status: 'absolute-expired' };
-        }
-
-        if (nowMs >= row.idle_expires_at_ms) {
-            return { status: 'idle-expired' };
-        }
-
-        const lastActivityAtMs = Math.max(row.last_activity_at_ms, nowMs);
-        const idleExpiresAtMs = Math.min(
-            row.absolute_expires_at_ms,
-            addDurationClamped(nowMs, row.idle_timeout_ms)
-        );
-        const result = this.connection
-            .prepare(`
-                UPDATE sessions
-                SET last_activity_at_ms = ?,
-                    idle_expires_at_ms = ?,
-                    version = version + 1
-                WHERE session_id = ?
-                    AND version = ?
-                    AND revoked_at_ms IS NULL
-                    AND EXISTS (
-                        SELECT 1 FROM users
-                        WHERE users.user_id = sessions.user_id
-                            AND users.status = 'active'
-                            AND users.security_epoch = sessions.user_security_epoch
-                    )
-            `)
-            .run(lastActivityAtMs, idleExpiresAtMs, sessionId, row.version);
-
-        if (result.changes !== 1) {
-            return { status: 'changed-concurrently' };
-        }
-
-        return {
-            status: 'recorded',
-            session: {
-                ...mapSessionRow(row),
-                lastActivityAtMs,
-                idleExpiresAtMs,
-                version: row.version + 1,
-            },
-        };
     }
 
     revokeCustomerSession(sessionId: string, revokedAtMs: number): SessionRevocationOutcome {
@@ -594,6 +509,10 @@ export class SqliteSessionRepository implements SessionRepositoryPort {
             return { status: 'replay-detected', userId: row.user_id, customerId: row.customer_id };
         }
 
+        // A refresh is the session's proof of life (ADR-104): it moves the idle deadline, and the credential and the
+        // access token it issues are bounded by that new deadline. An authorization check writes nothing.
+        const idleExpiresAtMs = Math.min(row.absolute_expires_at_ms, addDurationClamped(input.nowMs, row.idle_timeout_ms));
+
         if (
             input.nowMs < row.created_at_ms ||
             input.nowMs < row.family_created_at_ms ||
@@ -613,7 +532,7 @@ export class SqliteSessionRepository implements SessionRepositoryPort {
             input.accessTokenIssuedAtMs > input.nowMs ||
             input.accessTokenExpiresAtMs - input.accessTokenIssuedAtMs > 60 * 60 * 1_000 ||
             input.accessTokenExpiresAtMs > row.absolute_expires_at_ms ||
-            input.accessTokenExpiresAtMs > row.idle_expires_at_ms ||
+            input.accessTokenExpiresAtMs > idleExpiresAtMs ||
             row.authn_proof_version === null ||
             row.authn_proof_method === null ||
             row.authn_proof_uv === null ||
@@ -626,7 +545,7 @@ export class SqliteSessionRepository implements SessionRepositoryPort {
         const credentialExpiresAtMs = Math.min(
             row.family_absolute_expires_at_ms,
             row.absolute_expires_at_ms,
-            row.idle_expires_at_ms,
+            idleExpiresAtMs,
             addDurationClamped(input.nowMs, input.credentialLifetimeMs)
         );
 
@@ -658,6 +577,19 @@ export class SqliteSessionRepository implements SessionRepositoryPort {
             throw new Error('Refresh family changed during serialized rotation.');
         }
 
+        const lastActivityAtMs = Math.max(row.last_activity_at_ms, input.nowMs);
+        const updateSession = this.connection
+            .prepare(`
+                UPDATE sessions
+                SET last_activity_at_ms = ?, idle_expires_at_ms = ?, version = version + 1
+                WHERE session_id = ? AND version = ? AND revoked_at_ms IS NULL
+            `)
+            .run(lastActivityAtMs, idleExpiresAtMs, row.session_id, row.version);
+
+        if (updateSession.changes !== 1) {
+            throw new Error('Session changed during serialized refresh rotation.');
+        }
+
         this.connection
             .prepare(`
                 INSERT INTO refresh_credentials (
@@ -668,7 +600,7 @@ export class SqliteSessionRepository implements SessionRepositoryPort {
 
         return {
             status: 'rotated',
-            session: mapSessionRow(row),
+            session: { ...mapSessionRow(row), lastActivityAtMs, idleExpiresAtMs, version: row.version + 1 },
             credentialExpiresAtMs,
         };
     }

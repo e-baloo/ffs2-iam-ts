@@ -13,7 +13,7 @@ docker compose config --quiet
 docker compose up --build -d
 ```
 
-`pnpm qualify:load` runs the opt-in local load qualification (about five minutes, disposable SQLite databases only, no provider; not part of `pnpm check`). It prints its tables and also writes `ffs2-iam-load-report.md`. `IAM_LOAD_DIRECTORY` (default: the system temporary directory) chooses the disk to measure, `IAM_LOAD_REPORT` the report path and `IAM_LOAD_ONLY=<scenario>` runs one scenario; see [docs/08](docs/08-verification-operations.md).
+`pnpm qualify:load` builds the bundles and runs the opt-in local load qualification (about five minutes, disposable SQLite databases only, no provider; not part of `pnpm check`), including a scenario that starts `main-api.js` and `main-grpc.js` as real processes and drives them over HTTP and mutual-TLS gRPC with real RS256 signing. It prints its tables and also writes `ffs2-iam-load-report.md`. `IAM_LOAD_DIRECTORY` (default: the system temporary directory) chooses the disk to measure, `IAM_LOAD_REPORT` the report path and `IAM_LOAD_ONLY=<scenario>` runs one scenario; see [docs/08](docs/08-verification-operations.md).
 
 The local IAM health endpoint is available at `https://localhost:8443/health/live` through Caddy's local internal CA. For a first transport smoke test, `curl -k https://localhost:8443/health/live` skips certificate verification for that one command only; do not disable certificate validation in application code. The Caddy certificate is not automatically trusted by the host/browser.
 

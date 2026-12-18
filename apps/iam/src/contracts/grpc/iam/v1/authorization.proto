@@ -16,10 +16,10 @@ syntax = "proto3";
 package ffs2.iam.v1;
 
 service IamAuthorization {
-  // Validates a customer access token and returns its safe identity. It never advances the session's activity.
+  // Validates a customer access token and returns its safe identity.
   rpc IntrospectSession(IntrospectSessionRequest) returns (IntrospectSessionResponse);
 
-  // Decides one exact PermissionId on one target inside the session's customer. An allow records the activity.
+  // Decides one exact PermissionId on one target inside the session's customer. It is read-only: neither an allow nor a deny writes activity or audit (ADR-104).
   rpc CheckPermission(CheckPermissionRequest) returns (CheckPermissionResponse);
 
   // Decides a bounded OR group of exact PermissionIds on one target; the first alternative that passes allows.

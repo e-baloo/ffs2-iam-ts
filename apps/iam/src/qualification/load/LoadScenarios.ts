@@ -103,15 +103,15 @@ export type ScenarioReport = Readonly<{ title: string; results: readonly LoadRes
 
 /** The concurrent writer of the cleanup scenario commits about every 5 ms (a steady load of a couple of hundred writes/s). */
 const WRITER_PAUSE_MS = 5;
-const ISSUER = 'https://keycloak.example.test/oidc';
-const CONNECTION_ID = 'human-connection-v1';
+export const ISSUER = 'https://keycloak.example.test/oidc';
+export const CONNECTION_ID = 'human-connection-v1';
 const ALPHA = parseCustomerId('1000000001');
 const COORDINATION_ID = parseUuidV7('018f47a2-7b3c-7def-8abc-1234567890ab');
-const uuids = new NodeUuidV7Adapter();
+export const uuids = new NodeUuidV7Adapter();
 
 /* ------------------------------------------------------------------ audited session writes */
 
-const seedUsersAndCustomer = (database: LoadDatabase, users: number): void =>
+export const seedUsersAndCustomer = (database: LoadDatabase, users: number): void =>
     seed(database, connection => {
         connection.exec(`
             INSERT INTO customer_refs (customer_id, label, status, source_revision, updated_at_ms) VALUES ('1000000001', 'Customer Alpha', 'active', 1, 1);
@@ -348,7 +348,7 @@ const authorizationProfile = async (scale: LoadScale, profile: AuthorizationProf
         let allowed = 0;
         let denied = 0;
         const allows = await measure(
-            `allow, ${profile.roles} roles x ${profile.permissionsPerRole} rules, catalog of ${profile.catalogPermissions} (activity written)`,
+            `allow, ${profile.roles} roles x ${profile.permissionsPerRole} rules, catalog of ${profile.catalogPermissions} (read-only)`,
             scale.authorizationDecisions,
             async index => {
                 allowed += (await decide(index % granted)).status === 'allowed' ? 1 : 0;

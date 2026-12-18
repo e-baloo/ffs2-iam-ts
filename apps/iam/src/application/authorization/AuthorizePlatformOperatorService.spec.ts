@@ -44,7 +44,7 @@ const OPERATOR_TOKENS: Readonly<Record<string, OperatorAccessTokenClaims>> = {
 };
 
 describe('AuthorizePlatformOperatorService', () => {
-    it('allows an operator token without any customer, recording activity on the operator session only', async () => {
+    it('allows an operator token without any customer, leaving the operator session untouched', async () => {
         await withFixture(async f => {
             const before = f.operatorActivityMs(OPERATOR_SESSIONS.operator);
             const result = await f.service.execute({ accessToken: 'global-operator', requireRecentProof: true });
@@ -54,11 +54,11 @@ describe('AuthorizePlatformOperatorService', () => {
                 principal: { kind: 'operator-session', userId: 'operator', sessionId: OPERATOR_SESSIONS.operator },
             });
             expect(result).not.toHaveProperty('principal.customerId');
-            expect(f.operatorActivityMs(OPERATOR_SESSIONS.operator)).toBeGreaterThan(before);
+            expect(f.operatorActivityMs(OPERATOR_SESSIONS.operator)).toBe(before);
         });
     });
 
-    it('hands over a principal that the use-case gate accepts after the guard recorded activity', async () => {
+    it('hands over a principal that the use-case gate accepts', async () => {
         await withFixture(async f => {
             const result = await f.service.execute({ accessToken: 'global-operator', requireRecentProof: true });
 
@@ -68,7 +68,7 @@ describe('AuthorizePlatformOperatorService', () => {
                 return;
             }
 
-            // The guard advances the session version before the use case re-derives operator authority in its own transaction.
+            // The guard writes nothing, so the use case re-derives operator authority against the unchanged session version.
             expect(f.gate(result.principal)).toBe(true);
             expect(f.gate({ ...result.principal, sessionVersion: result.principal.sessionVersion - 1 })).toBe(false);
         });

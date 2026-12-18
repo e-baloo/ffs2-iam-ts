@@ -15,10 +15,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { RecordCustomerSessionActivityService } from '../../../application/sessions/RecordCustomerSessionActivityService';
-import type { IamTransactionPort, IamUnitOfWorkPort } from '../../../application/ports/IamTransactionPort';
-import type { SynchronousTransactionResult } from '../../../application/ports/UnitOfWorkPort';
-import { parseUnixTimestampSeconds } from '../../../domain/durations';
+import type { RefreshCredentialDigest } from '../../../types/RefreshCredentialDigest';
 import { SqliteApplicationRuntime } from './SqliteApplicationRuntime';
 import { IAM_SQLITE_MIGRATIONS } from './SqliteMigrations';
 import { SqliteMigrationRunner } from './SqliteMigrationRunner';
@@ -31,17 +28,23 @@ const defaultSession = {
     createdAtMs: 1_000,
     idleTimeoutMs: 1_000,
     absoluteExpiresAtMs: 3_000,
-    authenticationConnectionId: null,
-    authenticationEvidence: null,
-};
+    authenticationConnectionId: 'connection-1',
+    authenticationEvidence: {
+        proof: { version: 1, method: 'webauthn', uv: true, authenticated_at_ms: 900 },
+        timestampPrecisionMs: 1_000,
+    },
+} as const;
+
+const digest = (character: string) => character.repeat(64) as RefreshCredentialDigest;
 
 describe('SQLite customer session repository', () => {
-    it('captures the current User epoch and records each activity up to the absolute deadline', () => {
+    it('captures the current User epoch and moves the idle deadline only when a refresh rotates', () => {
         withRuntime((runtime, filename) => {
             runtime.runInTransaction(transaction => {
                 expect(transaction.sessions.createCustomerSession(defaultSession)).toBe(true);
                 transaction.auditOutbox.append(sessionEvent('session-created-1'));
             });
+            createFamily(runtime, defaultSession.sessionId, 'a');
 
             const initial = readSession(runtime, defaultSession.sessionId);
             expect(initial).toMatchObject({
@@ -54,90 +57,89 @@ describe('SQLite customer session repository', () => {
                 version: 0,
             });
 
-            expect(recordActivity(runtime, defaultSession.sessionId, 1_500)).toMatchObject({
-                status: 'recorded',
+            expect(rotate(runtime, 'a', 'b', 1_500)).toMatchObject({
+                status: 'rotated',
                 session: { lastActivityAtMs: 1_500, idleExpiresAtMs: 2_500, version: 1 },
+                credentialExpiresAtMs: 2_500,
             });
 
-            // A second connection can commit a later-running request with an older timestamp.
-            const otherRuntime = new SqliteApplicationRuntime(filename);
+            // A rotation never moves the idle deadline past the absolute deadline.
+            expect(rotate(runtime, 'b', 'c', 2_200, { accessTokenExpiresAtMs: 3_000 })).toMatchObject({
+                status: 'rotated',
+                session: { lastActivityAtMs: 2_200, idleExpiresAtMs: 3_000, version: 2 },
+                credentialExpiresAtMs: 3_000,
+            });
+            expect(readSession(runtime, defaultSession.sessionId)).toMatchObject({ idleExpiresAtMs: 3_000, version: 2 });
+
+            // An access token that would outlive the new idle deadline is refused without consuming the credential.
+            const other = new SqliteApplicationRuntime(filename);
 
             try {
-                expect(recordActivity(otherRuntime, defaultSession.sessionId, 1_400)).toMatchObject({
-                    status: 'recorded',
-                    session: { lastActivityAtMs: 1_500, idleExpiresAtMs: 2_400, version: 2 },
+                expect(rotate(other, 'c', 'd', 2_300, { accessTokenExpiresAtMs: 3_001 })).toEqual({
+                    status: 'credential-unavailable',
                 });
+                expect(rotate(other, 'c', 'd', 2_300, { accessTokenExpiresAtMs: 3_000 }).status).toBe('rotated');
             } finally {
-                otherRuntime.onApplicationShutdown();
+                other.onApplicationShutdown();
             }
 
-            expect(recordActivity(runtime, defaultSession.sessionId, 2_000)).toMatchObject({
-                status: 'recorded',
-                session: { lastActivityAtMs: 2_000, idleExpiresAtMs: 3_000, version: 3 },
-            });
-            expect(recordActivity(runtime, defaultSession.sessionId, 3_000)).toEqual({
-                status: 'absolute-expired',
-            });
+            expect(rotate(runtime, 'd', 'e', 3_000)).toEqual({ status: 'credential-unavailable' });
         });
     });
 
-    it('rejects idle expiry, revocation, inactive Users and stale User epochs', () => {
-        withRuntime((runtime, filename) => {
+    it('never moves the idle deadline outside a rotation: reads and token checks do not write', () => {
+        withRuntime(runtime => {
+            runtime.runInTransaction(transaction => transaction.sessions.createCustomerSession(defaultSession));
+            createFamily(runtime, defaultSession.sessionId, 'a');
+            const before = readSession(runtime, defaultSession.sessionId);
+
             runtime.runInTransaction(transaction => {
-                expect(transaction.sessions.createCustomerSession(defaultSession)).toBe(true);
-                expect(
-                    transaction.sessions.createCustomerSession({
-                        ...defaultSession,
-                        sessionId: 'session-idle-expired',
-                        idleTimeoutMs: 500,
-                    })
-                ).toBe(true);
-                expect(
-                    transaction.sessions.createCustomerSession({
-                        ...defaultSession,
-                        sessionId: 'session-revoked',
-                    })
-                ).toBe(true);
-                expect(
-                    transaction.sessions.createCustomerSession({
-                        ...defaultSession,
-                        sessionId: 'session-stale-epoch',
-                    })
-                ).toBe(true);
-                expect(
-                    transaction.sessions.createCustomerSession({
-                        ...defaultSession,
-                        sessionId: 'session-user-suspended',
-                    })
-                ).toBe(true);
+                transaction.sessions.findCustomerSession(defaultSession.sessionId);
+                transaction.sessions.findCustomerRefreshCredentialSession({ credentialDigest: digest('a'), nowMs: 1_500 });
             });
 
-            expect(recordActivity(runtime, 'session-idle-expired', 1_500)).toEqual({ status: 'idle-expired' });
+            expect(readSession(runtime, defaultSession.sessionId)).toEqual(before);
+        });
+    });
+
+    it('refuses to rotate after idle expiry, revocation, inactive Users and stale User epochs', () => {
+        withRuntime((runtime, filename) => {
+            const ids = ['session-ok', 'session-idle-expired', 'session-revoked', 'session-stale-epoch', 'session-user-suspended'];
 
             runtime.runInTransaction(transaction => {
-                expect(transaction.sessions.revokeCustomerSession('session-revoked', 1_200)).toEqual({
-                    status: 'revoked',
-                });
+                for (const sessionId of ids) {
+                    expect(
+                        transaction.sessions.createCustomerSession({
+                            ...defaultSession,
+                            sessionId,
+                            idleTimeoutMs: sessionId === 'session-idle-expired' ? 500 : 1_000,
+                        })
+                    ).toBe(true);
+                }
+            });
+            ids.forEach((sessionId, index) => createFamily(runtime, sessionId, String(index)));
+
+            // The idle deadline (1_500) has passed without a refresh: the credential cannot revive the session.
+            expect(rotate(runtime, '1', 'f', 1_500)).toEqual({ status: 'credential-unavailable' });
+
+            runtime.runInTransaction(transaction => {
+                expect(transaction.sessions.revokeCustomerSession('session-revoked', 1_200)).toEqual({ status: 'revoked' });
                 transaction.auditOutbox.append(sessionRevokedEvent('session-revoked-audit'));
             });
-            expect(recordActivity(runtime, 'session-revoked', 1_300)).toEqual({ status: 'revoked' });
+            expect(rotate(runtime, '2', 'f', 1_300)).toEqual({ status: 'credential-unavailable' });
 
             const direct = new Database(filename);
 
             try {
                 direct.prepare("UPDATE users SET status = 'suspended' WHERE user_id = 'user-1'").run();
-                expect(recordActivity(runtime, 'session-user-suspended', 1_300)).toEqual({
-                    status: 'user-unavailable',
-                });
+                expect(rotate(runtime, '4', 'f', 1_300)).toEqual({ status: 'credential-unavailable' });
                 direct.prepare("UPDATE users SET status = 'active' WHERE user_id = 'user-1'").run();
                 direct.prepare("UPDATE users SET security_epoch = security_epoch + 1 WHERE user_id = 'user-1'").run();
             } finally {
                 direct.close();
             }
 
-            expect(recordActivity(runtime, 'session-stale-epoch', 1_300)).toEqual({
-                status: 'security-epoch-changed',
-            });
+            expect(rotate(runtime, '3', 'f', 1_300)).toEqual({ status: 'credential-unavailable' });
         });
     });
 
@@ -185,20 +187,21 @@ describe('SQLite customer session repository', () => {
         });
     });
 
-    it('allows an activity committed before revocation to be the last allow, then rejects later activity', () => {
+    it('lets a rotation committed before revocation be the last one, then refuses a later rotation', () => {
         withRuntime(runtime => {
             runtime.runInTransaction(transaction => transaction.sessions.createCustomerSession(defaultSession));
+            createFamily(runtime, defaultSession.sessionId, 'a');
 
-            expect(recordActivity(runtime, defaultSession.sessionId, 1_500).status).toBe('recorded');
+            expect(rotate(runtime, 'a', 'b', 1_500).status).toBe('rotated');
 
             runtime.runInTransaction(transaction => {
                 expect(transaction.sessions.revokeCustomerSession(defaultSession.sessionId, 1_600)).toEqual({
                     status: 'revoked',
                 });
-                transaction.auditOutbox.append(sessionRevokedEvent('session-revoked-after-activity'));
+                transaction.auditOutbox.append(sessionRevokedEvent('session-revoked-after-rotation'));
             });
 
-            expect(recordActivity(runtime, defaultSession.sessionId, 1_700)).toEqual({ status: 'revoked' });
+            expect(rotate(runtime, 'b', 'c', 1_700)).toEqual({ status: 'credential-unavailable' });
         });
     });
 
@@ -253,48 +256,6 @@ describe('SQLite customer session repository', () => {
         });
     });
 
-    it('records activity through the application service using a clock sampled inside the transaction', () => {
-        withRuntime(runtime => {
-            expect(
-                runtime.runInTransaction(transaction =>
-                    transaction.sessions.createCustomerSession({
-                        ...defaultSession,
-                        idleTimeoutMs: 2_000,
-                        absoluteExpiresAtMs: 5_000,
-                    })
-                )
-            ).toBe(true);
-
-            let transactionOpen = false;
-            const transactionAwareUnitOfWork: IamUnitOfWorkPort = {
-                runInTransaction<T>(
-                    operation: (transaction: IamTransactionPort) => SynchronousTransactionResult<T>
-                ): T {
-                    return runtime.runInTransaction(transaction => {
-                        transactionOpen = true;
-
-                        try {
-                            return operation(transaction);
-                        } finally {
-                            transactionOpen = false;
-                        }
-                    });
-                },
-            };
-            const service = new RecordCustomerSessionActivityService(transactionAwareUnitOfWork, {
-                now: () => {
-                    expect(transactionOpen).toBe(true);
-                    return parseUnixTimestampSeconds(2);
-                },
-            });
-
-            expect(service.execute(defaultSession.sessionId)).toMatchObject({
-                status: 'recorded',
-                session: { lastActivityAtMs: 2_000, idleExpiresAtMs: 4_000, version: 1 },
-            });
-        });
-    });
-
     it('rolls back session creation and revocation when required audit persistence fails', () => {
         withRuntime(runtime => {
             runtime.runInTransaction(transaction =>
@@ -324,9 +285,10 @@ describe('SQLite customer session repository', () => {
         });
     });
 
-    it('leaves the durable deadline unchanged when an activity write fails', () => {
+    it('leaves the durable deadline and the credential unchanged when the rotation write fails', () => {
         withRuntime((runtime, filename) => {
             runtime.runInTransaction(transaction => transaction.sessions.createCustomerSession(defaultSession));
+            createFamily(runtime, defaultSession.sessionId, 'a');
             const before = readSession(runtime, defaultSession.sessionId);
             const direct = new Database(filename);
 
@@ -342,16 +304,46 @@ describe('SQLite customer session repository', () => {
                 direct.close();
             }
 
-            expect(() => recordActivity(runtime, defaultSession.sessionId, 1_500)).toThrow(
-                'session store unavailable'
-            );
+            expect(() => rotate(runtime, 'a', 'b', 1_500)).toThrow('session store unavailable');
             expect(readSession(runtime, defaultSession.sessionId)).toEqual(before);
+            expect(
+                runtime.runInTransaction(transaction =>
+                    transaction.sessions.findCustomerRefreshCredentialSession({ credentialDigest: digest('a'), nowMs: 1_500 })
+                )
+            ).toMatchObject({ sessionId: defaultSession.sessionId });
         });
     });
 });
 
-const recordActivity = (runtime: SqliteApplicationRuntime, sessionId: string, nowMs: number) =>
-    runtime.runInTransaction(transaction => transaction.sessions.recordAuthorizedActivity(sessionId, nowMs));
+const createFamily = (runtime: SqliteApplicationRuntime, sessionId: string, credential: string) =>
+    runtime.runInTransaction(transaction =>
+        transaction.sessions.createCustomerRefreshFamily({
+            familyId: `family-${sessionId}`,
+            sessionId,
+            initialCredentialDigest: digest(credential),
+            nowMs: 1_000,
+            credentialLifetimeMs: 10_000,
+        })
+    );
+
+/** One refresh rotation at `nowMs`; the access token lives until the new idle deadline unless overridden. */
+const rotate = (
+    runtime: SqliteApplicationRuntime,
+    current: string,
+    next: string,
+    nowMs: number,
+    overrides: { accessTokenExpiresAtMs?: number } = {}
+) =>
+    runtime.runInTransaction(transaction =>
+        transaction.sessions.rotateCustomerRefreshCredential({
+            currentCredentialDigest: digest(current),
+            nextCredentialDigest: digest(next),
+            nowMs,
+            credentialLifetimeMs: 10_000,
+            accessTokenIssuedAtMs: nowMs,
+            accessTokenExpiresAtMs: overrides.accessTokenExpiresAtMs ?? nowMs + 1_000,
+        })
+    );
 
 const readSession = (runtime: SqliteApplicationRuntime, sessionId: string) =>
     runtime.runInTransaction(transaction => transaction.sessions.findCustomerSession(sessionId));

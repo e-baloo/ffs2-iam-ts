@@ -18,8 +18,8 @@ describe('ConsoleAuditSamplingLoggerAdapter', () => {
         const lines: string[] = [];
 
         new ConsoleAuditSamplingLoggerAdapter(line => lines.push(line)).logSuppressed({
-            action: 'authorization.decision_denied',
-            reasonCode: 'explicit-deny',
+            action: 'machine.token.issued',
+            reasonCode: 'completed',
             suppressed: 7,
             windowMs: 60_000,
         });
@@ -28,8 +28,8 @@ describe('ConsoleAuditSamplingLoggerAdapter', () => {
             {
                 component: 'iam',
                 type: 'audit-events-suppressed',
-                action: 'authorization.decision_denied',
-                reasonCode: 'explicit-deny',
+                action: 'machine.token.issued',
+                reasonCode: 'completed',
                 suppressed: 7,
                 windowMs: 60_000,
             },

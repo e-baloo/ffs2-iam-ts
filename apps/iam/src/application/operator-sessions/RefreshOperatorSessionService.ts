@@ -107,7 +107,7 @@ export class RefreshOperatorSessionService {
         if (candidate !== undefined) {
             const issuedAtSeconds = this.readNowSeconds();
             const expiresAtSeconds = Math.floor(
-                Math.min(issuedAtSeconds * 1_000 + jwtLifetimeMs, candidate.idleExpiresAtMs, candidate.absoluteExpiresAtMs) / 1_000
+                Math.min(issuedAtSeconds * 1_000 + jwtLifetimeMs, issuedAtSeconds * 1_000 + candidate.idleTimeoutMs, candidate.absoluteExpiresAtMs) / 1_000
             );
             const claims = createClaims(candidate, issuedAtSeconds, expiresAtSeconds);
 

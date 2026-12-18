@@ -27,7 +27,7 @@ export type RotateCustomerSessionRefreshCredentialCommand = {
     readonly refreshCredential: string;
     /** Resolved refresh lifetime; absolute session expiry remains the hard ceiling. */
     readonly refreshLifetimeMs: number;
-    /** Resolved JWT lifetime; the current session idle/absolute deadlines remain hard ceilings. */
+    /** Resolved JWT lifetime; the session's absolute deadline and its idle timeout from this refresh are hard ceilings. */
     readonly jwtLifetimeMs: number;
     readonly auditContext: CustomerSessionAuditContext;
 };
@@ -115,7 +115,8 @@ export class RotateCustomerSessionRefreshCredentialService {
                 Math.floor(
                     Math.min(
                         nowMs + command.jwtLifetimeMs,
-                        candidateSession.idleExpiresAtMs,
+                        // The rotation itself moves the idle deadline (ADR-104), so the token may reach it.
+                        nowMs + candidateSession.idleTimeoutMs,
                         candidateSession.absoluteExpiresAtMs
                     ) / 1_000
                 )

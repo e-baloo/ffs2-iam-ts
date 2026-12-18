@@ -25,7 +25,6 @@ import {
 import type { ClockPort } from '../ports/ClockPort';
 import type { CustomerAccessTokenVerifierPort } from '../ports/CustomerAccessTokenPort';
 import type { IamTransactionPort, IamUnitOfWorkPort } from '../ports/IamTransactionPort';
-import type { AuthorizationDecisionDenialRecorderPort } from './RecordAuthorizationDecisionDenialService';
 
 export type CustomerOperationTarget =
     | Readonly<{ kind: 'customer' }>
@@ -85,9 +84,9 @@ export type AuthorizeCustomerOperationResult =
  * Non-HTTP end-to-end decision for a customer-bound human session. In one transaction it re-derives the session,
  * User epoch and customer membership, resolves the exact target inside the session customer, requires the
  * permission to be in an imported catalog that the customer's platform-operator approval still covers, evaluates
- * current scoped roles (explicit Deny wins), optionally requires fresh strong proof, and only on allow records
- * the session activity. A denial changes nothing in the decision transaction; when a recorder is wired, a policy
- * refusal is then sampled into the audit by a separate best-effort write (ADR-095).
+ * current scoped roles (explicit Deny wins), and optionally requires fresh strong proof. The decision writes nothing,
+ * for allow or deny: session idleness is advanced by the refresh rotation and the calling BC owns the audit of its
+ * own decisions (ADR-104).
  *
  * Not covered here, by design: trusted resource ownership (owned by the business BC), per-permission allowed
  * scope levels (catalog manifests carry none), machine principals, the
@@ -99,9 +98,7 @@ export class AuthorizeCustomerOperationService {
         private readonly unitOfWork: IamUnitOfWorkPort,
         private readonly clock: ClockPort,
         /** Maximum provider-to-IAM clock uncertainty used by the strict proof freshness predicate. */
-        private readonly clockUncertaintyMs: number,
-        /** Optional sampled audit of policy refusals (ADR-095); it never changes the decision. */
-        private readonly denials?: AuthorizationDecisionDenialRecorderPort
+        private readonly clockUncertaintyMs: number
     ) {
         if (!Number.isSafeInteger(clockUncertaintyMs) || clockUncertaintyMs < 0) {
             throw new RangeError('Clock uncertainty is invalid.');
@@ -151,12 +148,7 @@ export class AuthorizeCustomerOperationService {
             return UNAUTHENTICATED;
         }
 
-        const refused: {
-            userId?: string;
-            customerId?: AuthenticatedCustomerPrincipal['customerId'];
-            permissionId?: string;
-        } = {};
-        const result = this.unitOfWork.runInTransaction((transaction): AuthorizeAnyCustomerOperationResult => {
+        return this.unitOfWork.runInTransaction((transaction): AuthorizeAnyCustomerOperationResult => {
             // Sampled after BEGIN IMMEDIATE so every freshness check uses this serialized transaction's time.
             const nowSeconds = this.readNowSeconds();
             const principal = resolveAuthenticatedCustomerPrincipal(transaction, claims, nowSeconds);
@@ -171,7 +163,7 @@ export class AuthorizeCustomerOperationService {
                 return deny('invalid-request');
             }
 
-            let chosen: { denial: Extract<AuthorizeCustomerOperationResult, { status: 'denied' }>; permissionId: string } | undefined;
+            let chosen: Extract<AuthorizeCustomerOperationResult, { status: 'denied' }> | undefined;
             let matched: string | undefined;
 
             for (const permissionId of permissionIds) {
@@ -196,26 +188,13 @@ export class AuthorizeCustomerOperationService {
                     return denial;
                 }
 
-                if (chosen === undefined || (denial.reason === 'recent-proof-required' && chosen.denial.reason !== 'recent-proof-required')) {
-                    chosen = { denial, permissionId };
+                if (chosen === undefined || (denial.reason === 'recent-proof-required' && chosen.reason !== 'recent-proof-required')) {
+                    chosen = denial;
                 }
             }
 
             if (matched === undefined) {
-                refused.userId = principal.userId;
-                refused.customerId = principal.customerId;
-
-                if (chosen !== undefined) {
-                    refused.permissionId = chosen.permissionId;
-                }
-
-                return chosen?.denial ?? deny('invalid-request');
-            }
-
-            const activity = transaction.sessions.recordAuthorizedActivity(principal.sessionId, nowSeconds * 1_000);
-
-            if (activity.status !== 'recorded') {
-                return UNAUTHENTICATED;
+                return chosen ?? deny('invalid-request');
             }
 
             return Object.freeze({
@@ -228,25 +207,6 @@ export class AuthorizeCustomerOperationService {
                 }),
             });
         });
-
-        // Only policy refusals are audited: a malformed request or a missing fresh proof is not a policy decision.
-        if (
-            result.status === 'denied' &&
-            result.reason !== 'invalid-request' &&
-            result.reason !== 'recent-proof-required' &&
-            refused.userId !== undefined &&
-            refused.customerId !== undefined &&
-            refused.permissionId !== undefined
-        ) {
-            this.denials?.record({
-                principal: { kind: 'user', id: refused.userId },
-                customerId: refused.customerId,
-                permissionId: refused.permissionId,
-                reasonCode: result.reason,
-            });
-        }
-
-        return result;
     }
 
     /** Returns a denial, or `undefined` when every check passes. */

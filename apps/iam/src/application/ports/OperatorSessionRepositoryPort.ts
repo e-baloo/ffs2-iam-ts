@@ -33,19 +33,6 @@ export type OperatorSessionRecord = OperatorSessionCreation & {
     readonly version: number;
 };
 
-export type OperatorSessionActivityOutcome =
-    | { readonly status: 'recorded'; readonly session: OperatorSessionRecord }
-    | {
-          readonly status:
-              | 'not-found'
-              | 'revoked'
-              | 'user-unavailable'
-              | 'security-epoch-changed'
-              | 'absolute-expired'
-              | 'idle-expired'
-              | 'changed-concurrently';
-      };
-
 export type OperatorSessionRevocationOutcome =
     | { readonly status: 'revoked' }
     | { readonly status: 'already-revoked' }
@@ -90,8 +77,6 @@ export type OperatorSessionRepositoryPort = {
     /** Creates only for an active User with an active platform-operator binding; returns whether a row was written. */
     createOperatorSession(session: OperatorSessionCreation): boolean;
     findOperatorSession(sessionId: string): OperatorSessionRecord | undefined;
-    /** Revalidates current User/session state and commits one uncoalesced activity update; not a full access decision. */
-    recordAuthorizedActivity(sessionId: string, nowMs: number): OperatorSessionActivityOutcome;
     /** Revokes one session and its refresh family once; repeating is an idempotent no-op. */
     revokeOperatorSession(sessionId: string, revokedAtMs: number): OperatorSessionRevocationOutcome;
     /** Revokes every not-yet-revoked operator session of one User and returns how many changed. */

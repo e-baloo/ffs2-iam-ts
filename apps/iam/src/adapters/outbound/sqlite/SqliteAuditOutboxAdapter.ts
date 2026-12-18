@@ -15,7 +15,6 @@ import type { AuditEvent, AuditOutboxPort } from '../../../application/ports/Aud
 import {
     isApprovedAuditEvent,
     isAuditOrigin,
-    isValidAuthorizationDecisionAuditMetadata,
     isValidMachinePrincipalAuditMetadata,
     isValidAuthenticationConfigurationAuditMetadata,
     isValidOrganizationStatusAuditMetadata,
@@ -111,7 +110,6 @@ const validateAuditEvent = (event: AuditEvent): void => {
         (event.coordinationId !== undefined && !UuidV7Schema.safeParse(event.coordinationId).success) ||
         !hasValidCustomerSwitchFields(event) ||
         !isValidMachinePrincipalAuditMetadata(event) ||
-        !isValidAuthorizationDecisionAuditMetadata(event) ||
         !isValidPermissionCatalogAuditMetadata(event) ||
         !isValidRoleManagementAuditMetadata(event) ||
         !isValidOrganizationStatusAuditMetadata(event) ||

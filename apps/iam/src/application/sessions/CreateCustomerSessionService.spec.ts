@@ -166,19 +166,6 @@ describe('CreateCustomerSessionService', () => {
                 runtime.runInTransaction(transaction => transaction.sessions.findCustomerSession('session-new-1'))
                     ?.authenticationEvidence
             ).toEqual({ proof: verifiedEvidence.proof, timestampPrecisionMs: 1_000 });
-            expect(
-                runtime.runInTransaction(transaction =>
-                    transaction.sessions.recordAuthorizedActivity('session-new-1', 2_500)
-                )
-            ).toMatchObject({
-                status: 'recorded',
-                session: {
-                    authenticationEvidence: {
-                        proof: verifiedEvidence.proof,
-                        timestampPrecisionMs: 1_000,
-                    },
-                },
-            });
 
             expect(
                 service.execute(

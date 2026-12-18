@@ -797,6 +797,9 @@ describe('AppModule ordinary human-login composition', () => {
             ]);
             setUserStatus(databaseFile, 'active');
 
+            // ADR-104: an authorization decision writes nothing, neither session activity nor audit.
+            const writesBeforeDecisions = readDecisionSideEffects(databaseFile);
+
             // No catalog is imported in this fixture, so the wired decision must fail closed after authenticating.
             await expect(
                 authorizer!.execute({
@@ -806,23 +809,13 @@ describe('AppModule ordinary human-login composition', () => {
                     requireRecentProof: false,
                 })
             ).resolves.toEqual({ status: 'denied', reason: 'permission-unknown' });
-            // ADR-095: the wired policy refusal leaves one sampled event, and an identical repeat adds none.
             await authorizer!.execute({
                 accessToken: loginResult.value.accessToken,
                 permissionId: 'crm:contact.read',
                 target: { kind: 'customer' },
                 requireRecentProof: false,
             });
-            expect(readAuditRows(databaseFile, 'authorization.decision_denied')).toEqual([
-                {
-                    reason_code: 'permission-unknown',
-                    origin: 'http',
-                    actor_kind: 'user',
-                    actor_id: USER_ID,
-                    subject_type: null,
-                    customer_id: CUSTOMER_ID,
-                },
-            ]);
+            expect(readDecisionSideEffects(databaseFile)).toEqual(writesBeforeDecisions);
 
             // ADR-099: the composed gRPC transport decides with the same services over real mutual TLS.
             const grpcBoundPort = testingModule.get(IamAuthorizationGrpcServer).port;
@@ -1133,6 +1126,25 @@ const setUserStatus = (filename: string, status: 'active' | 'suspended'): void =
 
     try {
         unitOfWork.connectionForInfrastructure.prepare('UPDATE users SET status = ? WHERE user_id = ?').run(status, USER_ID);
+    } finally {
+        unitOfWork.close();
+    }
+};
+
+/** Everything an authorization decision could write: audit/outbox rows and the session idle bookkeeping. */
+const readDecisionSideEffects = (filename: string): unknown => {
+    const unitOfWork = new SqliteUnitOfWorkAdapter<undefined>(filename, () => undefined);
+
+    try {
+        const connection = unitOfWork.connectionForInfrastructure;
+
+        return {
+            audit: connection.prepare('SELECT count(*) AS count FROM audit_events').get(),
+            outbox: connection.prepare('SELECT count(*) AS count FROM outbox_events').get(),
+            sessions: connection
+                .prepare('SELECT session_id, last_activity_at_ms, idle_expires_at_ms, version FROM sessions ORDER BY session_id')
+                .all(),
+        };
     } finally {
         unitOfWork.close();
     }
