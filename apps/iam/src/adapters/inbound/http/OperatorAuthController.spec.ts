@@ -15,6 +15,7 @@ import { Test } from '@nestjs/testing';
 import { FastifyAdapter } from '@nestjs/platform-fastify';
 import { describe, expect, it, vi } from 'vitest';
 import { KeycloakHumanLoginCallbackError } from '../../../application/authentication/CompleteKeycloakHumanLoginCallbackService';
+import { OidcProviderUnavailableError } from '../../../application/ports/OidcProviderUnavailableError';
 import type { KeycloakOperatorLoginFlowPort } from '../../../application/operator-sessions/CompleteKeycloakOperatorLoginFlowService';
 import { COMMON_DI_TOKENS, IAM_DI_TOKENS } from '../../../application/ports/di/tokens';
 import type { HumanHttpConfiguration } from '../../outbound/config/HumanHttpConfiguration';
@@ -132,6 +133,12 @@ describe('OperatorAuthController login', () => {
             flow.completeLogin.mockRejectedValueOnce(new Error('database detail'));
             const outage = await bad(callbackUrl());
             expect(outage.statusCode).toBe(503);
+            expect(outage.headers['retry-after']).toBeUndefined();
+
+            flow.completeLogin.mockRejectedValueOnce(new OidcProviderUnavailableError());
+            const providerOutage = await bad(callbackUrl());
+            expect(providerOutage.statusCode).toBe(503);
+            expect(providerOutage.headers['retry-after']).toBe('30');
             expect(outage.body).toBe('Authentication is unavailable.');
         } finally {
             await app.close();

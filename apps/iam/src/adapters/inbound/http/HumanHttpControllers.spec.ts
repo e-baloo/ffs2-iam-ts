@@ -15,6 +15,7 @@ import { Test } from '@nestjs/testing';
 import { FastifyAdapter } from '@nestjs/platform-fastify';
 import { describe, expect, it, vi } from 'vitest';
 import { KeycloakHumanLoginCallbackError } from '../../../application/authentication/CompleteKeycloakHumanLoginCallbackService';
+import { OidcProviderUnavailableError } from '../../../application/ports/OidcProviderUnavailableError';
 import type { KeycloakHumanLoginFlowPort } from '../../../application/authentication/KeycloakHumanLoginFlowPort';
 import { COMMON_DI_TOKENS, IAM_DI_TOKENS } from '../../../application/ports/di/tokens';
 import { parseCustomerId } from '../../../domain/identifiers';
@@ -167,6 +168,15 @@ describe('HumanLoginController', () => {
             const outage = await bad(callbackUrl());
             expect(outage.statusCode).toBe(503);
             expect(outage.body).toBe('Authentication is unavailable.');
+            expect(outage.headers['retry-after']).toBeUndefined();
+
+            // The provider itself failed: still no detail, but a retry hint and the spent login binding is cleared.
+            denied.completeLogin.mockRejectedValueOnce(new OidcProviderUnavailableError());
+            const providerOutage = await bad(callbackUrl());
+            expect(providerOutage.statusCode).toBe(503);
+            expect(providerOutage.body).toBe('Authentication is unavailable.');
+            expect(providerOutage.headers['retry-after']).toBe('30');
+            expect(setCookies(providerOutage)).toEqual([`__Host-iam_login_${STATE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax`]);
         } finally {
             await app.close();
         }

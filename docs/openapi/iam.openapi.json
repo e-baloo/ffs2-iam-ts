@@ -2844,7 +2844,21 @@
             }
           },
           "503": {
-            "description": "Authentication is unavailable (not configured, or a dependency failed); no provider output is reflected.",
+            "description": "Authentication is unavailable (not configured, or a dependency failed); no provider output is reflected. When the provider itself could not be reached (code exchange or signing keys) the answer carries `Retry-After` and the spent binding cookie is cleared: the code is single use, so the sign-in must be restarted.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before restarting the sign-in; present only when the provider was unavailable.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Set-Cookie": {
+                "description": "Expires the login binding cookie when it was valid.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "text/plain": {
                 "schema": {
@@ -3727,7 +3741,21 @@
             }
           },
           "503": {
-            "description": "Authentication is unavailable (not configured, or a dependency failed); no provider output is reflected.",
+            "description": "Authentication is unavailable (not configured, or a dependency failed); no provider output is reflected. When the provider itself could not be reached (code exchange or signing keys) the answer carries `Retry-After` and the spent binding cookie is cleared: the code is single use, so the sign-in must be restarted.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before restarting the sign-in; present only when the provider was unavailable.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Set-Cookie": {
+                "description": "Expires the login binding cookie when it was valid.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "text/plain": {
                 "schema": {

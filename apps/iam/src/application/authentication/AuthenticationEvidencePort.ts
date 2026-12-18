@@ -20,7 +20,10 @@ export type VerifiedAuthenticationEvidence = {
     readonly timestampPrecisionMs: number;
 };
 
-/** Validates provider-signed OIDC evidence and maps only approved proof profiles. */
+/**
+ * Validates provider-signed OIDC evidence and maps only approved proof profiles. Failing to retrieve the provider's
+ * signing keys rejects with `OidcProviderUnavailableError`; every other failure is a generic rejection.
+ */
 export type AuthenticationEvidencePort = {
     verifyAndMapIdToken(idToken: string, expectedNonce: string): Promise<VerifiedAuthenticationEvidence>;
 };

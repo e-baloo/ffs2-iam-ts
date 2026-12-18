@@ -73,6 +73,14 @@ const callbackFailure = text(
   "Authentication could not be completed; one generic answer for every cause (bad state, binding, issuer, code, provider error, refused identity). The single-use binding cookie is cleared.",
   setCookieHeader("Expires the login binding cookie."),
 );
+const callbackUnavailable = text(
+  "Authentication is unavailable (not configured, or a dependency failed); no provider output is reflected. When the provider itself could not be reached (code exchange or signing keys) the answer carries `Retry-After` and the spent binding cookie is cleared: the code is single use, so the sign-in must be restarted.",
+  {
+    "Retry-After":
+      "Seconds to wait before restarting the sign-in; present only when the provider was unavailable.",
+    ...setCookieHeader("Expires the login binding cookie when it was valid."),
+  },
+);
 const BINDING_COOKIE_NOTE =
   "The browser binding is the cookie `__Host-iam_login_<state>` (Lax, HttpOnly, Secure, Path=/, five minutes), named after the `state` it belongs to; it is single use and always cleared.";
 
@@ -111,7 +119,7 @@ export const authenticationContracts = {
         ),
       }),
       400: callbackFailure,
-      503: unavailable,
+      503: callbackUnavailable,
     },
   },
   operatorLoginStart: start(
@@ -131,7 +139,7 @@ export const authenticationContracts = {
         ),
       }),
       400: callbackFailure,
-      503: unavailable,
+      503: callbackUnavailable,
     },
   },
   bootstrapStart: start(

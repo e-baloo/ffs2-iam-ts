@@ -14,10 +14,12 @@ import {
     createLocalJWKSet,
     exportJWK,
     generateKeyPair,
+    errors,
     SignJWT,
     type JWTVerifyGetKey,
 } from 'jose';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { OidcProviderUnavailableError } from '../../../application/ports/OidcProviderUnavailableError';
 import {
     KEYCLOAK_AUTH_TIME_PRECISION_MS,
     KEYCLOAK_WEBAUTHN_UV_AMR,
@@ -185,6 +187,37 @@ describe('KeycloakAuthenticationEvidenceAdapter', () => {
             name: 'KeycloakAuthenticationEvidenceError',
             message: expect.not.stringContaining(token),
         });
+    });
+
+    it('reports an unretrievable key set as a provider outage and an unmatched key as a rejected token', async () => {
+        const token = await sign();
+        const configuration: KeycloakAuthenticationEvidenceConfiguration = {
+            issuer: ISSUER,
+            clientId: CLIENT_ID,
+            jwksUri: JWKS_URI,
+        };
+        const failingWith = (error: unknown): KeycloakAuthenticationEvidenceAdapter =>
+            new KeycloakAuthenticationEvidenceAdapter(configuration, async () => {
+                throw error;
+            });
+        const unavailable = [
+            new TypeError('fetch failed'),
+            new errors.JWKSTimeout(),
+            new errors.JOSEError('Expected 200 OK from the JSON Web Key Set HTTP response'),
+            new errors.JWKSInvalid('JSON Web Key Set malformed'),
+        ];
+
+        for (const error of unavailable) {
+            await expect(failingWith(error).verifyAndMapIdToken(token, EXPECTED_NONCE)).rejects.toBeInstanceOf(
+                OidcProviderUnavailableError
+            );
+        }
+
+        for (const error of [new errors.JWKSNoMatchingKey(), new errors.JWKSMultipleMatchingKeys()]) {
+            await expect(failingWith(error).verifyAndMapIdToken(token, EXPECTED_NONCE)).rejects.toBeInstanceOf(
+                KeycloakAuthenticationEvidenceError
+            );
+        }
     });
 
     it('requires canonical secure issuer and same-origin JWKS configuration', () => {

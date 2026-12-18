@@ -15,6 +15,7 @@ import { isAuthenticationProofFreshAt } from './AuthenticationProof';
 import type { ClockPort } from '../ports/ClockPort';
 import type { OidcAuthorizationCodeExchangePort } from '../ports/OidcAuthorizationCodeExchangePort';
 import type { OidcLoginTransactionPort } from '../ports/OidcLoginTransactionPort';
+import { OidcProviderUnavailableError } from '../ports/OidcProviderUnavailableError';
 import type {
     ExistingUserForLoginResolution,
     ResolveExistingUserForLoginService,
@@ -110,16 +111,16 @@ export class CompleteKeycloakHumanLoginCallbackService {
                 redirectUri: transaction.redirectUri,
             });
             idToken = result.idToken;
-        } catch {
-            throw new KeycloakHumanLoginCallbackError();
+        } catch (error) {
+            throw error instanceof OidcProviderUnavailableError ? error : new KeycloakHumanLoginCallbackError();
         }
 
         let evidence: VerifiedAuthenticationEvidence;
 
         try {
             evidence = await this.authenticationEvidence.verifyAndMapIdToken(idToken, transaction.nonce);
-        } catch {
-            throw new KeycloakHumanLoginCallbackError();
+        } catch (error) {
+            throw error instanceof OidcProviderUnavailableError ? error : new KeycloakHumanLoginCallbackError();
         }
 
         if (evidence.issuer !== transaction.issuer) {

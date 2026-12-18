@@ -22,7 +22,10 @@ export type OidcAuthorizationCodeExchangeResult = {
     readonly idToken: string;
 };
 
-/** Exchanges one authorization code using a trusted confidential-client configuration. */
+/**
+ * Exchanges one authorization code using a trusted confidential-client configuration. A provider that cannot be reached
+ * or answers 5xx rejects with `OidcProviderUnavailableError`; every other failure is a generic rejection.
+ */
 export type OidcAuthorizationCodeExchangePort = {
     exchange(request: OidcAuthorizationCodeExchangeRequest): Promise<OidcAuthorizationCodeExchangeResult>;
 };

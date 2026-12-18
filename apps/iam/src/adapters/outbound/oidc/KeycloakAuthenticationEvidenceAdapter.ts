@@ -10,7 +10,7 @@
  * See LICENSE.md for the full license terms.
  */
 
-import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from 'jose';
+import { createRemoteJWKSet, errors, jwtVerify, type JWTVerifyGetKey } from 'jose';
 import { z } from 'zod';
 import type { AuthenticationEvidencePort, VerifiedAuthenticationEvidence } from '../../../application/authentication/AuthenticationEvidencePort';
 import {
@@ -18,6 +18,7 @@ import {
     AuthenticationProofV1Schema,
     type AuthenticationProofV1,
 } from '../../../application/authentication/AuthenticationProof';
+import { OidcProviderUnavailableError } from '../../../application/ports/OidcProviderUnavailableError';
 
 /**
  * Private AMR value configured on Keycloak's required WebAuthn Passwordless execution.
@@ -76,7 +77,9 @@ export class KeycloakAuthenticationEvidenceAdapter implements AuthenticationEvid
         keyResolver?: JWTVerifyGetKey
     ) {
         assertTrustedProviderConfiguration(configuration);
-        this.keyResolver = keyResolver ?? createRemoteJWKSet(new URL(configuration.jwksUri), { timeoutDuration: 5_000 });
+        this.keyResolver = classifyKeyRetrievalFailures(
+            keyResolver ?? createRemoteJWKSet(new URL(configuration.jwksUri), { timeoutDuration: 5_000 })
+        );
     }
 
     async verifyAndMapIdToken(idToken: string, expectedNonce: string): Promise<VerifiedAuthenticationEvidence> {
@@ -112,12 +115,37 @@ export class KeycloakAuthenticationEvidenceAdapter implements AuthenticationEvid
 
             assertAuthorizedParty(parsedClaims.data, this.configuration.clientId);
             return mapQualifyingClaims(parsedClaims.data);
-        } catch {
+        } catch (error) {
+            if (error instanceof OidcProviderUnavailableError) {
+                throw error;
+            }
+
             // Do not leak tokens, provider responses, key material, or raw JOSE errors.
             throw new KeycloakAuthenticationEvidenceError();
         }
     }
 }
+
+/**
+ * A key set that cannot be retrieved says nothing about the token: no answer, a timeout, a non-200 response or an
+ * unusable document means the provider is unavailable. A set that is retrieved but holds no usable key for the token
+ * (no matching or several matching keys) still rejects the token.
+ */
+const classifyKeyRetrievalFailures =
+    (resolver: JWTVerifyGetKey): JWTVerifyGetKey =>
+    async (protectedHeader, token) => {
+        try {
+            return await resolver(protectedHeader, token);
+        } catch (error) {
+            throw isKeyRetrievalFailure(error) ? new OidcProviderUnavailableError() : error;
+        }
+    };
+
+const isKeyRetrievalFailure = (error: unknown): boolean =>
+    !(error instanceof errors.JOSEError) ||
+    error instanceof errors.JWKSTimeout ||
+    error instanceof errors.JWKSInvalid ||
+    error.code === 'ERR_JOSE_GENERIC';
 
 const mapQualifyingClaims = (claims: KeycloakIdTokenClaims): VerifiedAuthenticationEvidence => {
     if (

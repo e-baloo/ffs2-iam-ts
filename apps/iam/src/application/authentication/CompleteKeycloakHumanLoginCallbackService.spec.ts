@@ -15,6 +15,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { InMemoryOidcLoginTransactionAdapter } from '../../adapters/outbound/oidc/InMemoryOidcLoginTransactionAdapter';
 import { parseUnixTimestampSeconds } from '../../domain/durations';
 import type { ClockPort } from '../ports/ClockPort';
+import { OidcProviderUnavailableError } from '../ports/OidcProviderUnavailableError';
 import type { OidcAuthorizationCodeExchangeRequest } from '../ports/OidcAuthorizationCodeExchangePort';
 import { ResolveExistingUserForLoginService } from '../identities/ResolveExistingUserForLoginService';
 import { StartKeycloakAuthorizationService } from './StartKeycloakAuthorizationService';
@@ -206,6 +207,22 @@ describe('CompleteKeycloakHumanLoginCallbackService', () => {
                 message: expect.not.stringContaining('synthetic'),
             });
             expect(fixture.findUserIdByExternalIdentity).not.toHaveBeenCalled();
+        }
+    });
+
+    it('lets a provider outage during the code exchange or key retrieval surface as such, after consuming the transaction', async () => {
+        for (const options of [
+            { exchangeFailure: new OidcProviderUnavailableError() },
+            { evidenceFailure: new OidcProviderUnavailableError() },
+        ]) {
+            const fixture = createFixture({ userId: 'user-existing-1', status: 'active', ...options });
+            const state = fixture.authorizationUrl.searchParams.get('state') as string;
+            const command = createCallbackCommand(state, fixture.started.browserBindingToken);
+
+            await expect(fixture.service.execute(command)).rejects.toBeInstanceOf(OidcProviderUnavailableError);
+            expect(fixture.findUserIdByExternalIdentity).not.toHaveBeenCalled();
+            // The one-time code is spent, so the same callback is no longer replayable.
+            await expect(fixture.service.execute(command)).rejects.toBeInstanceOf(KeycloakHumanLoginCallbackError);
         }
     });
 });

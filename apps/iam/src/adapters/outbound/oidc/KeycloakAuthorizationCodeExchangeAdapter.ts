@@ -16,6 +16,7 @@ import type {
     OidcAuthorizationCodeExchangeRequest,
     OidcAuthorizationCodeExchangeResult,
 } from '../../../application/ports/OidcAuthorizationCodeExchangePort';
+import { OidcProviderUnavailableError } from '../../../application/ports/OidcProviderUnavailableError';
 
 const MAX_AUTHORIZATION_CODE_LENGTH = 8_192;
 const MAX_TOKEN_RESPONSE_BYTES = 64 * 1_024;
@@ -96,7 +97,13 @@ export class KeycloakAuthorizationCodeExchangeAdapter implements OidcAuthorizati
                 signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
             });
         } catch {
-            throw new KeycloakAuthorizationCodeExchangeError();
+            // No answer at all (connection, DNS, TLS, timeout, unexpected redirect): nothing is known about the code.
+            throw new OidcProviderUnavailableError();
+        }
+
+        if (response.status >= 500) {
+            await cancelResponseBody(response);
+            throw new OidcProviderUnavailableError();
         }
 
         if (!response.ok || !isJsonContentType(response.headers.get('content-type'))) {

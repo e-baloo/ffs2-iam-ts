@@ -15,6 +15,7 @@ import { authenticationContracts } from '../../../contracts/http/AuthenticationH
 import { ApiContract } from '../../../contracts/http/HttpOperationContract';
 import { operatorSessionContracts } from '../../../contracts/http/SessionHttpContract';
 import { KeycloakHumanLoginCallbackError } from '../../../application/authentication/CompleteKeycloakHumanLoginCallbackService';
+import { OidcProviderUnavailableError } from '../../../application/ports/OidcProviderUnavailableError';
 import type { KeycloakOperatorLoginFlowPort } from '../../../application/operator-sessions/CompleteKeycloakOperatorLoginFlowService';
 import type { LogoutOperatorSessionService } from '../../../application/operator-sessions/LogoutOperatorSessionService';
 import type { RefreshOperatorSessionService } from '../../../application/operator-sessions/RefreshOperatorSessionService';
@@ -23,6 +24,7 @@ import { COMMON_DI_TOKENS, IAM_DI_TOKENS } from '../../../application/ports/di/t
 import type { HumanHttpConfiguration } from '../../outbound/config/HumanHttpConfiguration';
 import {
     OPAQUE_VALUE_PATTERN,
+    PROVIDER_RETRY_AFTER_SECONDS,
     OPERATOR_REFRESH_COOKIE,
     UNAVAILABLE_BODY as UNAVAILABLE_JSON,
     buildCookie,
@@ -169,6 +171,11 @@ export class OperatorAuthController {
         } catch (error) {
             if (stateIsValid) {
                 reply.header('Set-Cookie', [buildExpiredLoginBindingCookie(state)]);
+            }
+
+            if (error instanceof OidcProviderUnavailableError) {
+                // The provider, not the credential, failed: the code is spent, but a new sign-in may succeed shortly.
+                reply.header('Retry-After', PROVIDER_RETRY_AFTER_SECONDS);
             }
 
             return error instanceof KeycloakHumanLoginCallbackError

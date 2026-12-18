@@ -87,6 +87,41 @@ describe('KeycloakAuthorizationCodeExchangeAdapter', () => {
         expect(fetcher).not.toHaveBeenCalled();
     });
 
+    it('reports an unreachable provider, a timeout or a 5xx answer as unavailable, not as a rejected code', async () => {
+        const failures: Array<typeof fetch> = [
+            vi.fn<typeof fetch>(async () => {
+                throw new TypeError('fetch failed');
+            }),
+            vi.fn<typeof fetch>(async () => {
+                throw new DOMException('The operation timed out.', 'TimeoutError');
+            }),
+            vi.fn<typeof fetch>(async () => new Response('upstream detail', { status: 500 })),
+            vi.fn<typeof fetch>(async () => new Response('upstream detail', { status: 503 })),
+        ];
+
+        for (const fetcher of failures) {
+            const adapter = new KeycloakAuthorizationCodeExchangeAdapter(configuration, fetcher);
+
+            await expect(adapter.exchange(request)).rejects.toMatchObject({
+                name: 'OidcProviderUnavailableError',
+                message: expect.not.stringContaining('upstream'),
+            });
+        }
+    });
+
+    it('keeps a client-error answer from the provider a rejected code', async () => {
+        for (const status of [400, 401, 429]) {
+            const adapter = new KeycloakAuthorizationCodeExchangeAdapter(
+                configuration,
+                vi.fn<typeof fetch>(async () => new Response('{"error":"invalid_grant"}', { status }))
+            );
+
+            await expect(adapter.exchange(request)).rejects.toMatchObject({
+                name: 'KeycloakAuthorizationCodeExchangeError',
+            });
+        }
+    });
+
     it('fails with a generic error for non-success, non-JSON, malformed and oversized responses', async () => {
         const cases = [
             new Response('provider error with sensitive details', { status: 400 }),

@@ -14,12 +14,14 @@ import { Controller, Get, Inject, Req, Res } from '@nestjs/common';
 import { authenticationContracts } from '../../../contracts/http/AuthenticationHttpContract';
 import { ApiContract } from '../../../contracts/http/HttpOperationContract';
 import { KeycloakHumanLoginCallbackError } from '../../../application/authentication/CompleteKeycloakHumanLoginCallbackService';
+import { OidcProviderUnavailableError } from '../../../application/ports/OidcProviderUnavailableError';
 import type { KeycloakHumanLoginFlowPort } from '../../../application/authentication/KeycloakHumanLoginFlowPort';
 import type { ClockPort } from '../../../application/ports/ClockPort';
 import { COMMON_DI_TOKENS, IAM_DI_TOKENS } from '../../../application/ports/di/tokens';
 import type { HumanHttpConfiguration } from '../../outbound/config/HumanHttpConfiguration';
 import {
     OPAQUE_VALUE_PATTERN,
+    PROVIDER_RETRY_AFTER_SECONDS,
     buildCookie,
     buildExpiredLoginBindingCookie,
     buildLoginBindingCookie,
@@ -174,6 +176,11 @@ export class HumanLoginController {
         } catch (error) {
             if (stateIsValid) {
                 reply.header('Set-Cookie', [buildExpiredLoginBindingCookie(state)]);
+            }
+
+            if (error instanceof OidcProviderUnavailableError) {
+                // The provider, not the credential, failed: the code is spent, but a new sign-in may succeed shortly.
+                reply.header('Retry-After', PROVIDER_RETRY_AFTER_SECONDS);
             }
 
             return error instanceof KeycloakHumanLoginCallbackError
