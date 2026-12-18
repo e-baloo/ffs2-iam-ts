@@ -11,6 +11,7 @@
  */
 
 import type { OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { ConsecutiveFailureTracker } from './ConsecutiveFailureTracker';
 import type { ProviderAccountStatusSynchronizationResult } from '../../../application/maintenance/SynchronizeProviderAccountStatusService';
 
 /**
@@ -22,6 +23,7 @@ export class ProviderAccountStatusSynchronizationScheduler implements OnModuleIn
     private timer: NodeJS.Timeout | undefined;
     private running: Promise<void> | undefined;
     private stopped = true;
+    private readonly cycles = new ConsecutiveFailureTracker();
 
     constructor(
         private readonly synchronization: Readonly<{ runOnce(): Promise<ProviderAccountStatusSynchronizationResult> }>,
@@ -31,6 +33,11 @@ export class ProviderAccountStatusSynchronizationScheduler implements OnModuleIn
         if (!Number.isSafeInteger(intervalMs) || intervalMs < 1) {
             throw new RangeError('Provider account status synchronization interval is invalid.');
         }
+    }
+
+    /** False after three failed cycles in a row, until a cycle succeeds again (readiness, ADR-102). */
+    get healthy(): boolean {
+        return this.cycles.healthy;
     }
 
     onModuleInit(): void {
@@ -63,11 +70,13 @@ export class ProviderAccountStatusSynchronizationScheduler implements OnModuleIn
     private async cycle(): Promise<void> {
         try {
             const result = await this.synchronization.runOnce();
+            this.cycles.recordSuccess();
 
             if (result.suspended > 0 || result.deferred > 0 || result.stale > 0) {
                 this.log({ type: 'provider-account-status-synchronized', ...result });
             }
         } catch {
+            this.cycles.recordFailure();
             this.log({ type: 'provider-account-status-synchronization-failed' });
         }
     }

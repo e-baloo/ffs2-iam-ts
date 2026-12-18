@@ -10,7 +10,9 @@
  * See LICENSE.md for the full license terms.
  */
 
+import type { ReadinessMonitor } from '../../../health/ReadinessMonitor';
 import type { IamProcessRole } from '../../../process/ProcessRole';
+import type { DatabaseReadinessPort } from '../DatabaseReadinessPort';
 import { createDiToken } from '../../../types/DiToken';
 import type { ClockPort } from '../ClockPort';
 import type { AuditWriteMetricsPort } from '../AuditWriteMetricsPort';
@@ -112,6 +114,8 @@ export const COMMON_DI_TOKENS = Object.freeze({
 /** IAM composition tokens; configuration does not widen business identifier types. */
 export const IAM_DI_TOKENS = Object.freeze({
     PROCESS_ROLE: createDiToken<IamProcessRole>({ bc: 'iam', binding: 'process-role' }),
+    DATABASE_READINESS: createDiToken<DatabaseReadinessPort>({ bc: 'iam', binding: 'database-readiness' }),
+    READINESS_MONITOR: createDiToken<ReadinessMonitor>({ bc: 'iam', binding: 'readiness-monitor' }),
     SQLITE_DATABASE_PATH: createDiToken<string>({ bc: 'iam', binding: 'sqlite-database-path' }),
     SQLITE_RUNTIME: createDiToken<IamUnitOfWorkPort>({ bc: 'iam', binding: 'sqlite-runtime' }),
     OUTBOX_DELIVERY: createDiToken<OutboxDeliveryPort>({ bc: 'iam', binding: 'outbox-delivery' }),

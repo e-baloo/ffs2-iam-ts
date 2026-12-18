@@ -11,6 +11,7 @@
  */
 
 import type { OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { ConsecutiveFailureTracker } from './ConsecutiveFailureTracker';
 import type { SessionRetentionCleanupResult } from '../../../application/maintenance/SessionRetentionCleanupService';
 
 /**
@@ -22,6 +23,7 @@ export class SessionRetentionCleanupScheduler implements OnModuleInit, OnModuleD
     private timer: NodeJS.Timeout | undefined;
     private running: Promise<void> | undefined;
     private stopped = true;
+    private readonly cycles = new ConsecutiveFailureTracker();
 
     constructor(
         private readonly cleanup: Readonly<{ runOnce(): Promise<SessionRetentionCleanupResult> }>,
@@ -33,6 +35,11 @@ export class SessionRetentionCleanupScheduler implements OnModuleInit, OnModuleD
         if (!Number.isSafeInteger(intervalMs) || intervalMs < 1) {
             throw new RangeError('Session cleanup interval is invalid.');
         }
+    }
+
+    /** False after three failed cycles in a row, until a cycle succeeds again (readiness, ADR-102). */
+    get healthy(): boolean {
+        return this.cycles.healthy;
     }
 
     onModuleInit(): void {
@@ -69,11 +76,13 @@ export class SessionRetentionCleanupScheduler implements OnModuleInit, OnModuleD
             }
 
             const result = await this.cleanup.runOnce();
+            this.cycles.recordSuccess();
 
             if (result.customerSessions > 0 || result.operatorSessions > 0 || result.selectionContexts > 0) {
                 this.log({ type: 'session-retention-cleaned', ...result });
             }
         } catch {
+            this.cycles.recordFailure();
             this.log({ type: 'session-retention-cleanup-failed' });
         }
     }

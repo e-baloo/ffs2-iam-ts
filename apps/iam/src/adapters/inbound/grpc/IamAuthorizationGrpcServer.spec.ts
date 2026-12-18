@@ -351,6 +351,15 @@ describe('IamAuthorizationGrpcServer', () => {
         expect(executeMachine).not.toHaveBeenCalled();
     });
 
+    it('reports whether the port is bound, for readiness', async () => {
+        const port = await start();
+
+        expect(port).toBeGreaterThan(0);
+        expect(running?.bound).toBe(true);
+        await running?.onModuleDestroy();
+        expect(running?.bound).toBe(false);
+    });
+
     it('rejects calls over the admission limit at once instead of queueing or deciding them', async () => {
         let release: () => void = () => undefined;
 

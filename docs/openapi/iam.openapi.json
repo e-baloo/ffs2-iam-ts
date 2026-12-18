@@ -3726,7 +3726,7 @@
           "Health"
         ],
         "summary": "The process accepts traffic.",
-        "description": "Currently constant: it does not probe the database or the provider.",
+        "description": "Ready while the process can read its database and its role is working: the gRPC port is bound (grpc), the schedulers have not failed three cycles in a row (worker). Otherwise 503 with no detail; the failing check is journaled when the state changes. It does not probe the identity provider.",
         "responses": {
           "200": {
             "description": "Ready.",
@@ -3738,6 +3738,26 @@
                     "status": {
                       "type": "string",
                       "const": "ready"
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Not ready: do not route traffic here. The body never says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "const": "not-ready"
                     }
                   },
                   "required": [

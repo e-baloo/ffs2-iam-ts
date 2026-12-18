@@ -10,6 +10,8 @@
  * See LICENSE.md for the full license terms.
  */
 
+import type { DatabaseReadinessPort } from './application/ports/DatabaseReadinessPort';
+import { ReadinessMonitor } from './health/ReadinessMonitor';
 import { readSqliteDatabasePath } from './adapters/outbound/config/SqliteDatabasePathConfiguration';
 import { Module, type Provider, type Type } from '@nestjs/common';
 import {
@@ -1792,6 +1794,41 @@ const IAM_PROVIDERS: Provider[] = [
                 failureLogger,
                 roleMigratesSchema(role) ? 'migrate' : 'require-current'
             ),
+    },
+    { provide: IAM_DI_TOKENS.DATABASE_READINESS, useExisting: IAM_DI_TOKENS.SQLITE_RUNTIME },
+    {
+        // What `/health/ready` answers (ADR-102). One factory for every role: a check whose component the role does
+        // not run (its provider is `null`) simply does not exist, so `api` checks the database, `grpc` adds the bound
+        // port (and is never ready without one) and `worker` adds its schedulers.
+        provide: IAM_DI_TOKENS.READINESS_MONITOR,
+        inject: [
+            IAM_DI_TOKENS.DATABASE_READINESS,
+            IamAuthorizationGrpcServer,
+            SessionRetentionCleanupScheduler,
+            AuditRetentionCleanupScheduler,
+            ProviderAccountStatusSynchronizationScheduler,
+            IAM_DI_TOKENS.PROCESS_ROLE,
+        ],
+        useFactory: (
+            database: DatabaseReadinessPort,
+            grpcServer: IamAuthorizationGrpcServer | null,
+            sessionCleanup: SessionRetentionCleanupScheduler | null,
+            auditCleanup: AuditRetentionCleanupScheduler | null,
+            statusSynchronization: ProviderAccountStatusSynchronizationScheduler | null,
+            role: IamProcessRole
+        ): ReadinessMonitor =>
+            new ReadinessMonitor([
+                { name: 'database', isReady: () => database.isReadable() },
+                // A `grpc` process without a manifest has nothing to serve: it is never ready.
+                ...(grpcServer === null && role !== 'grpc'
+                    ? []
+                    : [{ name: 'grpc-port', isReady: () => grpcServer?.bound === true }]),
+                ...(sessionCleanup === null ? [] : [{ name: 'session-retention-cleanup', isReady: () => sessionCleanup.healthy }]),
+                ...(auditCleanup === null ? [] : [{ name: 'audit-retention-cleanup', isReady: () => auditCleanup.healthy }]),
+                ...(statusSynchronization === null
+                    ? []
+                    : [{ name: 'provider-account-status-synchronization', isReady: () => statusSynchronization.healthy }]),
+            ]),
     },
     { provide: IAM_DI_TOKENS.OUTBOX_DELIVERY, useExisting: IAM_DI_TOKENS.SQLITE_RUNTIME },
     { provide: IAM_DI_TOKENS.OUTBOX_METRICS, useExisting: IAM_DI_TOKENS.SQLITE_RUNTIME },

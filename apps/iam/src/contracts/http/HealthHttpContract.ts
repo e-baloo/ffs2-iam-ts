@@ -22,6 +22,10 @@ export const HealthReadyResponseSchema = z.strictObject({
   status: z.literal("ready"),
 });
 
+export const HealthNotReadyResponseSchema = z.strictObject({
+  status: z.literal("not-ready"),
+});
+
 export const healthContracts = {
   live: {
     summary: "The process is up.",
@@ -33,10 +37,16 @@ export const healthContracts = {
   ready: {
     summary: "The process accepts traffic.",
     description:
-      "Currently constant: it does not probe the database or the provider.",
+      "Ready while the process can read its database and its role is working: the gRPC port is bound (grpc), the " +
+      "schedulers have not failed three cycles in a row (worker). Otherwise 503 with no detail; the failing check " +
+      "is journaled when the state changes. It does not probe the identity provider.",
     authentication: [],
     responses: {
       200: { description: "Ready.", schema: HealthReadyResponseSchema },
+      503: {
+        description: "Not ready: do not route traffic here. The body never says why.",
+        schema: HealthNotReadyResponseSchema,
+      },
     },
   },
 } as const satisfies Record<string, HttpOperationContract>;

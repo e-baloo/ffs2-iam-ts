@@ -21,6 +21,20 @@ import { SqliteUnitOfWorkAdapter } from './SqliteUnitOfWorkAdapter';
 import { parseUuidV7 } from '../../../types/UuidV7';
 
 describe('SQLite application runtime and core schema', () => {
+    it('reports readability for readiness: true while open, false once the connection is closed', () => {
+        const directory = mkdtempSync(join(tmpdir(), 'iam-runtime-readiness-'));
+
+        try {
+            const runtime = new SqliteApplicationRuntime(join(directory, 'iam.sqlite'));
+
+            expect(runtime.isReadable()).toBe(true);
+            runtime.onApplicationShutdown();
+            expect(runtime.isReadable()).toBe(false);
+        } finally {
+            rmSync(directory, { recursive: true, force: true });
+        }
+    });
+
     it('applies the core schema on startup and validates its migration history on reopen', () => {
         const directory = mkdtempSync(join(tmpdir(), 'ffs2-iam-runtime-schema-'));
         const filename = join(directory, 'iam.sqlite');

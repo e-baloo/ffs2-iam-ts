@@ -63,6 +63,11 @@ export class IamAuthorizationGrpcServer implements OnModuleInit, OnModuleDestroy
         return this.listeningPort;
     }
 
+    /** True from the moment the mutual-TLS port is bound until shutdown starts (readiness, ADR-102). */
+    get bound(): boolean {
+        return this.server !== undefined;
+    }
+
     async onModuleInit(): Promise<void> {
         const server = new Server({ 'grpc.max_receive_message_length': MAX_RECEIVE_MESSAGE_BYTES });
 

@@ -129,6 +129,24 @@ describe('IAM process roles (ADR-101)', () => {
         expect(await schedulers('grpc')).toEqual([false, false]);
     });
 
+    it('makes the worker not ready when one of its schedulers is failing, and no other role', async () => {
+        migrateIamSchema({ IAM_DATABASE_PATH: databaseFile });
+
+        const worker = await compose('worker');
+        const monitor = worker.get(IAM_DI_TOKENS.READINESS_MONITOR);
+
+        expect(monitor.evaluate()).toBe(true);
+        Object.defineProperty(worker.get(AuditRetentionCleanupScheduler), 'healthy', { get: () => false });
+        expect(monitor.evaluate()).toBe(false);
+
+        // The api runs no scheduler, so a failing one cannot exist there; it only depends on the database.
+        const api = await compose('api');
+
+        expect(api.get(IAM_DI_TOKENS.READINESS_MONITOR).evaluate()).toBe(true);
+        // A grpc process without a manifest never becomes ready.
+        expect((await compose('grpc')).get(IAM_DI_TOKENS.READINESS_MONITOR).evaluate()).toBe(false);
+    });
+
     it('seeds the fake Organization projection from the worker only', async () => {
         process.env.IAM_ORGANIZATION_FAKE_BOOTSTRAP = 'true';
         migrateIamSchema({ IAM_DATABASE_PATH: databaseFile });
@@ -146,6 +164,33 @@ describe('IAM process roles (ADR-101)', () => {
         expect(await seeded('api')).toBeUndefined();
         expect(await seeded('grpc')).toBeUndefined();
         expect(await seeded('worker')).toBe(1);
+    });
+
+    it('answers 503 without detail on /health/ready once the database cannot be read, and stays alive', async () => {
+        migrateIamSchema({ IAM_DATABASE_PATH: databaseFile });
+        process.env.IAM_DATABASE_PATH = databaseFile;
+
+        const port = await freePort();
+
+        process.env.PORT = String(port);
+
+        const app = await startIamProcess('worker');
+
+        try {
+            const ready = () => fetch(`http://127.0.0.1:${port}/health/ready`);
+
+            expect((await ready()).status).toBe(200);
+            app.get(IAM_DI_TOKENS.SQLITE_RUNTIME).onApplicationShutdown();
+
+            const refused = await ready();
+
+            expect(refused.status).toBe(503);
+            expect(refused.headers.get('cache-control')).toBe('no-store');
+            expect(await refused.json()).toEqual({ status: 'not-ready' });
+            expect((await fetch(`http://127.0.0.1:${port}/health/live`)).status).toBe(200);
+        } finally {
+            await app.close();
+        }
     });
 
     it('reads the gRPC manifest only in the role that binds the port', async () => {
@@ -197,7 +242,8 @@ describe('IAM process roles (ADR-101)', () => {
                 const get = async (path: string) => (await fetch(`http://127.0.0.1:${port}${path}`)).status;
 
                 expect(await get('/health/live'), role).toBe(200);
-                expect(await get('/health/ready'), role).toBe(200);
+                // A grpc process without a manifest has nothing to serve and is never ready (ADR-102).
+                expect(await get('/health/ready'), role).toBe(role === 'grpc' ? 503 : 200);
                 expect(await get('/api-docs/openapi.json'), role).toBe(role === 'api' ? 200 : 404);
             } finally {
                 await app.close();

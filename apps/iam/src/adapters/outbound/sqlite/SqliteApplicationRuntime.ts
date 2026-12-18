@@ -48,6 +48,7 @@ import { UuidV7Schema } from '../../../types/UuidV7';
 import { SqliteAuditRetentionMaintenanceAdapter } from './SqliteAuditRetentionMaintenanceAdapter';
 import { SqliteSessionRetentionMaintenanceAdapter } from './SqliteSessionRetentionMaintenanceAdapter';
 import { SqliteMaintenanceLeaseAdapter } from './SqliteMaintenanceLeaseAdapter';
+import type { DatabaseReadinessPort } from '../../../application/ports/DatabaseReadinessPort';
 import type { MaintenanceLeasePort } from '../../../application/ports/MaintenanceLeasePort';
 import type { SessionRetentionMaintenancePort } from '../../../application/ports/SessionRetentionMaintenancePort';
 import { ConsoleAuditFailureLoggerAdapter } from '../logging/ConsoleAuditFailureLoggerAdapter';
@@ -71,7 +72,8 @@ export class SqliteApplicationRuntime
         OutboxMetricsPort,
         AuditRetentionMaintenancePort,
         SessionRetentionMaintenancePort,
-        MaintenanceLeasePort
+        MaintenanceLeasePort,
+        DatabaseReadinessPort
 {
     private readonly unitOfWork: SqliteUnitOfWorkAdapter<IamTransactionPort>;
     private readonly outboxDelivery: SqliteOutboxDeliveryAdapter;
@@ -204,6 +206,17 @@ export class SqliteApplicationRuntime
 
     purgeFinishedSelectionContexts(notAfterMs: number, limit: number): number {
         return this.sessionRetention.purgeFinishedSelectionContexts(notAfterMs, limit);
+    }
+
+    /** Reads one row of the migration history: it fails once the connection is closed or the file is unreadable. */
+    isReadable(): boolean {
+        try {
+            this.unitOfWork.connectionForInfrastructure.prepare('SELECT 1 FROM iam_schema_migrations LIMIT 1').get();
+
+            return true;
+        } catch {
+            return false;
+        }
     }
 
     /** NestJS invokes this after application shutdown; repeated calls are safe. */

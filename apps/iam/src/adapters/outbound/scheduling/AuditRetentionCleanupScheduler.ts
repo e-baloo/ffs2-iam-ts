@@ -11,6 +11,7 @@
  */
 
 import type { OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { ConsecutiveFailureTracker } from './ConsecutiveFailureTracker';
 import type { AuditRetentionCleanupResult } from '../../../application/maintenance/AuditRetentionCleanupService';
 
 /**
@@ -23,6 +24,7 @@ export class AuditRetentionCleanupScheduler implements OnModuleInit, OnModuleDes
     private timer: NodeJS.Timeout | undefined;
     private running: Promise<void> | undefined;
     private stopped = true;
+    private readonly cycles = new ConsecutiveFailureTracker();
 
     constructor(
         private readonly cleanup: Readonly<{ drain(): Promise<AuditRetentionCleanupResult> }>,
@@ -33,6 +35,11 @@ export class AuditRetentionCleanupScheduler implements OnModuleInit, OnModuleDes
         if (!Number.isSafeInteger(intervalMs) || intervalMs < 1) {
             throw new RangeError('Audit retention cleanup interval is invalid.');
         }
+    }
+
+    /** False after three failed cycles in a row, until a cycle succeeds again (readiness, ADR-102). */
+    get healthy(): boolean {
+        return this.cycles.healthy;
     }
 
     onModuleInit(): void {
@@ -69,11 +76,13 @@ export class AuditRetentionCleanupScheduler implements OnModuleInit, OnModuleDes
             }
 
             const result = await this.cleanup.drain();
+            this.cycles.recordSuccess();
 
             if (result.deleted > 0) {
                 this.log({ type: 'audit-retention-cleaned', scanned: result.scanned, eligible: result.eligible, deleted: result.deleted });
             }
         } catch {
+            this.cycles.recordFailure();
             this.log({ type: 'audit-retention-cleanup-failed' });
         }
     }
